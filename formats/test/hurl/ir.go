@@ -31,8 +31,9 @@ type Meta struct {
 	Note   string       `json:"note,omitempty"`
 }
 
-// readMeta reads proofstack.json, or the older plan.json, if either is there.
-func readMeta(dir string) (Meta, error) {
+// ReadMeta reads proofstack.json, or the older plan.json, if either is there.
+// A folder with neither gives an empty Meta.
+func ReadMeta(dir string) (Meta, error) {
 	var m Meta
 	for _, name := range []string{MetaFile, "plan.json"} {
 		b, err := os.ReadFile(filepath.Join(dir, name))
@@ -63,7 +64,7 @@ func hurlFiles(dir string) ([]string, error) {
 	}
 	sort.Strings(files)
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no .hurl files in %s", dir)
+		return nil, fmt.Errorf("%w in %s", ErrNoTests, dir)
 	}
 	return files, nil
 }
@@ -84,7 +85,7 @@ func readPlan(dir string) (*plan.Plan, assertLines, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	m, err := readMeta(dir)
+	m, err := ReadMeta(dir)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -419,4 +420,10 @@ func readCapture(raw string) plan.Capture {
 		}
 	}
 	return plan.Capture{Name: name, Subject: "native", Raw: query}
+}
+
+// Approved reports whether the plan's review status says it was approved.
+// Agents set "status": "Approved" once the ticket gets its approval label.
+func (m Meta) Approved() bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(m.Status)), "approved")
 }

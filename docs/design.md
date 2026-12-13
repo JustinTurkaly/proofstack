@@ -184,14 +184,14 @@ With ids flowing through all three models, `proofstack coverage` answers the rev
 | `proofstack emit PLAN.json --to hurl [-o DIR]` | Validate against the format's caps, write native test files. |
 | `proofstack plan DIR [-o plan.html]` | Parse native tests (format detected), render the plan page. |
 | `proofstack read DIR [--from hurl]` | Parse native tests back into Plan IR. |
-| `proofstack run DIR [-o run.json] [--html evidence.html]` | Run with the right runner, save Run IR, optionally render evidence. Exit 0 passed, 1 tests failed or errored, 2 bad input, 3 runner missing. |
+| `proofstack run DIR [-o FILE] [--html evidence.html]` | Run with the right runner, save Run IR, optionally render evidence. Exit 0 passed, 1 tests failed or errored, 2 bad input, 3 runner missing. |
 | `proofstack evidence RUN.json` | Render evidence from saved Run IR. |
 | `proofstack coverage --spec S --plan DIR [--run R]` | Requirement coverage table. |
 | `proofstack serve DIR` | Local page with Run buttons. |
 | `proofstack publish --site DIR --ticket KEY FILES` | Copy pages to stable paths, update the ticket's index page. |
 | `proofstack formats` | List spec and test formats, built-in and found on PATH, with their caps. |
-| `proofstack status` | Where the loop stands for this folder, and the next command to run. |
-| `proofstack show ID` | One requirement, scenario or step in full, with its latest result. |
+| `proofstack status [DIR]` | Where the loop stands for this folder (stage, summary), and the next command to run. Reads the latest run from `DIR/.proofstack/run.json`, where `run` saves it by default. |
+| `proofstack show ID [DIR]` | One requirement, scenario or step in full, with its latest result. |
 | `proofstack schema NAME` / `proofstack guide` | Print a schema, or a short how-to for agents. |
 | `proofstack mcp` | Serve the commands as MCP tools. |
 | `proofstack lint DIR` | Conventions, missing ids, secrets in vars, caps gaps. |
@@ -201,7 +201,7 @@ With ids flowing through all three models, `proofstack coverage` answers the rev
 The main user of the CLI is a coding agent; people mostly see the pages. So every command follows these rules:
 
 - **JSON on request, everywhere.** `--json` on every command prints one JSON document on stdout, with logs on stderr. The shapes are the published schemas.
-- **Errors that say how to fix them.** Each error has a stable code, the file and line, and a `fix` hint, for example `{"code":"CAPS_UNSUPPORTED","step":"SC-4.2","format":"hurl","fix":"use --to playwright, or mark the step native"}`.
+- **Errors that say how to fix them.** Each error is `{"error":{"code","message","fix"}}`, where `code` is the exit code and `fix` says what to do next, for example `{"error":{"code":2,"message":"no requirement, scenario or step \"SC-9\" in tests/e2e/campaign-sync","fix":"run proofstack status tests/e2e/campaign-sync to see the ids"}}`. Later versions add the file and line where there is one.
 - **Small answers by default.** `proofstack run --json` returns a summary plus only the failing steps with expected and actual. `proofstack show SC-2.1` gives one step in full. An agent never has to read a 2,000-line report to find one failure.
 - **The tool teaches itself.** `proofstack schema plan` prints the Plan IR schema, `proofstack formats --json` lists what each format supports, and `proofstack guide` prints a short how-to an agent can read on its first call. The skills stay thin because the CLI carries the knowledge.
 - **The loop has a state.** `proofstack status --json` reads the folder and says where this change is: no spec, spec without plan, plan not approved, tests failing (with which), or all passing with evidence published. It also says the next command to run. An agent that lost its context can pick the loop back up from that one call.

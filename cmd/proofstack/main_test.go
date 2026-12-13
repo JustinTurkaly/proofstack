@@ -1,0 +1,351 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
+)
+
+const example = "../../examples/campaign-sync"
+
+// call runs the CLI in-process and returns its exit code and output.
+func call(args ...string) (int, string, string) {
+	var out, errOut bytes.Buffer
+	code := cli(args, &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+// copyExample copies the example test folder to a temp folder.
+func copyExample(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "cs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ents, err := os.ReadDir(example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ents {
+		if e.IsDir() {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(example, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, e.Name()), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func approve(t *testing.T, dir string) {
+	t.Helper()
+	p := filepath.Join(dir, hurl.MetaFile)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["status"] = "Approved · v3"
+	b, _ = json.MarshalIndent(m, "", "  ")
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeRun saves a Run IR for the folder's current tests. Each step passes
+// unless its id is in failing.
+func writeRun(t *testing.T, dir, hash string, failing ...string) {
+	t.Helper()
+	p, err := hurl.ReadPlan(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hash == "" {
+		hash = hurl.PlanHash(p)
+	}
+	r := run.Report{Schema: run.Schema, Plan: run.PlanRef{Title: p.Title, Hash: hash}, Format: "hurl",
+		StartedAt: time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC), Status: run.Passed}
+	for _, sc := range p.Scenarios {
+		rs := run.Scenario{ID: sc.ID, Title: sc.Title, Status: run.Passed}
+		for _, st := range sc.Steps {
+			s := run.Step{ID: st.ID, Name: st.Name, Status: run.Passed}
+			if contains(failing, st.ID) {
+				s.Status, rs.Status, r.Status = run.Failed, run.Failed, run.Failed
+				s.Expects = []run.ExpectResult{{Subject: "status", Op: "equals", Expected: json.RawMessage("200"), Actual: json.RawMessage("500"), Status: run.Failed}}
+				r.Summary.Failed++
+			} else {
+				r.Summary.Passed++
+			}
+			rs.Steps = append(rs.Steps, s)
+		}
+		r.Scenarios = append(r.Scenarios, rs)
+	}
+	b, _ := json.MarshalIndent(r, "", "  ")
+	if err := os.MkdirAll(filepath.Join(dir, ".proofstack"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(runFile(dir), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// oneJSON checks that s is exactly one JSON document and decodes it.
+func oneJSON(t *testing.T, s string) map[string]any {
+	t.Helper()
+	dec := json.NewDecoder(strings.NewReader(s))
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, s)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		t.Fatalf("more than one JSON document on stdout:\n%s", s)
+	}
+	m, _ := v.(map[string]any)
+	return m
+}
+
+// R1, R2: with --json every command prints one JSON document, errors included.
+func TestJSONEveryCommand(t *testing.T) {
+	dir := copyExample(t)
+	approve(t, dir)
+	writeRun(t, dir, "", "SC-1.2")
+	tmp := t.TempDir()
+	planJSON := filepath.Join(tmp, "plan.json")
+	if code, out, _ := call("read", dir); code != 0 {
+		t.Fatalf("read exited %d", code)
+	} else if err := os.WriteFile(planJSON, []byte(out), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		args []string
+		code int
+	}{
+		{[]string{"help"}, 0},
+		{[]string{"status", dir}, 0},
+		{[]string{"show", "REQ-1", dir}, 0},
+		{[]string{"show", "SC-1", dir}, 0},
+		{[]string{"show", "SC-1.2", dir}, 0},
+		{[]string{"spec", "read", "--strict", filepath.Join(dir, "spec.md")}, 0},
+		{[]string{"read", dir}, 0},
+		{[]string{"emit", "-o", filepath.Join(tmp, "out"), planJSON}, 0},
+		{[]string{"plan", "-o", filepath.Join(tmp, "plan.html"), dir}, 0},
+		{[]string{"json", dir}, 0},
+		{[]string{"validate", planJSON}, 0},
+		{[]string{"schema", "plan"}, 0},
+		// errors
+		{[]string{}, 2},
+		{[]string{"nope"}, 2},
+		{[]string{"show", "REQ-99", dir}, 2},
+		{[]string{"status", filepath.Join(tmp, "missing")}, 2},
+		{[]string{"emit", "-o", filepath.Join(tmp, "x"), filepath.Join(dir, "spec.md")}, 2},
+		{[]string{"validate", filepath.Join(dir, "spec.md")}, 2},
+	}
+	for _, c := range cases {
+		args := append([]string{"--json"}, c.args...)
+		code, out, _ := call(args...)
+		if code != c.code {
+			t.Errorf("%v: exit %d, want %d\n%s", c.args, code, c.code, out)
+			continue
+		}
+		doc := oneJSON(t, out)
+		if c.code == 2 {
+			e, _ := doc["error"].(map[string]any)
+			if e == nil && doc["valid"] == nil {
+				t.Errorf("%v: no error document:\n%s", c.args, out)
+			}
+			if e != nil && (e["message"] == "" || e["fix"] == nil || e["fix"] == "") {
+				t.Errorf("%v: error without a message and a fix:\n%s", c.args, out)
+			}
+		}
+	}
+}
+
+// R3: status names the stage and the next command.
+func TestStatusStages(t *testing.T) {
+	stage := func(dir string) (string, string) {
+		t.Helper()
+		code, out, _ := call("--json", "status", dir)
+		if code != 0 {
+			t.Fatalf("status exited %d: %s", code, out)
+		}
+		d := oneJSON(t, out)
+		return d["stage"].(string), d["next"].(string)
+	}
+	empty := t.TempDir()
+	if s, next := stage(empty); s != stageNoSpec || !strings.Contains(next, "spec read") {
+		t.Errorf("empty folder: %s, %s", s, next)
+	}
+	specOnly := t.TempDir()
+	b, _ := os.ReadFile(filepath.Join(example, "spec.md"))
+	os.WriteFile(filepath.Join(specOnly, "spec.md"), b, 0o644)
+	if s, next := stage(specOnly); s != stageNoPlan || !strings.HasPrefix(next, "proofstack emit") {
+		t.Errorf("spec only: %s, %s", s, next)
+	}
+	bad := t.TempDir()
+	os.WriteFile(filepath.Join(bad, "spec.md"), []byte("# Spec\n\n## Requirements\n\n- **REQ-1** The API should be fast.\n"), 0o644)
+	if s, _ := stage(bad); s != stageSpecIssues {
+		t.Errorf("spec with issues: %s", s)
+	}
+	dir := copyExample(t)
+	if s, next := stage(dir); s != stageNotApproved || !strings.HasPrefix(next, "proofstack plan") {
+		t.Errorf("draft plan: %s, %s", s, next)
+	}
+	approve(t, dir)
+	if s, next := stage(dir); s != stageNotRun || next != "proofstack run "+dir {
+		t.Errorf("approved: %s, %s", s, next)
+	}
+	writeRun(t, dir, "")
+	if s, _ := stage(dir); s != stagePassing {
+		t.Errorf("passing run: %s", s)
+	}
+	writeRun(t, dir, "", "SC-2.1")
+	if s, next := stage(dir); s != stageFailing || next != "proofstack show SC-2.1 "+dir {
+		t.Errorf("failing run: %s, %s", s, next)
+	}
+	writeRun(t, dir, "sha256:old")
+	if s, _ := stage(dir); s != stageStale {
+		t.Errorf("old run: %s", s)
+	}
+}
+
+// R5: show prints a requirement, scenario or step with its latest result.
+func TestShow(t *testing.T) {
+	dir := copyExample(t)
+	approve(t, dir)
+	writeRun(t, dir, "", "SC-1.2")
+	get := func(id string) map[string]any {
+		code, out, _ := call("--json", "show", id, dir)
+		if code != 0 {
+			t.Fatalf("show %s exited %d: %s", id, code, out)
+		}
+		return oneJSON(t, out)
+	}
+	req := get("REQ-1")
+	if req["kind"] != "requirement" || req["covered_by"] == nil {
+		t.Errorf("REQ-1: %v", req)
+	}
+	if cov := req["covered_by"].([]any)[0].(map[string]any); cov["id"] != "SC-1" || cov["status"] != "failed" {
+		t.Errorf("REQ-1 covered by %v", cov)
+	}
+	sc := get("sc-1") // ids match in any case
+	if sc["kind"] != "scenario" || sc["scenario"] == nil || sc["spec_scenario"] == nil || sc["result"] == nil {
+		t.Errorf("SC-1: %v", sc)
+	}
+	st := get("SC-1.2")
+	res, _ := st["result"].(map[string]any)
+	if st["kind"] != "step" || res == nil || res["status"] != "failed" {
+		t.Errorf("SC-1.2: %v", st)
+	}
+	_, human, _ := call("show", "SC-1.2", dir)
+	if !strings.Contains(human, "expected 200, got 500") {
+		t.Errorf("human show lacks expected and actual:\n%s", human)
+	}
+}
+
+// R6: the same command run twice gives the same bytes.
+func TestSameOutputTwice(t *testing.T) {
+	dir := copyExample(t)
+	approve(t, dir)
+	writeRun(t, dir, "", "SC-3.1")
+	tmp := t.TempDir()
+	_, planOut, _ := call("read", dir)
+	planJSON := filepath.Join(tmp, "plan.json")
+	os.WriteFile(planJSON, []byte(planOut), 0o644)
+	for _, args := range [][]string{
+		{"status", dir}, {"--json", "status", dir},
+		{"show", "REQ-2", dir}, {"--json", "show", "SC-3", dir},
+		{"read", dir}, {"--json", "json", dir},
+		{"--json", "spec", "read", filepath.Join(dir, "spec.md")},
+		{"--json", "emit", "-o", filepath.Join(tmp, "e"), planJSON},
+	} {
+		_, a, _ := call(args...)
+		_, b, _ := call(args...)
+		if a != b {
+			t.Errorf("%v gave different output", args)
+		}
+	}
+	for _, f := range []string{"a.html", "b.html"} {
+		if code, _, _ := call("plan", "-o", filepath.Join(tmp, f), dir); code != 0 {
+			t.Fatal("plan failed")
+		}
+	}
+	a, _ := os.ReadFile(filepath.Join(tmp, "a.html"))
+	b, _ := os.ReadFile(filepath.Join(tmp, "b.html"))
+	if !bytes.Equal(a, b) {
+		t.Error("plan page differs between two runs")
+	}
+}
+
+// R4: run --json gives the summary and only the failing steps, with expected
+// and actual values. Exit 1 when a test fails.
+func TestRunJSON(t *testing.T) {
+	if _, err := exec.LookPath("hurl"); err != nil {
+		t.Skip("hurl is not installed")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"state":"COMPLETED"}`)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	hurlFile := fmt.Sprintf(`# @scenario SC-1
+# Check the job
+# @step SC-1.1
+# Job is done
+GET %[1]s/job
+HTTP 200
+[Asserts]
+jsonpath "$.state" == "COMPLETED"
+
+# @step SC-1.2
+# Job says DONE
+GET %[1]s/job
+HTTP 200
+[Asserts]
+jsonpath "$.state" == "DONE"
+`, srv.URL)
+	os.WriteFile(filepath.Join(dir, "01-job.hurl"), []byte(hurlFile), 0o644)
+	os.WriteFile(filepath.Join(dir, hurl.MetaFile), []byte(`{"title":"Job","status":"Approved"}`), 0o644)
+
+	code, out, _ := call("--json", "run", dir)
+	if code != 1 {
+		t.Fatalf("run exited %d, want 1:\n%s", code, out)
+	}
+	d := oneJSON(t, out)
+	failing := d["failing"].([]any)
+	if len(failing) != 1 {
+		t.Fatalf("want one failing step, got %v", failing)
+	}
+	f := failing[0].(map[string]any)
+	e := f["expects"].([]any)[0].(map[string]any)
+	if f["id"] != "SC-1.2" || e["expected"] != "DONE" || e["actual"] != "COMPLETED" {
+		t.Errorf("failing step: %v", f)
+	}
+	if _, err := os.Stat(runFile(dir)); err != nil {
+		t.Errorf("run did not save %s", runFile(dir))
+	}
+	code, out, _ = call("--json", "status", dir)
+	if s := oneJSON(t, out)["stage"]; code != 0 || s != stageFailing {
+		t.Errorf("status after run: %v", s)
+	}
+}

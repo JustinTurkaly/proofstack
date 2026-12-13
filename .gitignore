@@ -1,2 +1,4 @@
 /plan.html
 /out/
+# run results proofstack keeps next to a test folder
+.proofstack/

@@ -1,521 +1,285 @@
-// Command proofstack turns specs into test plans, runs them and shows the evidence.
+// Command proofstack turns specs into test plans, runs them and shows the
+// evidence. It is built to be driven by an agent as much as by a person:
+// every command takes --json and then prints exactly one JSON document on
+// stdout, errors included.
 //
-//	proofstack plan  [-o plan.html] DIR       write the plan as one self-contained HTML file
-//	proofstack serve [-addr :8088] DIR        browse the plan and run single steps
-//	proofstack json  DIR                      print the parsed plan as JSON
-//	proofstack validate [--json] FILE...      check Spec, Plan or Run IR files against their schemas
-//	proofstack schema NAME                    print a schema: spec, plan or run
+//	proofstack status [DIR]                             where the loop stands and what to run next
+//	proofstack show ID [DIR]                            one requirement, scenario or step, with its latest result
+//	proofstack spec read [--strict] FILE...             read EARS Markdown into Spec IR
+//	proofstack spec write [-o FILE] SPEC.json           write Spec IR back out as EARS Markdown
 //	proofstack emit [--to hurl] [-o DIR] PLAN.json      write Plan IR out as native test files
 //	proofstack read [--from hurl] DIR                   read native test files back into Plan IR
-//	proofstack run [-o run.json] [--vars FILE] DIR      run the tests and save Run IR
-//	proofstack spec read [--json] [--strict] FILE...   read EARS Markdown into Spec IR
-//	proofstack spec write [-o FILE] SPEC.json          write Spec IR back out as EARS Markdown
+//	proofstack plan [-o plan.html] DIR                  write the plan page as one HTML file
+//	proofstack run [-o FILE] [--vars FILE] DIR          run the tests and save Run IR
+//	proofstack serve [-addr :8088] DIR                  browse the plan and run single steps
+//	proofstack validate FILE...                         check Spec, Plan or Run IR files against their schemas
+//	proofstack schema NAME                              print a schema: spec, plan or run
+//
+// Exit codes: 0 ok, 1 tests failed, 2 bad input, 3 a tool is missing.
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"log"
-	"net/http"
+	"io"
+	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"github.com/JustinTurkaly/proofstack/core"
-	"github.com/JustinTurkaly/proofstack/core/plan"
-	"github.com/JustinTurkaly/proofstack/core/render"
-	"github.com/JustinTurkaly/proofstack/core/spec"
-	"github.com/JustinTurkaly/proofstack/formats/spec/ears"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
-	"github.com/JustinTurkaly/proofstack/schema"
 )
 
 func main() {
-	if len(os.Args) < 2 {
-		usage()
-	}
-	cmd, args := os.Args[1], os.Args[2:]
-	var err error
-	switch cmd {
-	case "plan":
-		err = planCmd(args)
-	case "serve":
-		err = serveCmd(args)
-	case "json":
-		err = jsonCmd(args)
-	case "validate":
-		err = validateCmd(args)
-	case "schema":
-		err = schemaCmd(args)
-	case "spec":
-		err = specCmd(args)
-	case "emit":
-		err = emitCmd(args)
-	case "read":
-		err = readCmd(args)
-	case "run":
-		err = runCmd(args)
-	default:
-		usage()
-	}
-	var bad badInput
-	if errors.As(err, &bad) {
-		os.Exit(2)
-	}
-	var ex exitCode
-	if errors.As(err, &ex) {
-		os.Exit(int(ex))
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "proofstack:", err)
-		os.Exit(1)
-	}
+	os.Exit(cli(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// badInput means the input files have problems, already reported. It exits 2.
-type badInput struct{}
+const usageText = `usage: proofstack COMMAND [--json] [flags] [args]
 
-func (badInput) Error() string { return "bad input" }
+Where things stand:
+  status [DIR]                          where the loop stands and the next command to run
+  show ID [DIR]                         one requirement, scenario or step in full, with its latest result
 
-// exitCode ends the command with that code, after its output is written.
-type exitCode int
+Specs:
+  spec read [--from ears] [--strict] FILE...   read requirements into Spec IR
+  spec write [--to ears] [-o FILE] SPEC.json   write Spec IR back out
 
-func (e exitCode) Error() string { return fmt.Sprintf("exit %d", int(e)) }
+Tests:
+  emit [--to hurl] [-o DIR] PLAN.json   write Plan IR out as test files
+  read [--from hurl] DIR                read test files back into Plan IR
+  plan [-o plan.html] DIR               write the plan page as one HTML file
+  run [-o FILE] [--vars FILE] DIR       run the tests and save Run IR (default DIR/.proofstack/run.json)
+  serve [-addr 127.0.0.1:8088] DIR      browse the plan and run single steps
 
-func usage() {
-	fmt.Fprintln(os.Stderr, `usage:
-  proofstack plan  [-o plan.html] DIR   write the plan as one self-contained HTML file
-  proofstack serve [-addr :8088] DIR    browse the plan and run single steps
-  proofstack json  DIR                  print the parsed plan as JSON
-  proofstack validate [--json] FILE...  check Spec, Plan or Run IR files against their schemas
-  proofstack schema NAME                print a schema: spec, plan or run
-  proofstack emit [--to hurl] [-o DIR] PLAN.json   write Plan IR out as native test files
-  proofstack read [--from hurl] DIR                read native test files back into Plan IR
-  proofstack run [-o run.json] [--vars FILE] DIR   run the tests and save Run IR
-  proofstack spec read [--json] [--strict] FILE...  read EARS Markdown into Spec IR
-  proofstack spec write [-o FILE] SPEC.json         write Spec IR back out as EARS Markdown`)
-	os.Exit(2)
+Models:
+  validate FILE...                      check Spec, Plan or Run IR files against their schemas
+  schema spec|plan|run                  print a JSON Schema
+
+--json works with every command: the answer, or the error, is one JSON document on stdout.
+Exit codes: 0 ok, 1 tests failed, 2 bad input, 3 a tool is missing.
+`
+
+// app is one invocation: where output goes and whether it is JSON.
+type app struct {
+	out  io.Writer // results
+	log  io.Writer // notes for people, never parsed
+	json bool
 }
 
-func page(p *hurl.Plan, live bool) ([]byte, error) {
-	return render.PlanPage(p.Title, p, live)
-}
-
-func oneDir(fs *flag.FlagSet) (string, error) {
-	if fs.NArg() != 1 {
-		return "", errors.New("give exactly one folder of .hurl files")
+// cli runs one command and returns its exit code.
+func cli(args []string, stdout, stderr io.Writer) int {
+	a := &app{out: stdout, log: stderr}
+	args, a.json = takeJSONFlag(args)
+	err := a.dispatch(args)
+	if err == nil {
+		return 0
 	}
-	return filepath.Clean(fs.Arg(0)), nil
-}
-
-func jsonCmd(args []string) error {
-	fs := flag.NewFlagSet("json", flag.ExitOnError)
-	fs.Parse(args)
-	dir, err := oneDir(fs)
-	if err != nil {
-		return err
+	e := asCLIError(err)
+	if e.shown {
+		return e.Code
 	}
-	p, err := hurl.LoadPlan(dir)
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(p)
-}
-
-func planCmd(args []string) error {
-	fs := flag.NewFlagSet("plan", flag.ExitOnError)
-	out := fs.String("o", "plan.html", "file to write")
-	fs.Parse(args)
-	dir, err := oneDir(fs)
-	if err != nil {
-		return err
-	}
-	p, err := hurl.LoadPlan(dir)
-	if err != nil {
-		return err
-	}
-	html, err := page(p, false)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(*out, html, 0o644); err != nil {
-		return err
-	}
-	fmt.Printf("wrote %s (%d scenarios, %d steps)\n", *out, len(p.Scenarios), p.Steps)
-	return nil
-}
-
-func serveCmd(args []string) error {
-	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8088", "address to listen on")
-	fs.Parse(args)
-	dir, err := oneDir(fs)
-	if err != nil {
-		return err
-	}
-	if _, err := hurl.LoadPlan(dir); err != nil {
-		return err
-	}
-	if _, err := exec.LookPath("hurl"); err != nil {
-		log.Printf("warning: hurl is not on PATH, so Run will not work until it is installed")
-	}
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		p, err := hurl.LoadPlan(dir) // re-read so edits show on reload
-		if err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		html, err := page(p, true)
-		if err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(html)
-	})
-	mux.HandleFunc("GET /api/plan", func(w http.ResponseWriter, r *http.Request) {
-		p, err := hurl.LoadPlan(dir)
-		if err != nil {
-			writeJSON(w, 500, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, 200, p)
-	})
-	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			File  string `json:"file"`
-			Entry int    `json:"entry"`
-		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
-			writeJSON(w, 400, map[string]string{"error": "bad request"})
-			return
-		}
-		res, err := hurl.RunStep(r.Context(), dir, in.File, in.Entry)
-		if err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, 200, res)
-	})
-	log.Printf("proofstack: %s on http://%s", dir, *addr)
-	return http.ListenAndServe(*addr, mux)
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(v)
-}
-
-func validateCmd(args []string) error {
-	fs := flag.NewFlagSet("validate", flag.ExitOnError)
-	asJSON := fs.Bool("json", false, "print results as JSON")
-	fs.Parse(args)
-	if fs.NArg() == 0 {
-		return errors.New("give one or more Spec, Plan or Run IR files")
-	}
-	type result struct {
-		File   string         `json:"file"`
-		Valid  bool           `json:"valid"`
-		Errors []schema.Error `json:"errors"`
-	}
-	var results []result
-	failed := false
-	for _, f := range fs.Args() {
-		r := result{File: f, Errors: []schema.Error{}}
-		b, err := os.ReadFile(f)
-		if err == nil {
-			var errs []schema.Error
-			errs, err = core.Validate(b)
-			r.Errors = append(r.Errors, errs...)
-		}
-		if err != nil {
-			r.Errors = append(r.Errors, schema.Error{Path: "$", Message: err.Error(), Fix: "give a JSON file with a schema field"})
-		}
-		r.Valid = len(r.Errors) == 0
-		failed = failed || !r.Valid
-		results = append(results, r)
-	}
-	if *asJSON {
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{"valid": !failed, "files": results}); err != nil {
-			return err
-		}
+	if a.json {
+		a.writeJSON(map[string]any{"error": e})
 	} else {
-		for _, r := range results {
-			if r.Valid {
-				fmt.Printf("ok    %s\n", r.File)
-				continue
-			}
-			fmt.Printf("FAIL  %s (%d problems)\n", r.File, len(r.Errors))
-			for _, e := range r.Errors {
-				fmt.Printf("      %s: %s\n        fix: %s\n", e.Path, e.Message, e.Fix)
-			}
+		fmt.Fprintf(stderr, "proofstack: %s\n", e.Message)
+		if e.Fix != "" {
+			fmt.Fprintf(stderr, "  fix: %s\n", e.Fix)
 		}
 	}
-	if failed {
-		return badInput{}
-	}
-	return nil
+	return e.Code
 }
 
-func schemaCmd(args []string) error {
-	if len(args) != 1 {
-		return errors.New("give a schema name: spec, plan or run")
+func (a *app) dispatch(args []string) error {
+	if len(args) == 0 {
+		return badInput("run proofstack help to see the commands", "no command given")
 	}
-	b, err := schema.Raw("proofstack." + args[0] + "/v1")
-	if err != nil {
-		return fmt.Errorf("unknown schema %q: use spec, plan or run", args[0])
+	cmd, args := args[0], args[1:]
+	switch cmd {
+	case "help", "-h", "--help":
+		return a.help()
+	case "status":
+		return a.status(args)
+	case "show":
+		return a.show(args)
+	case "spec":
+		return a.spec(args)
+	case "emit":
+		return a.emit(args)
+	case "read":
+		return a.read(args)
+	case "plan":
+		return a.plan(args)
+	case "run":
+		return a.run(args)
+	case "serve":
+		return a.serve(args)
+	case "json":
+		return a.pageModel(args)
+	case "validate":
+		return a.validate(args)
+	case "schema":
+		return a.schema(args)
 	}
-	_, err = os.Stdout.Write(b)
+	return badInput("run proofstack help to see the commands", "unknown command %q", cmd)
+}
+
+func (a *app) help() error {
+	if a.json {
+		return a.writeJSON(map[string]string{"usage": usageText})
+	}
+	_, err := io.WriteString(a.out, usageText)
 	return err
 }
 
-// specFormats are the spec readers and writers this build knows. v0.1 has EARS only.
-var specFormats = []spec.Format{ears.Format{}}
-
-func specFormat(name string) (spec.Format, error) {
-	for _, f := range specFormats {
-		if f.Name() == name {
-			return f, nil
+// takeJSONFlag pulls --json out of the arguments wherever it is, so every
+// command takes it the same way.
+func takeJSONFlag(args []string) ([]string, bool) {
+	var out []string
+	on := false
+	for i, s := range args {
+		if s == "--" {
+			out = append(out, args[i:]...)
+			break
+		}
+		switch s {
+		case "--json", "-json", "--json=true", "-json=true":
+			on = true
+		case "--json=false", "-json=false":
+			on = false
+		default:
+			out = append(out, s)
 		}
 	}
-	return nil, fmt.Errorf("unknown spec format %q: this build knows ears", name)
+	return out, on
 }
 
-func specCmd(args []string) error {
-	if len(args) == 0 {
-		return errors.New("give a spec subcommand: read or write")
+// result prints doc as JSON in --json mode and calls human otherwise.
+func (a *app) result(doc any, human func(w io.Writer)) error {
+	if a.json {
+		return a.writeJSON(doc)
 	}
-	switch args[0] {
-	case "read":
-		return specReadCmd(args[1:])
-	case "write":
-		return specWriteCmd(args[1:])
-	}
-	return fmt.Errorf("unknown spec subcommand %q: use read or write", args[0])
-}
-
-func specReadCmd(args []string) error {
-	fs := flag.NewFlagSet("spec read", flag.ExitOnError)
-	from := fs.String("from", "ears", "spec format of the files")
-	asJSON := fs.Bool("json", false, "print the Spec IR as JSON")
-	strict := fs.Bool("strict", false, "exit 2 if any line is not clean EARS")
-	fs.Parse(args)
-	if fs.NArg() == 0 {
-		return errors.New("give one or more spec files")
-	}
-	f, err := specFormat(*from)
-	if err != nil {
-		return err
-	}
-	d, err := f.Read(fs.Args())
-	if err != nil {
-		return err
-	}
-	if *asJSON {
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(d); err != nil {
-			return err
-		}
-	} else {
-		fmt.Printf("%s: %d requirements, %d scenarios\n", d.Title, len(d.Requirements), len(d.Scenarios))
-		for _, r := range d.Requirements {
-			p := r.Pattern
-			if p == "" {
-				p = "not EARS"
-			}
-			fmt.Printf("  %-8s %-11s %s\n", r.ID, p, r.Text)
-		}
-		for _, is := range d.Issues {
-			where := d.Source.Path
-			if is.Line > 0 {
-				where = fmt.Sprintf("%s:%d", where, is.Line)
-			}
-			fmt.Printf("issue %s %s: %s\n      fix: %s\n", where, is.ID, is.Message, is.Fix)
-		}
-	}
-	if *strict && len(d.Issues) > 0 {
-		return badInput{}
-	}
+	human(a.out)
 	return nil
 }
 
-func specWriteCmd(args []string) error {
-	fs := flag.NewFlagSet("spec write", flag.ExitOnError)
-	to := fs.String("to", "ears", "spec format to write")
-	out := fs.String("o", "", "file to write (default: stdout)")
-	fs.Parse(args)
-	if fs.NArg() != 1 {
-		return errors.New("give exactly one Spec IR file")
-	}
-	b, err := os.ReadFile(fs.Arg(0))
-	if err != nil {
-		return err
-	}
-	var d spec.Doc
-	if err := json.Unmarshal(b, &d); err != nil {
-		return err
-	}
-	if d.Schema != spec.Schema {
-		return fmt.Errorf("%s is not Spec IR (schema %q)", fs.Arg(0), d.Schema)
-	}
-	f, err := specFormat(*to)
-	if err != nil {
-		return err
-	}
-	md, err := f.Write(&d)
-	if err != nil {
-		return err
-	}
-	if *out == "" {
-		_, err = os.Stdout.Write(md)
-		return err
-	}
-	return os.WriteFile(*out, md, 0o644)
+func (a *app) writeJSON(doc any) error {
+	enc := json.NewEncoder(a.out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(doc)
 }
 
-func emitCmd(args []string) error {
-	fs := flag.NewFlagSet("emit", flag.ExitOnError)
-	to := fs.String("to", "hurl", "test format to write")
-	out := fs.String("o", ".", "folder to write the files to")
-	fs.Parse(args)
-	if fs.NArg() != 1 {
-		return errors.New("give exactly one Plan IR file")
-	}
-	if *to != "hurl" {
-		return fmt.Errorf("unknown test format %q: this build knows hurl", *to)
-	}
-	b, err := os.ReadFile(fs.Arg(0))
-	if err != nil {
-		return err
-	}
-	if errs, err := core.Validate(b); err != nil || len(errs) > 0 {
-		for _, e := range errs {
-			fmt.Fprintf(os.Stderr, "%s: %s: %s\n  fix: %s\n", fs.Arg(0), e.Path, e.Message, e.Fix)
+// flags parses a command's flags. Flags may come before or after the
+// positional arguments, which are returned in order.
+func (a *app) flags(fs *flag.FlagSet, args []string) ([]string, error) {
+	fs.SetOutput(io.Discard)
+	var pos []string
+	for {
+		err := fs.Parse(args)
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintf(a.out, "flags for proofstack %s:\n", fs.Name())
+			fs.SetOutput(a.out)
+			fs.PrintDefaults()
+			return nil, &cliError{Code: 0, shown: true}
 		}
 		if err != nil {
-			return err
+			return nil, badInput("run proofstack help to see each command's flags", "%s: %v", fs.Name(), err)
 		}
-		return badInput{}
-	}
-	var p plan.Plan
-	if err := json.Unmarshal(b, &p); err != nil {
-		return err
-	}
-	if p.Schema != plan.Schema {
-		fmt.Fprintf(os.Stderr, "%s is not Plan IR (schema %q)\n  fix: give a file with schema %q, such as the output of proofstack read\n", fs.Arg(0), p.Schema, plan.Schema)
-		return badInput{}
-	}
-	files, gaps := hurl.Emit(&p)
-	if err := os.MkdirAll(*out, 0o755); err != nil {
-		return err
-	}
-	for _, f := range files {
-		if err := os.WriteFile(filepath.Join(*out, f.Name), f.Data, 0o644); err != nil {
-			return err
+		if fs.NArg() == 0 {
+			return pos, nil
 		}
-		fmt.Printf("wrote %s\n", filepath.Join(*out, f.Name))
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
 	}
-	for _, g := range gaps {
-		fmt.Fprintf(os.Stderr, "skipped %s\n", g)
-	}
-	if len(gaps) > 0 {
-		return badInput{}
-	}
-	return nil
 }
 
-func readCmd(args []string) error {
-	fs := flag.NewFlagSet("read", flag.ExitOnError)
-	from := fs.String("from", "hurl", "test format of the files")
-	fs.Parse(args)
-	if *from != "hurl" {
-		return fmt.Errorf("unknown test format %q: this build knows hurl", *from)
-	}
-	dir, err := oneDir(fs)
-	if err != nil {
-		return err
-	}
-	p, err := hurl.ReadPlan(dir)
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(p)
+func newFlags(name string) *flag.FlagSet {
+	return flag.NewFlagSet(name, flag.ContinueOnError)
 }
 
-func runCmd(args []string) error {
-	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	out := fs.String("o", "run.json", "file to save the Run IR to")
-	vars := fs.String("vars", "", "variables file (default: vars.env in the folder)")
-	commit := fs.String("commit", "", "commit under test, saved with the run")
-	fs.Parse(args)
-	dir, err := oneDir(fs)
-	if err != nil {
-		return err
-	}
-	res, err := hurl.Run(context.Background(), dir, hurl.RunOptions{VarsFile: *vars, Commit: *commit})
-	if errors.Is(err, hurl.ErrNoHurl) {
-		fmt.Fprintln(os.Stderr, "proofstack:", err)
-		return exitCode(3)
-	}
-	if err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(res.Report, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	r := res.Report
-	fmt.Printf("%s: %d passed, %d failed, %d skipped, %d errored. Saved %s\n",
-		r.Status, r.Summary.Passed, r.Summary.Failed, r.Summary.Skipped, r.Summary.Errored, *out)
-	for _, sc := range r.Scenarios {
-		for _, st := range sc.Steps {
-			if st.Status == "failed" || st.Status == "errored" {
-				fmt.Printf("  %s %s %s\n", st.Status, st.ID, st.Name)
-				for _, e := range st.Expects {
-					if e.Status == "failed" {
-						fmt.Printf("    expected %s %s %s, got %s\n", subjectOf(e.Subject, e.Name, e.Path), e.Op, string(e.Expected), string(e.Actual))
-					}
-				}
-				if st.Error != "" {
-					fmt.Printf("    %s\n", strings.ReplaceAll(st.Error, "\n", "\n    "))
-				}
-			}
-		}
-	}
-	// Hurl exits 0 when every check passed, 3 on a runtime error and 4 when
-	// a check failed. Proofstack's own codes: 0 passed, 1 tests failed or errored.
-	if res.HurlExit != 0 {
-		if res.HurlExit == 3 || res.HurlExit == 4 {
-			return exitCode(1)
-		}
-		return exitCode(2)
-	}
-	return nil
+// cliError is an error with an exit code and a hint on what to do about it.
+type cliError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Fix     string `json:"fix,omitempty"`
+	shown   bool   // the command already printed its answer; only the exit code is left
 }
 
-func subjectOf(subject, name, path string) string {
+func (e *cliError) Error() string { return e.Message }
+
+// badInput is an error in what the command was given. It exits 2.
+func badInput(fix, format string, args ...any) *cliError {
+	return &cliError{Code: 2, Message: fmt.Sprintf(format, args...), Fix: fix}
+}
+
+// done ends a command whose answer is already printed with a non-zero code:
+// 1 for failing tests, 2 for input with problems.
+func done(code int) *cliError { return &cliError{Code: code, shown: true} }
+
+func asCLIError(err error) *cliError {
+	var e *cliError
+	if errors.As(err, &e) {
+		return e
+	}
+	var pe *fs.PathError
 	switch {
-	case name != "":
-		return subject + " " + name
-	case path != "":
-		return path
+	case errors.Is(err, hurl.ErrNoHurl):
+		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl (https://hurl.dev) and make sure hurl is on PATH"}
+	case errors.Is(err, hurl.ErrNoTests):
+		return badInput("give the folder that holds the .hurl files, or run proofstack status to see what to do next", "%v", err)
+	case errors.Is(err, fs.ErrNotExist):
+		return badInput("check the path; folders and files are relative to where you run proofstack", "%v", err)
+	case errors.As(err, &pe):
+		return badInput("check the path and its permissions", "%v", err)
+	case isJSONError(err):
+		return badInput("check that the file is the JSON it should be; proofstack schema NAME prints the shape", "%v", err)
 	}
-	return subject
+	return &cliError{Code: 1, Message: err.Error(), Fix: "if this looks like a bug, open an issue with the command you ran"}
+}
+
+func isJSONError(err error) bool {
+	var se *json.SyntaxError
+	var te *json.UnmarshalTypeError
+	return errors.As(err, &se) || errors.As(err, &te)
+}
+
+// oneDir takes the single folder a command works on. With none, it is the
+// current folder when allowed.
+func oneDir(pos []string, orDot bool) (string, error) {
+	switch {
+	case len(pos) == 1:
+		return filepath.Clean(pos[0]), nil
+	case len(pos) == 0 && orDot:
+		return ".", nil
+	}
+	return "", badInput("give the folder that holds the .hurl files, such as tests/e2e/campaign-sync", "give exactly one folder of test files")
+}
+
+// readJSONFile reads a model file and checks its schema field.
+func readJSONFile(path, wantSchema string, v any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var head struct {
+		Schema string `json:"schema"`
+	}
+	if err := json.Unmarshal(b, &head); err != nil {
+		return badInput("give a JSON file written by proofstack, or check it with proofstack validate", "%s is not JSON: %v", path, err)
+	}
+	if head.Schema != wantSchema {
+		return badInput(fmt.Sprintf("give a file with \"schema\": %q", wantSchema), "%s has schema %q, not %q", path, head.Schema, wantSchema)
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return badInput("check the file with proofstack validate", "%s: %v", path, err)
+	}
+	return nil
+}
+
+func plural(n int, one string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s", one)
+	}
+	return fmt.Sprintf("%d %ss", n, strings.TrimSuffix(one, "s"))
 }

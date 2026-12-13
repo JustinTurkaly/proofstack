@@ -1,0 +1,337 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/JustinTurkaly/proofstack/core"
+	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/render"
+	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
+)
+
+// testFormat checks a --to or --from value. v0.1 knows Hurl only.
+func testFormat(name string) error {
+	if name != "hurl" {
+		return badInput("this build knows hurl", "unknown test format %q", name)
+	}
+	return nil
+}
+
+func (a *app) emit(args []string) error {
+	fs := newFlags("emit")
+	to := fs.String("to", "hurl", "test format to write")
+	out := fs.String("o", ".", "folder to write the files to")
+	files, err := a.flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := testFormat(*to); err != nil {
+		return err
+	}
+	if len(files) != 1 {
+		return badInput("give one Plan IR file, such as the output of proofstack read", "give exactly one Plan IR file")
+	}
+	b, err := os.ReadFile(files[0])
+	if err != nil {
+		return err
+	}
+	if errs, err := core.Validate(b); err != nil || len(errs) > 0 {
+		if err != nil {
+			return badInput("give a Plan IR file; proofstack schema plan prints its shape", "%s: %v", files[0], err)
+		}
+		e := errs[0]
+		return badInput(e.Fix, "%s is not valid Plan IR (%s): %s: %s", files[0], plural(len(errs), "problem"), e.Path, e.Message)
+	}
+	var p plan.Plan
+	if err := readJSONFile(files[0], plan.Schema, &p); err != nil {
+		return err
+	}
+	written, gaps := hurl.Emit(&p)
+	if err := os.MkdirAll(*out, 0o755); err != nil {
+		return err
+	}
+	names := []string{}
+	for _, f := range written {
+		path := filepath.Join(*out, f.Name)
+		if err := os.WriteFile(path, f.Data, 0o644); err != nil {
+			return err
+		}
+		names = append(names, path)
+	}
+	if gaps == nil {
+		gaps = []hurl.Gap{}
+	}
+	err = a.result(map[string]any{"dir": *out, "files": names, "gaps": gaps}, func(w io.Writer) {
+		for _, n := range names {
+			fmt.Fprintf(w, "wrote %s\n", n)
+		}
+		for _, g := range gaps {
+			fmt.Fprintf(w, "skipped %s\n", g)
+		}
+	})
+	if err == nil && len(gaps) > 0 {
+		return done(2)
+	}
+	return err
+}
+
+func (a *app) read(args []string) error {
+	fs := newFlags("read")
+	from := fs.String("from", "hurl", "test format of the files")
+	pos, err := a.flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := testFormat(*from); err != nil {
+		return err
+	}
+	dir, err := oneDir(pos, false)
+	if err != nil {
+		return err
+	}
+	p, err := hurl.ReadPlan(dir)
+	if err != nil {
+		return err
+	}
+	return a.writeJSON(p) // Plan IR is JSON either way
+}
+
+func (a *app) pageModel(args []string) error {
+	pos, err := a.flags(newFlags("json"), args)
+	if err != nil {
+		return err
+	}
+	dir, err := oneDir(pos, false)
+	if err != nil {
+		return err
+	}
+	p, err := hurl.LoadPlan(dir)
+	if err != nil {
+		return err
+	}
+	return a.writeJSON(p)
+}
+
+func (a *app) plan(args []string) error {
+	fs := newFlags("plan")
+	out := fs.String("o", "plan.html", "file to write")
+	pos, err := a.flags(fs, args)
+	if err != nil {
+		return err
+	}
+	dir, err := oneDir(pos, false)
+	if err != nil {
+		return err
+	}
+	p, err := hurl.LoadPlan(dir)
+	if err != nil {
+		return err
+	}
+	html, err := render.PlanPage(p.Title, p, false)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(*out, html, 0o644); err != nil {
+		return err
+	}
+	return a.result(map[string]any{"file": *out, "scenarios": len(p.Scenarios), "steps": p.Steps}, func(w io.Writer) {
+		fmt.Fprintf(w, "wrote %s (%s, %s)\n", *out, plural(len(p.Scenarios), "scenario"), plural(p.Steps, "step"))
+	})
+}
+
+// runFile is where run saves its result by default, and where status and
+// show look for the latest one.
+func runFile(dir string) string { return filepath.Join(dir, ".proofstack", "run.json") }
+
+// failingStep is a step that did not pass, cut down to what explains it.
+type failingStep struct {
+	Scenario string             `json:"scenario"`
+	ID       string             `json:"id"`
+	Name     string             `json:"name"`
+	Status   string             `json:"status"`
+	Expects  []run.ExpectResult `json:"expects,omitempty"`
+	Error    string             `json:"error,omitempty"`
+}
+
+func failingSteps(r *run.Report) []failingStep {
+	out := []failingStep{}
+	for _, sc := range r.Scenarios {
+		for _, st := range sc.Steps {
+			if st.Status != run.Failed && st.Status != run.Errored {
+				continue
+			}
+			f := failingStep{Scenario: sc.ID, ID: st.ID, Name: st.Name, Status: st.Status, Error: st.Error}
+			for _, e := range st.Expects {
+				if e.Status == run.Failed {
+					f.Expects = append(f.Expects, e)
+				}
+			}
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func (a *app) run(args []string) error {
+	fs := newFlags("run")
+	out := fs.String("o", "", "file to save the Run IR to (default DIR/.proofstack/run.json)")
+	vars := fs.String("vars", "", "variables file (default: vars.env in the folder)")
+	commit := fs.String("commit", "", "commit under test, saved with the run")
+	pos, err := a.flags(fs, args)
+	if err != nil {
+		return err
+	}
+	dir, err := oneDir(pos, false)
+	if err != nil {
+		return err
+	}
+	if *out == "" {
+		*out = runFile(dir)
+	}
+	res, err := hurl.Run(context.Background(), dir, hurl.RunOptions{VarsFile: *vars, Commit: *commit})
+	if err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(res.Report, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	r := res.Report
+	failing := failingSteps(r)
+	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
+	err = a.result(doc, func(w io.Writer) {
+		fmt.Fprintf(w, "%s: %d passed, %d failed, %d skipped, %d errored. Saved %s\n",
+			r.Status, r.Summary.Passed, r.Summary.Failed, r.Summary.Skipped, r.Summary.Errored, *out)
+		for _, f := range failing {
+			fmt.Fprintf(w, "  %s %s %s\n", f.Status, f.ID, f.Name)
+			for _, e := range f.Expects {
+				fmt.Fprintf(w, "    expected %s %s %s, got %s\n", subjectOf(e.Subject, e.Name, e.Path), e.Op, string(e.Expected), string(e.Actual))
+			}
+			if f.Error != "" {
+				fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(f.Error, "\n", "\n    "))
+			}
+		}
+	})
+	if err != nil {
+		return err
+	}
+	// Hurl exits 0 when every check passed, 3 on a runtime error and 4 when
+	// a check failed. Proofstack's codes: 0 passed, 1 tests failed or errored.
+	switch res.HurlExit {
+	case 0:
+		return nil
+	case 3, 4:
+		return done(1)
+	}
+	return &cliError{Code: 2, Message: fmt.Sprintf("hurl exited %d: %s", res.HurlExit, firstNonEmpty(res.Stderr)),
+		Fix: "check the .hurl files with hurl --test FILE, then run again"}
+}
+
+func firstNonEmpty(s string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if strings.TrimSpace(l) != "" {
+			return strings.TrimSpace(l)
+		}
+	}
+	return "no output"
+}
+
+func subjectOf(subject, name, path string) string {
+	switch {
+	case name != "":
+		return subject + " " + name
+	case path != "":
+		return path
+	}
+	return subject
+}
+
+func (a *app) serve(args []string) error {
+	fs := newFlags("serve")
+	addr := fs.String("addr", "127.0.0.1:8088", "address to listen on")
+	pos, err := a.flags(fs, args)
+	if err != nil {
+		return err
+	}
+	dir, err := oneDir(pos, false)
+	if err != nil {
+		return err
+	}
+	if _, err := hurl.LoadPlan(dir); err != nil {
+		return err
+	}
+	logger := log.New(a.log, "", log.LstdFlags)
+	if _, err := exec.LookPath("hurl"); err != nil {
+		logger.Printf("warning: hurl is not on PATH, so Run will not work until it is installed")
+	}
+	page := func(p *hurl.Plan) ([]byte, error) { return render.PlanPage(p.Title, p, true) }
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		p, err := hurl.LoadPlan(dir) // re-read so edits show on reload
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		html, err := page(p)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(html)
+	})
+	mux.HandleFunc("GET /api/plan", func(w http.ResponseWriter, r *http.Request) {
+		p, err := hurl.LoadPlan(dir)
+		if err != nil {
+			httpJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		httpJSON(w, 200, p)
+	})
+	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			File  string `json:"file"`
+			Entry int    `json:"entry"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+			httpJSON(w, 400, map[string]string{"error": "bad request"})
+			return
+		}
+		res, err := hurl.RunStep(r.Context(), dir, in.File, in.Entry)
+		if err != nil {
+			httpJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		httpJSON(w, 200, res)
+	})
+	url := "http://" + *addr
+	if err := a.result(map[string]string{"url": url, "dir": dir}, func(w io.Writer) {
+		fmt.Fprintf(w, "proofstack: %s on %s\n", dir, url)
+	}); err != nil {
+		return err
+	}
+	return http.ListenAndServe(*addr, mux)
+}
+
+func httpJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
