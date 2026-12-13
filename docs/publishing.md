@@ -77,6 +77,12 @@ by hand. The site and its previews are public unless you put Cloudflare Access
 in front of them (free for up to 50 people), which lets you limit them to your
 team's email addresses.
 
+Both workflows also build `/formats/`: the campaign-sync example's spec in
+EARS and in Gherkin, each taken to Hurl, curl and the pyhttp plugin, with a
+page per pair showing the spec, the generated tests and links to the plan and
+evidence pages. `tools/docsite` builds it, and `proofstack publish` leaves the
+folder alone because it has no `pages.json`.
+
 1. In Cloudflare, create an API token with the **Account > Cloudflare Pages >
    Edit** permission, and copy your account id from the dashboard.
 2. In the repo's settings, under Secrets and variables > Actions, add the

@@ -158,7 +158,24 @@ func strip(raw json.RawMessage) map[string]any {
 	var m map[string]any
 	_ = json.Unmarshal(raw, &m)
 	delete(m, "source")
+	dropLines(m)
 	return m
+}
+
+// dropLines removes every "line" field, since the same requirement sits on a
+// different line in each spec file.
+func dropLines(v any) {
+	switch v := v.(type) {
+	case map[string]any:
+		delete(v, "line")
+		for _, x := range v {
+			dropLines(x)
+		}
+	case []any:
+		for _, x := range v {
+			dropLines(x)
+		}
+	}
 }
 
 // runTest emits the plan in one test format, then writes its plan page and
