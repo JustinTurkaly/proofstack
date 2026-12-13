@@ -63,7 +63,7 @@ jobs:
           /tmp/proofstack --json spec read --strict /tmp/written.feature | same | diff -u /tmp/from-ears.json -
 
   e2e:
-    name: Example plan (Hurl)
+    name: Example plan (Hurl and curl)
     # Hurl's .deb depends on libxml2, which newer Ubuntu images renamed.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -151,6 +151,17 @@ jobs:
           for f in examples/campaign-sync/*.hurl; do
             diff -u "$f" "out/emitted/$(basename "$f")"
           done
+
+      - name: Run the same plan as curl scripts
+        run: |
+          proofstack emit --to curl -o out/curl examples/campaign-sync/ir/plan.json
+          diff -ru examples/campaign-sync/curl out/curl
+          proofstack run --vars examples/campaign-sync/vars.env -o out/run-curl.json --html out/evidence-curl.html --commit "$GITHUB_SHA" out/curl
+          proofstack validate out/run-curl.json
+          test "$(jq -r .status out/run-curl.json)" = passed
+          # a bare ! would not fail the step under bash -e
+          if grep -q dev-token out/run-curl.json out/evidence-curl.html; then echo 'secret leaked'; exit 1; fi
+          proofstack plan -o out/plan-curl.html out/curl
 
       - name: Render the plan page
         if: always()

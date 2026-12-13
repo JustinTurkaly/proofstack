@@ -1,0 +1,248 @@
+package curl
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/run"
+)
+
+// ErrNoTools means bash, curl or jq isn't installed.
+var ErrNoTools = errors.New("the curl back end needs bash, curl and jq on PATH")
+
+// RunOptions says how to run a folder of curl tests.
+type RunOptions struct {
+	VarsFile string            // defaults to vars.env in the folder
+	Vars     map[string]string // set or override variables, such as secrets from the environment
+	Commit   string            // the commit under test, if known
+	MaxBody  int               // largest response body kept, in bytes (default 16 KiB)
+}
+
+// FolderRun is a finished run: the Run IR and the scripts' combined output.
+type FolderRun struct {
+	Report *run.Report
+	Plan   *plan.Plan
+	Exit   int    // the highest exit code of any script
+	Stderr string // masked
+}
+
+// line is what the runtime prints for each step.
+type line struct {
+	Step       string `json:"step"`
+	Status     string `json:"status"`
+	Tries      int    `json:"tries"`
+	DurationMs int64  `json:"duration_ms"`
+	Expects    []struct {
+		Status  string          `json:"status"`
+		Actual  json.RawMessage `json:"actual"`
+		Message string          `json:"message"`
+	} `json:"expects"`
+	Captures []struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"captures"`
+	Response *struct {
+		Status    int        `json:"status"`
+		Headers   []run.Pair `json:"headers"`
+		Body      string     `json:"body"`
+		Truncated bool       `json:"truncated"`
+	} `json:"response"`
+	Error string `json:"error"`
+}
+
+// Run runs each scenario's script with bash and turns the runtime's JSON
+// lines into Run IR, with each check's expected and actual value and
+// secrets masked.
+func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
+	for _, tool := range []string{"bash", "curl", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			return nil, ErrNoTools
+		}
+	}
+	p, err := ReadPlan(dir)
+	if err != nil {
+		return nil, err
+	}
+	if opts.MaxBody == 0 {
+		opts.MaxBody = 16 << 10
+	}
+	file := opts.VarsFile
+	if file == "" {
+		file = plan.VarsFile(dir)
+	}
+	vars, err := plan.ResolveVars(p, file, opts.Vars, run.SecretName)
+	if err != nil {
+		return nil, err
+	}
+	values := map[string]string{}
+	var secrets []string
+	for _, v := range vars {
+		values[v.Name] = v.Value
+		if v.Secret {
+			secrets = append(secrets, v.Value)
+		}
+	}
+	mask := run.NewMasker(secrets)
+
+	tmp, err := os.MkdirTemp("", "proofstack-curl-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmp)
+	varsJSON := filepath.Join(tmp, "vars.json")
+	b, _ := json.Marshal(values)
+	if err := os.WriteFile(varsJSON, b, 0o600); err != nil {
+		return nil, err
+	}
+
+	r := &run.Report{
+		Schema:    run.Schema,
+		Plan:      run.PlanRef{Title: p.Title, Ticket: p.Ticket, Hash: plan.Hash(p)},
+		Format:    "curl",
+		Commit:    opts.Commit,
+		Target:    values["base_url"],
+		StartedAt: time.Now().UTC().Truncate(time.Millisecond),
+	}
+	for _, v := range vars {
+		if v.Name == "base_url" && v.Secret {
+			r.Target = ""
+		}
+	}
+	res := &FolderRun{Report: r, Plan: p}
+	var stderr strings.Builder
+	outs := make([]map[string]line, len(p.Scenarios))
+	times := make([]int64, len(p.Scenarios))
+	for i, sc := range p.Scenarios {
+		out := filepath.Join(tmp, fmt.Sprintf("out-%d.jsonl", i))
+		cmd := exec.CommandContext(ctx, "bash", filepath.Join(dir, sc.Source.File))
+		cmd.Env = append(os.Environ(),
+			"PROOFSTACK_OUT="+out,
+			"PROOFSTACK_VARS_JSON="+varsJSON,
+			"PROOFSTACK_MAX_BODY="+strconv.Itoa(opts.MaxBody))
+		var errBuf bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &errBuf, &errBuf
+		started := time.Now()
+		err := cmd.Run()
+		times[i] = time.Since(started).Milliseconds()
+		var exit *exec.ExitError
+		switch {
+		case errors.As(err, &exit):
+			res.Exit = max(res.Exit, exit.ExitCode())
+		case err != nil:
+			return nil, err
+		}
+		for _, l := range strings.Split(strings.TrimRight(errBuf.String(), "\n"), "\n") {
+			if strings.TrimSpace(l) != "" {
+				fmt.Fprintf(&stderr, "%s: %s\n", sc.Source.File, l)
+			}
+		}
+		if outs[i], err = readLines(out); err != nil {
+			return nil, fmt.Errorf("%s: %w", sc.Source.File, err)
+		}
+		// A secret a step captures can show up again later, so hide it everywhere.
+		for _, l := range outs[i] {
+			for _, c := range l.Captures {
+				if run.SecretName(c.Name) {
+					mask.Add(c.Value)
+				}
+			}
+		}
+	}
+	r.DurationMs = time.Since(r.StartedAt).Milliseconds()
+	res.Stderr = mask.Text(stderr.String())
+	for i, sc := range p.Scenarios {
+		r.Scenarios = append(r.Scenarios, convert(sc, outs[i], times[i], mask, res.Stderr))
+	}
+	r.Status, r.Summary = run.RollUp(r.Scenarios)
+	return res, nil
+}
+
+func readLines(path string) (map[string]line, error) {
+	out := map[string]line{}
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return out, nil // the script stopped before its first step
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	s := bufio.NewScanner(f)
+	s.Buffer(make([]byte, 0, 64<<10), 64<<20)
+	for s.Scan() {
+		var l line
+		if err := json.Unmarshal(s.Bytes(), &l); err != nil {
+			return nil, fmt.Errorf("reading the runtime's output: %w", err)
+		}
+		out[l.Step] = l
+	}
+	return out, s.Err()
+}
+
+// convert builds a scenario's results. A step the script never reached is
+// skipped; a scenario whose script printed nothing errored, with its output.
+func convert(sc plan.Scenario, lines map[string]line, ms int64, mask *run.Masker, stderr string) run.Scenario {
+	out := run.Scenario{ID: sc.ID, Title: sc.Title, DurationMs: ms, Steps: []run.Step{}}
+	for k, st := range sc.Steps {
+		s := run.Step{ID: st.ID, Name: st.Name, Status: run.Skipped}
+		l, ok := lines[st.ID]
+		switch {
+		case ok:
+			fill(&s, st, l, mask)
+		case k == 0 && len(lines) == 0 && stderr != "":
+			s.Status, s.Error = run.Errored, lastLines(stderr, 12)
+		}
+		out.Steps = append(out.Steps, s)
+	}
+	out.Status = run.ScenarioStatus(out.Steps)
+	return out
+}
+
+func fill(s *run.Step, st plan.Step, l line, mask *run.Masker) {
+	s.Status, s.Tries, s.DurationMs = l.Status, l.Tries, l.DurationMs
+	s.Error = mask.Text(l.Error)
+	if l.Response != nil {
+		resp := &run.Response{Status: l.Response.Status, Body: mask.Text(l.Response.Body), Truncated: l.Response.Truncated}
+		for _, h := range l.Response.Headers {
+			resp.Headers = append(resp.Headers, run.Pair{Name: h.Name, Value: mask.Header(h.Name, h.Value)})
+		}
+		s.Response = resp
+	}
+	for _, c := range l.Captures {
+		v, masked := mask.Value(c.Name, c.Value)
+		s.Captures = append(s.Captures, run.Captured{Name: c.Name, Value: v, Masked: masked})
+	}
+	for i, e := range st.Expect {
+		res := run.ExpectResult{Subject: e.Subject, Name: e.Name, Path: e.Path, Op: e.Op, Status: run.Skipped}
+		if len(e.Value) > 0 {
+			res.Expected = json.RawMessage(mask.Text(string(e.Value)))
+		}
+		if i < len(l.Expects) {
+			got := l.Expects[i]
+			res.Status, res.Message = got.Status, mask.Text(got.Message)
+			if res.Status == run.Failed && len(got.Actual) > 0 {
+				res.Actual = json.RawMessage(mask.Text(string(got.Actual)))
+			}
+		}
+		s.Expects = append(s.Expects, res)
+	}
+}
+
+func lastLines(s string, n int) string {
+	l := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(l) > n {
+		l = l[len(l)-n:]
+	}
+	return strings.Join(l, "\n")
+}

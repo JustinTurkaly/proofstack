@@ -4,7 +4,7 @@ Proofstack lets an agent prove its own work, in four layers:
 
 1. **Scope to requirements:** turn a conversation, scope and context into a ticket with requirements (EARS first).
 2. **Requirements to a plan:** the agent writes a test plan in one shared model (Plan IR).
-3. **Plan to tests:** a back end writes native tests from the plan and runs them (Hurl first).
+3. **Plan to tests:** a back end writes native tests from the plan and runs them (Hurl and curl today).
 4. **Runs to evidence:** plan and evidence pages a reviewer can read at a glance, posted to tickets and PRs.
 
 The design is in [docs/design.md](docs/design.md). v0.1 ships EARS to Hurl. Today the CLI renders a folder of plain `.hurl` files as a readable plan page; the rest lands ticket by ticket.
@@ -60,6 +60,14 @@ go run ./cmd/proofstack run --html evidence.html examples/campaign-sync
 # (--plan adds the request each step sent)
 go run ./cmd/proofstack evidence --plan examples/campaign-sync examples/campaign-sync/.proofstack/run.json
 
+# the same plan as bash + curl + jq scripts, for a machine without Hurl
+# (read refuses a script edited by hand: change the plan and emit again)
+go run ./cmd/proofstack emit --to curl -o out/curl examples/campaign-sync/ir/plan.json
+go run ./cmd/proofstack run --vars examples/campaign-sync/vars.env --html evidence-curl.html out/curl
+
+# a JUnit XML report from any other tool becomes Run IR and an evidence page
+go run ./cmd/proofstack run --html evidence.html results.xml
+
 # is every requirement tested, and did it pass? exits 1 if anything is uncovered
 go run ./cmd/proofstack coverage --run examples/campaign-sync/.proofstack/run.json examples/campaign-sync
 ```
@@ -70,11 +78,13 @@ In a `.feature` file each Rule is one requirement, and so is a Feature that has 
 
 Coverage joins the spec, the tests and the run by requirement id. It lists requirements that no scenario covers first, along with scenarios that have no steps and covered ids the spec doesn't have. The plan and evidence pages show the same gaps at the top whenever the folder has a spec.
 
-Run needs [Hurl](https://hurl.dev) on your `PATH`. Rendering and browsing don't.
+Running a Hurl folder needs [Hurl](https://hurl.dev) on your `PATH`; a curl folder needs bash, curl and jq. Rendering and browsing need neither. Commands find a folder's format from its files (`.hurl` files, or `.sh` scripts beside `proofstack.sh`), so `read`, `run`, `status`, `coverage` and `plan` work on both. `serve` runs steps with Hurl, so it takes Hurl folders only.
+
+A curl folder holds one script per scenario and a shared `proofstack.sh` runtime. Each step carries its Plan IR in a `# plan:` comment, which is how `read` gets the plan back exactly and how it spots a script someone edited.
 
 ### For agents
 
-Every command takes `--json` (anywhere before `--`) and then prints exactly one JSON document on stdout: the answer, or `{"error": {"code", "message", "fix"}}`. Every error carries a `fix` hint. Exit codes are the same everywhere: 0 ok, 1 tests failed or errored, 2 bad input, 3 a tool is missing (Hurl). Running a command twice on the same files gives the same output.
+Every command takes `--json` (anywhere before `--`) and then prints exactly one JSON document on stdout: the answer, or `{"error": {"code", "message", "fix"}}`. Every error carries a `fix` hint. Exit codes are the same everywhere: 0 ok, 1 tests failed or errored, 2 bad input, 3 a tool is missing (Hurl, or bash, curl or jq). Running a command twice on the same files gives the same output.
 
 - `status --json` gives the `stage` (`no_spec`, `spec_issues`, `no_plan`, `plan_not_approved`, `not_run`, `run_out_of_date`, `tests_failing`, `all_passing`), a one-line `summary`, and the `next` command to run. An agent that lost its context can pick the loop back up from that one call. A plan counts as approved when the `status` in `proofstack.json` starts with "Approved".
 - `run --json` gives the summary and only the failing steps, each with what was expected and what came back.
@@ -131,12 +141,14 @@ core/render/             plan pages (embedded templates)
 schema/                  JSON Schemas for the models, and the validator
 formats/spec/ears/       EARS front end: Markdown to Spec IR and back
 formats/spec/gherkin/    Gherkin front end: .feature files to Spec IR and back (official Cucumber parser)
-formats/test/hurl/       Hurl back end: parse and run single steps
-examples/campaign-sync/  sample spec (spec.md, and spec.feature as Gherkin) and plan: 3 scenarios, 7 steps
+formats/test/hurl/       Hurl back end: emit, parse and run
+formats/test/curl/       curl back end: bash scripts with an embedded runtime (proofstack.sh)
+formats/test/junit/      JUnit XML reports read into Run IR
+examples/campaign-sync/  sample spec (spec.md, and spec.feature as Gherkin) and plan: 3 scenarios, 7 steps, as Hurl and in curl/
 examples/mockapi/        fake API the sample plan runs against
 docs/design.md           the design
 ```
 
 ## Development
 
-CI runs gofmt, go vet, staticcheck, race tests, govulncheck, and the example plan against the mock API with Hurl. Every PR links its Linear ticket and attaches its evidence.
+CI runs gofmt, go vet, staticcheck, race tests, govulncheck, and the example plan against the mock API with Hurl and with curl. Every PR links its Linear ticket and attaches its evidence.

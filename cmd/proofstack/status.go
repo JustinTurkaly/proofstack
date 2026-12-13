@@ -62,9 +62,9 @@ func loadLoop(dir, runPath string) (*loop, error) {
 			return nil, err
 		}
 	}
-	p, err := hurl.ReadPlan(dir)
+	p, err := readTestPlan(dir, "")
 	switch {
-	case errors.Is(err, hurl.ErrNoTests):
+	case errors.Is(err, errNoTests):
 	case err != nil:
 		return nil, err
 	case len(p.Scenarios) > 0:

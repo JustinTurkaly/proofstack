@@ -1,0 +1,198 @@
+# proofstack.sh: the runtime every Proofstack curl test sources.
+# Written by `proofstack emit --to curl`. Needs bash, curl and jq.
+#
+# Each step runs a request, saves captures, checks the response and prints
+# one JSON line: its status, tries, time, each check's result and the
+# response. `proofstack run` reads those lines into Run IR and masks
+# secrets. Run a script by hand and the lines go to stdout, unmasked.
+#
+# Settings, all optional:
+#   PROOFSTACK_VARS_JSON  a file holding one JSON object of variables
+#   PROOFSTACK_VARS       a name=value file (default: vars.env next to this file)
+#   PROOFSTACK_OUT        where the JSON lines go (default: stdout)
+#   PROOFSTACK_MAX_BODY   largest response body kept, in bytes (default 16384)
+#   PROOFSTACK_TIMEOUT    seconds a request may take (default 30)
+
+PS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PS_OUT="${PROOFSTACK_OUT:-/dev/stdout}"
+PS_WORK="$(mktemp -d)"
+trap 'rm -rf "$PS_WORK"' EXIT
+
+for ps_tool in curl jq; do
+	command -v "$ps_tool" >/dev/null 2>&1 || { echo "proofstack: $ps_tool is not installed" >&2; exit 3; }
+done
+
+if [ -n "${PROOFSTACK_VARS_JSON:-}" ]; then
+	PS_VARS="$(cat "$PROOFSTACK_VARS_JSON")" || exit 2
+else
+	PS_VARS='{}'
+	ps_file="${PROOFSTACK_VARS:-$PS_DIR/vars.env}"
+	if [ -f "$ps_file" ]; then
+		PS_VARS="$(jq -Rn '[inputs | select(test("^\\s*(#|$)") | not) | capture("^\\s*(?<k>[^=]+?)\\s*=\\s*(?<v>.*?)\\s*$")] | map({(.k): .v}) | add // {}' <"$ps_file")" || exit 2
+	fi
+fi
+
+ps_now_ms() {
+	if [ -n "${EPOCHREALTIME:-}" ]; then
+		local t="${EPOCHREALTIME/[.,]/}"
+		echo $((t / 1000))
+	else
+		echo $(($(date +%s) * 1000))
+	fi
+}
+
+# ps_fail records why a step could not finish; later calls in the step do nothing.
+ps_fail() { [ -n "$PS_ERR" ] || PS_ERR="$1"; }
+
+# ps_fill replaces {{name}} with the variable's value and prints the result.
+# It runs in a subshell, so on failure the caller calls ps_fill_failed.
+ps_fill() {
+	jq -rn --arg s "$1" --argjson v "$PS_VARS" '$s | gsub("\\{\\{\\s*(?<k>[A-Za-z_][A-Za-z0-9_.-]*)\\s*\\}\\}"; if $v[.k] == null then error("variable \(.k) is not set") else ($v[.k] | tostring) end)' 2>"$PS_STEP/fill.err"
+}
+
+# ps_fill_json is ps_fill for JSON text: values are escaped to sit inside a JSON string.
+ps_fill_json() {
+	jq -rn --arg s "$1" --argjson v "$PS_VARS" '$s | gsub("\\{\\{\\s*(?<k>[A-Za-z_][A-Za-z0-9_.-]*)\\s*\\}\\}"; if $v[.k] == null then error("variable \(.k) is not set") else ($v[.k] | tostring | tojson | .[1:-1]) end)' 2>"$PS_STEP/fill.err"
+}
+
+ps_fill_failed() { ps_fail "$(sed -e 's/^jq: error[^:]*: //' "$PS_STEP/fill.err" | head -n 1)"; }
+
+# ps_request METHOD URL [--header 'Name: value'] [--query 'name=value'] [--json BODY | --data BODY]
+ps_request() {
+	[ -z "$PS_ERR" ] || return 0
+	local method="$1" url v q=""
+	url="$(ps_fill "$2")" || { ps_fill_failed; return 0; }
+	shift 2
+	local args=(-sS -X "$method" -D "$PS_STEP/headers" -o "$PS_STEP/body" -w '%{http_code} %{time_total}' --max-time "${PROOFSTACK_TIMEOUT:-30}")
+	while [ $# -gt 1 ]; do
+		if [ "$1" = --json ]; then v="$(ps_fill_json "$2")"; else v="$(ps_fill "$2")"; fi || { ps_fill_failed; return 0; }
+		case "$1" in
+		--header) args+=(-H "$v") ;;
+		--query) q="$q&$(jq -rn --arg kv "$v" '$kv | capture("^(?<k>[^=]*)=?(?<v>.*)$") | "\(.k | @uri)=\(.v | @uri)"')" ;;
+		--json | --data)
+			printf '%s' "$v" >"$PS_STEP/request"
+			args+=(--data-binary "@$PS_STEP/request")
+			;;
+		esac
+		shift 2
+	done
+	if [ -n "$q" ]; then
+		case "$url" in *\?*) url="$url$q" ;; *) url="$url?${q#&}" ;; esac
+	fi
+	local out
+	if ! out="$(curl "${args[@]}" "$url" 2>"$PS_STEP/curl.err")"; then
+		ps_fail "$(head -n 1 "$PS_STEP/curl.err")"
+		return 0
+	fi
+	PS_HTTP_STATUS="${out%% *}"
+	PS_DURATION_MS="$(jq -n --arg t "${out##* }" '$t | tonumber * 1000 | floor')"
+	tr -d '\r' <"$PS_STEP/headers" | awk 'BEGIN{RS=""} {b=$0} END{print b}' |
+		jq -Rn '[inputs | select(test(":")) | capture("^(?<name>[^:]+):\\s*(?<value>.*)$")]' >"$PS_STEP/headers.json"
+	jq -n --argjson status "$PS_HTTP_STATUS" --argjson ms "$PS_DURATION_MS" --slurpfile h "$PS_STEP/headers.json" \
+		--rawfile body "$PS_STEP/body" '{status: $status, headers: $h[0], body: $body, duration_ms: $ms}' >"$PS_STEP/response.json"
+}
+
+# ps_value SUBJECT ARG prints the jq program that reads a subject from the
+# response: ARG is the header name, or the jq filter for a json subject.
+ps_value() {
+	case "$1" in
+	status) echo '.status' ;;
+	header) echo "(\$arg | ascii_downcase) as \$n | [.headers[] | select(.name | ascii_downcase == \$n) | .value] | first" ;;
+	json) echo "(.body | try fromjson catch null) | try ($2) catch null" ;;
+	text) echo '.body' ;;
+	duration) echo '.duration_ms' ;;
+	*) echo 'null' ;;
+	esac
+}
+
+# ps_capture NAME SUBJECT ARG saves a value for later steps.
+ps_capture() {
+	[ -z "$PS_ERR" ] || return 0
+	local got
+	got="$(jq -c --arg arg "$3" "$(ps_value "$2" "$3")" "$PS_STEP/response.json")" || { ps_fail "capture $1 could not be read"; return 0; }
+	if [ "$got" = null ]; then
+		ps_fail "capture $1 found nothing"
+		return 0
+	fi
+	PS_VARS="$(jq -c --arg k "$1" --argjson v "$got" '.[$k] = $v' <<<"$PS_VARS")"
+	jq -cn --arg k "$1" --argjson v "$got" '{name: $k, value: (if ($v | type) == "string" then $v else ($v | tojson) end)}' >>"$PS_STEP/captures"
+}
+
+# ps_expect [--not] SUBJECT ARG OP [VALUE] checks the response. VALUE is JSON.
+ps_expect() {
+	local not=false
+	if [ "$1" = --not ]; then
+		not=true
+		shift
+	fi
+	if [ -n "$PS_ERR" ]; then
+		echo '{"status":"skipped"}' >>"$PS_STEP/checks"
+		return 0
+	fi
+	local want="${4:-null}"
+	want="$(ps_fill_json "$want")" || { ps_fill_failed; echo '{"status":"skipped"}' >>"$PS_STEP/checks"; return 0; }
+	jq -c --arg arg "$2" --arg op "$3" --argjson e "$want" --argjson not "$not" "
+		def actual: $(ps_value "$1" "$2");
+		def num: type == \"number\";
+		def ok(\$a):
+			if \$op == \"equals\" then \$a == \$e
+			elif \$op == \"contains\" then (if (\$a | type) == \"string\" then (\$e | type) == \"string\" and (\$a | contains(\$e))
+				elif (\$a | type) == \"array\" then any(\$a[]; . == \$e) else false end)
+			elif \$op == \"matches\" then (\$a | type) == \"string\" and (\$a | test(\$e))
+			elif \$op == \"exists\" then \$a != null
+			elif \$op == \"count\" then (\$a | type) == \"array\" and (\$a | length) == \$e
+			elif \$op == \"less_than\" then (\$a | num) and \$a < \$e
+			elif \$op == \"greater_than\" then (\$a | num) and \$a > \$e
+			elif \$op == \"at_least\" then (\$a | num) and \$a >= \$e
+			elif \$op == \"at_most\" then (\$a | num) and \$a <= \$e
+			elif \$op == \"starts_with\" then (\$a | type) == \"string\" and (\$a | startswith(\$e))
+			elif \$op == \"ends_with\" then (\$a | type) == \"string\" and (\$a | endswith(\$e))
+			elif \$op == \"is_empty\" then ((\$a | type) as \$t | [\"string\", \"array\", \"object\"] | index(\$t)) != null and (\$a | length) == 0
+			elif \$op == \"is_type\" then
+				if \$e == \"integer\" then (\$a | num) and \$a == (\$a | floor)
+				elif \$e == \"float\" then (\$a | num) and \$a != (\$a | floor)
+				elif \$e == \"collection\" then (\$a | type) == \"array\" or (\$a | type) == \"object\"
+				else (\$a | type) == \$e end
+			else false end;
+		actual as \$a | {status: (if ok(\$a) != \$not then \"passed\" else \"failed\" end), actual: \$a}
+	" "$PS_STEP/response.json" >>"$PS_STEP/checks" 2>"$PS_STEP/check.err" ||
+		{ echo '{"status":"failed","message":"the check could not run"}' >>"$PS_STEP/checks"; }
+}
+
+# ps_run FUNCTION STEP_ID [RETRIES] [INTERVAL_MS] runs a step, again up to
+# RETRIES times while it fails, and prints its JSON line. It returns 1 when
+# the step did not pass, so the scenario stops there.
+ps_run() {
+	local fn="$1" id="$2" retries="${3:-0}" interval="${4:-1000}" try=0 status vars_before start
+	local max_body="${PROOFSTACK_MAX_BODY:-16384}"
+	start="$(ps_now_ms)"
+	while :; do
+		try=$((try + 1))
+		PS_STEP="$PS_WORK/$id.$try"
+		mkdir -p "$PS_STEP"
+		: >"$PS_STEP/checks"
+		: >"$PS_STEP/captures"
+		echo 'null' >"$PS_STEP/response.json"
+		PS_ERR=""
+		vars_before="$PS_VARS"
+		"$fn"
+		if [ -n "$PS_ERR" ]; then
+			status=errored
+		elif jq -e -s 'all(.status == "passed")' "$PS_STEP/checks" >/dev/null; then
+			status=passed
+		else
+			status=failed
+		fi
+		[ "$status" = passed ] || [ "$try" -gt "$retries" ] && break
+		PS_VARS="$vars_before"
+		sleep "$(jq -n --argjson ms "$interval" '$ms / 1000')"
+	done
+	jq -cn --arg id "$id" --arg status "$status" --argjson tries "$try" --argjson ms "$(($(ps_now_ms) - start))" \
+		--arg error "$PS_ERR" --argjson max "$max_body" \
+		--slurpfile checks "$PS_STEP/checks" --slurpfile captures "$PS_STEP/captures" --slurpfile r "$PS_STEP/response.json" '
+		{step: $id, status: $status, tries: $tries, duration_ms: $ms, expects: $checks, captures: $captures}
+		+ (if $error == "" then {} else {error: $error} end)
+		+ (if $r[0] == null then {} else {response: ($r[0] | {status, headers}
+			+ (if (.body | utf8bytelength) > $max then {body: .body[0:$max], truncated: true} else {body} end))} end)' >>"$PS_OUT"
+	[ "$status" = passed ]
+}
