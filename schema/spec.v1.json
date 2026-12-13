@@ -25,6 +25,12 @@
       "items": {
         "$ref": "#/$defs/scenario"
       }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/issue"
+      }
     }
   },
   "additionalProperties": false,
@@ -156,6 +162,31 @@
       "required": [
         "id",
         "title"
+      ]
+    },
+    "issue": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fix": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "message",
+        "fix"
       ]
     }
   }

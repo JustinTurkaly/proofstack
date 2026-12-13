@@ -27,6 +27,13 @@ go run ./cmd/proofstack json examples/campaign-sync
 # check Spec, Plan or Run IR files against their schemas (exit 2 on problems)
 go run ./cmd/proofstack validate examples/campaign-sync/ir/*.json
 go run ./cmd/proofstack schema plan
+
+# read EARS requirements and scenarios from Markdown into Spec IR
+# (--strict exits 2 if any line isn't clean EARS; each issue comes with a suggested rewrite)
+go run ./cmd/proofstack spec read examples/campaign-sync/spec.md
+go run ./cmd/proofstack spec read --json examples/campaign-sync/spec.md
+# and write Spec IR back out as EARS Markdown
+go run ./cmd/proofstack spec write examples/campaign-sync/ir/spec.json
 ```
 
 Run needs [Hurl](https://hurl.dev) on your `PATH`. Rendering and browsing don't.
@@ -67,8 +74,9 @@ cmd/proofstack/          the CLI
 core/spec/ core/plan/ core/run/   the three models and their checks
 core/render/             plan pages (embedded templates)
 schema/                  JSON Schemas for the models, and the validator
+formats/spec/ears/       EARS front end: Markdown to Spec IR and back
 formats/test/hurl/       Hurl back end: parse and run single steps
-examples/campaign-sync/  sample plan: 3 scenarios, 7 steps
+examples/campaign-sync/  sample spec (spec.md) and plan: 3 scenarios, 7 steps
 examples/mockapi/        fake API the sample plan runs against
 docs/design.md           the design
 ```
