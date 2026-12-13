@@ -58,7 +58,7 @@ func loadLoop(dir, runPath string) (*loop, error) {
 	}
 	l.specPath = findSpec(dir, l.meta.Spec)
 	if l.specPath != "" {
-		if l.spec, err = readSpec(l.specPath); err != nil {
+		if l.spec, err = readSpecOrIssue(l.specPath); err != nil {
 			return nil, err
 		}
 	}
@@ -88,11 +88,11 @@ func loadLoop(dir, runPath string) (*loop, error) {
 
 // findSpec finds the spec for a test folder: the path proofstack.json names
 // (as given, then relative to the folder), then a file of that name in the
-// folder, then spec.md in the folder.
+// folder, then spec.md or spec.feature in the folder.
 func findSpec(dir, named string) string {
-	tries := []string{filepath.Join(dir, "spec.md")}
+	tries := []string{filepath.Join(dir, "spec.md"), filepath.Join(dir, "spec.feature")}
 	if named != "" {
-		tries = []string{named, filepath.Join(dir, named), filepath.Join(dir, filepath.Base(named)), tries[0]}
+		tries = append([]string{named, filepath.Join(dir, named), filepath.Join(dir, filepath.Base(named))}, tries...)
 	}
 	for _, p := range tries {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
@@ -166,7 +166,7 @@ func (l *loop) status() statusDoc {
 	case l.spec == nil && l.plan == nil:
 		d.Stage, d.Summary = stageNoSpec, "No spec and no tests yet."
 		d.Next = "proofstack spec read --strict " + filepath.Join(q, "spec.md")
-		d.Why = "Write the requirements in EARS in spec.md, then read them to check every line."
+		d.Why = "Write the requirements in EARS in spec.md (or as Gherkin in spec.feature), then read them to check every line."
 	case l.spec != nil && len(l.spec.Issues) > 0:
 		d.Stage, d.Summary = stageSpecIssues, fmt.Sprintf("The spec has %s to fix.", plural(len(l.spec.Issues), "issue"))
 		d.Next = "proofstack spec read --strict " + quoteDir(l.specPath)
