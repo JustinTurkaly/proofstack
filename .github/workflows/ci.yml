@@ -46,7 +46,8 @@ jobs:
 
   e2e:
     name: Example plan (Hurl)
-    runs-on: ubuntu-latest
+    # Hurl's .deb depends on libxml2, which newer Ubuntu images renamed.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       HURL_VERSION: 8.0.1
@@ -84,7 +85,9 @@ jobs:
 
       - name: Render the plan page
         if: always()
-        run: go run ./tools/hurl-ui render -o out/plan.html examples/campaign-sync
+        run: |
+          mkdir -p out
+          go run ./tools/hurl-ui render -o out/plan.html examples/campaign-sync
 
       - name: Upload evidence
         if: always()
