@@ -30,7 +30,7 @@ type server struct {
 	seq    int
 	jobs   map[string]*job
 	byExt  map[string]*job
-	queued []int
+	queued map[string][]int // canned partner answers, per partner
 }
 
 func main() {
@@ -78,9 +78,9 @@ func (s *server) createJob(w http.ResponseWriter, r *http.Request) {
 	j := &job{ID: fmt.Sprintf("job_%04d", s.seq), Name: in.Campaign.Name, Cents: in.Campaign.Cents, Created: time.Now()}
 	j.ExtID = fmt.Sprintf("pin_%07d", 7730000+s.seq)
 	j.Attempts = 1
-	if n := len(s.queued); n > 0 {
+	if n := len(s.queued[in.Partner]); n > 0 {
 		j.Attempts = n
-		s.queued = nil
+		delete(s.queued, in.Partner)
 	}
 	j.DoneAfter = time.Duration(j.Attempts) * 700 * time.Millisecond
 	s.jobs[j.ID] = j
@@ -124,14 +124,18 @@ func (s *server) getPartner(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) queueResponses(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Responses []int `json:"responses"`
+		Partner   string `json:"partner"`
+		Responses []int  `json:"responses"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || len(in.Responses) == 0 {
 		write(w, 400, map[string]any{"error": map[string]any{"message": "responses must be a non-empty list"}})
 		return
 	}
 	s.mu.Lock()
-	s.queued = in.Responses
+	if s.queued == nil {
+		s.queued = map[string][]int{}
+	}
+	s.queued[in.Partner] = in.Responses
 	s.mu.Unlock()
 	write(w, 201, map[string]any{"queued": len(in.Responses)})
 }

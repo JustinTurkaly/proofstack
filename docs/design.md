@@ -1,6 +1,6 @@
 # Design: agent verification loop
 
-Status: draft for review · Dec 13, 2026 (rev 2: pluggable formats)
+Status: approved Dec 13, 2026 (rev 2: pluggable formats). Build tracked in Linear project Proofstack.
 
 Name: **Proofstack** (CLI `proofstack`), picked Dec 13. See [Name](#name).
 
@@ -277,7 +277,7 @@ The examples folder holds one feature (campaign sync) written as EARS and as Ghe
 
 ## Open design questions
 
-1. **Who writes Plan IR?** This doc says the agent, then emit. The alternative is the agent writing native tests directly and us only parsing. Emit-first gives consistent, checkable tests; native-first gives the agent more freedom. Emit-first is the recommendation, with `native` steps as the escape hatch.
+1. ~~**Who writes Plan IR?**~~ **Decided Dec 13:** Plan IR first, as recommended. This doc says the agent, then emit. The alternative is the agent writing native tests directly and us only parsing. Emit-first gives consistent, checkable tests; native-first gives the agent more freedom. Emit-first is the recommendation, with `native` steps as the escape hatch.
 2. **How far do UI steps go?** Role-and-name targets cover most cases. Visual checks and screenshots compare are out of scope for v1.
 3. **One feature, many formats at once?** Allowing `--to hurl,playwright` on one plan is easy and makes a good demo; deciding which result "counts" is not. v1 runs one target per plan.
 4. **mjs flavor:** plain `node:test` with `fetch`, or Vitest. `node:test` has no dependencies, so it's the default.
@@ -295,5 +295,5 @@ Ruled out along the way: Prove It (`searlsco/prove_it` is a Claude Code verifica
 1. ~~Name~~ **Decided Dec 13:** Proofstack.
 2. ~~What v0.1 ships~~ **Decided Dec 13:** EARS to Hurl first. The second pair follows to prove the middle model.
 3. **License:** MIT or Apache-2.0.
-4. **Plan IR first or native first** (open question 1).
+4. ~~Plan IR first or native first~~ **Decided Dec 13:** Plan IR first, with `native` steps as the escape hatch.
 5. **When to go public:** at v0.1, or earlier once the second pair works.

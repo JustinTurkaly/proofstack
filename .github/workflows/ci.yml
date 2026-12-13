@@ -87,7 +87,7 @@ jobs:
         if: always()
         run: |
           mkdir -p out
-          go run ./tools/hurl-ui render -o out/plan.html examples/campaign-sync
+          go run ./cmd/proofstack plan -o out/plan.html examples/campaign-sync
 
       - name: Upload evidence
         if: always()
