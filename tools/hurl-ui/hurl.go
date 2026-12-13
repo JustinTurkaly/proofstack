@@ -389,10 +389,7 @@ func jsonDepth(l string) int {
 
 func parseEntry(lines []string, base int) Step {
 	st := Step{Asserts: []Check{}}
-	var src []string
-	for _, l := range lines {
-		src = append(src, l)
-	}
+	src := append([]string(nil), lines...)
 	// Drop trailing blank and comment lines from the source we show.
 	for len(src) > 0 && (strings.TrimSpace(src[len(src)-1]) == "" || strings.HasPrefix(strings.TrimSpace(src[len(src)-1]), "#")) {
 		src = src[:len(src)-1]
