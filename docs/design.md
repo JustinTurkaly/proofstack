@@ -288,7 +288,7 @@ The examples folder holds one feature (campaign sync) written as EARS and as Ghe
 
 Checked Dec 13: free on npm; on GitHub only small repos use it (the closest, a 2-star tool for security claim-to-evidence review). Trademarks not checked.
 
-Ruled out along the way: Prove It (`searlsco/prove_it` is a Claude Code verification harness), Throughline, Specloop, Proofchain, ProofOS and Proofrail (same-space tools), Proverify Stack (one letter off ProVerif), and Proofstack, Sworn, Polyspec, Blueproof and Proofworks (fine, but less of a platform feel).
+Ruled out along the way: Prove It (`searlsco/prove_it` is a Claude Code verification harness), Throughline, Specloop, Proofchain, ProofOS and Proofrail (same-space tools), Proverify Stack (one letter off ProVerif), and Showwork, Sworn, Polyspec, Blueproof and Proofworks (fine, but less of a platform feel).
 
 ## Decisions for you
 

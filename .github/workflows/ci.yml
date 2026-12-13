@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: Formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Test (race detector)
+        run: go test -race -count=1 ./...
+
+  e2e:
+    name: Example plan (Hurl)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HURL_VERSION: 8.0.1
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: Install Hurl
+        run: |
+          curl -fsSL -o /tmp/hurl.deb "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/hurl_${HURL_VERSION}_amd64.deb"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq /tmp/hurl.deb
+          hurl --version
+
+      - name: Start the mock API
+        run: |
+          go build -o /tmp/mockapi ./examples/mockapi
+          /tmp/mockapi > /tmp/mockapi.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8099/ && exit 0
+            sleep 1
+          done
+          echo "mock API did not start"; cat /tmp/mockapi.log; exit 1
+
+      - name: Run the example plan
+        run: |
+          mkdir -p out
+          hurl --test \
+            --variables-file examples/campaign-sync/vars.env \
+            --report-html out/hurl-report \
+            --report-json out/hurl-json \
+            examples/campaign-sync/*.hurl
+
+      - name: Render the plan page
+        if: always()
+        run: go run ./tools/hurl-ui render -o out/plan.html examples/campaign-sync
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-campaign-sync
+          path: out/
+          retention-days: 30
+
+  vuln:
+    name: Vulnerability scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
