@@ -73,6 +73,9 @@ go run ./cmd/proofstack coverage --run examples/campaign-sync/.proofstack/run.js
 
 # hold a back end to the conformance suite; exits 1 on any problem
 go run ./cmd/proofstack conformance --format curl
+
+# copy the pages into a static site folder, with a stable link for each and an index per ticket
+go run ./cmd/proofstack publish --site site plan.html evidence.html
 ```
 
 The evidence page is one HTML file with no scripts and nothing loaded from elsewhere, so it can be attached anywhere. It opens with every failing step, each linked, then shows each scenario with a mark on every step. A failed check reads "expected … Got …" beside the response that came back, a skipped step names the step that stopped it, and secret values show as `••••`.
@@ -135,6 +138,12 @@ POST {{base_url}}/v1/campaign-syncs
 - `# @scenario SC-1 covers=REQ-1` and `# @step SC-1.1 covers=REQ-1` lines set ids and the requirements a scenario or step covers. `proofstack emit` writes them; without them, ids are numbered.
 - `vars.env` (or `.env.test`) holds `name=value` lines passed to Hurl. `base_url` is shown in the header.
 
+### Sharing the pages
+
+`proofstack publish` copies plan and evidence pages into a folder of plain files that any static host can serve. Each ticket gets its own folder. Every page version keeps its own file (`DEMO-142/plan-856b57211481.html`), and the newest plan and evidence are also copied to links that never change (`DEMO-142/plan.html`, `DEMO-142/evidence.html`), which is what goes on the ticket, the PR or the Slack thread. Each ticket folder has an index page listing its plans and runs, newest first, and the site has an index of tickets. Publishing the same page again changes nothing.
+
+The ticket comes from the pages themselves (or `--ticket KEY`). With `--base-url` or `PROOFSTACK_SITE_URL`, the command prints full links. [docs/publishing.md](docs/publishing.md) covers hosting, including the GitHub Pages workflow in this repo.
+
 ### Conformance
 
 Every back end says what it can do in its caps: step kinds, expect subjects, operators, types, captures, and features like `not` and retry. `proofstack conformance --format NAME` holds it to that. It takes a kitchen-sink plan that uses everything a back end might claim and keeps the scenarios the caps cover. It emits them, reads them back and checks the plan comes back the same. Then it runs them against a built-in mock API twice, once where every check should pass and once where every check should fail, and compares each step's status, tries, captures and actual values with the expected results. A claim passes only when a scenario that uses it held up, so a back end that claims more than it does fails and the problem names the claim. Hurl and curl both pass, and CI runs the suite on both.
@@ -151,7 +160,8 @@ The Playwright back end is a plugin too, in [adapters/playwright](adapters/playw
 cmd/proofstack/          the CLI
 core/spec/ core/plan/ core/run/   the three models and their checks
 core/backend/            the interface every test format implements: caps, emit, read, run
-core/render/             plan pages (embedded templates)
+core/render/             plan, evidence and index pages (embedded templates)
+core/publish/            static site layout: ticket folders, stable links, index pages
 conformance/             kitchen-sink plan, mock API and expected results every back end must match
 schema/                  JSON Schemas for the models, and the validator
 formats/spec/ears/       EARS front end: Markdown to Spec IR and back
@@ -167,6 +177,7 @@ examples/plugins/pyhttp/ example plugin in Python: HTTP checks as Python scripts
 examples/order-form/     browser plan for a made-up shop page, as Plan IR and as Playwright tests
 docs/design.md           the design
 docs/plugins.md          the plugin protocol
+docs/publishing.md       sharing the pages on a static host
 ```
 
 ## Development

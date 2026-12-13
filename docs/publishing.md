@@ -1,0 +1,66 @@
+# Publishing the pages
+
+The plan and evidence pages are single HTML files, so sharing them is a
+matter of putting files where your team can open them. `proofstack publish`
+lays them out so every page has a link that stays put.
+
+```sh
+proofstack plan -o plan.html tests/e2e/campaign-sync
+proofstack run --html evidence.html tests/e2e/campaign-sync
+proofstack publish --site site --base-url https://acme.github.io/shop plan.html evidence.html
+```
+
+```
+site/
+  index.html                       every ticket, newest activity first
+  DEMO-142/
+    index.html                     this ticket's plans and runs, newest first
+    plan.html                      the newest plan (link this on the ticket)
+    evidence.html                  the newest evidence (link this on the PR)
+    plan-856b57211481.html         each version, named by its content
+    evidence-f5032a2f048e.html
+    pages.json                     the record the index pages are built from
+```
+
+- **Which ticket.** Each page names its ticket, from `ticket` in the plan's
+  `proofstack.json`. `--ticket KEY` overrides it. A key is letters, digits,
+  `.`, `_` and `-`.
+- **Safe to repeat.** A page is known by its content, so publishing it again
+  adds nothing and moves nothing. A changed page is a new version and becomes
+  the newest of its kind.
+- **Links.** `--base-url` (or `PROOFSTACK_SITE_URL`) is where the site is
+  served; with it, the command prints full links, and `--json` gives each
+  page's `url` and `latest_url` plus the ticket's `index`.
+- **Newest means the latest run.** Evidence pages carry the time their run
+  started, so publishing an older run later doesn't make it the newest. Plans
+  are ordered by when they were published.
+- **Keep the folder between runs.** The index pages are rebuilt from each
+  ticket's `pages.json`, so publish into the same folder each time: a
+  checked-out branch, a cache, or a bucket you sync down first.
+- **One publish at a time.** Two publishes into the same ticket folder at once
+  can lose an entry, because each rewrites `pages.json`. Run them one after
+  another (in GitHub Actions, a `concurrency` group does this); a lost entry
+  comes back the next time its page is published.
+
+## Hosting
+
+The site is plain files with no server code, so any static host works: GitHub
+Pages, Cloudflare Pages, Vercel, an S3 bucket, or a folder on an internal web
+server. Choose one your team can already open, and check who else can.
+Evidence pages show request and response bodies (secrets are masked, other
+data isn't).
+
+### GitHub Pages
+
+`.github/workflows/pages.yml` builds a site and deploys it to GitHub Pages. It
+only runs when started by hand from the Actions tab, because a Pages site is
+public unless your GitHub plan offers private Pages.
+
+1. In the repo's settings, under Pages, set the source to GitHub Actions.
+2. In the workflow, replace the "Build the site" step with your own runs, each
+   followed by `proofstack publish --site _site ...`. The site's address comes
+   from GitHub, so links are right with a custom domain too.
+3. Run the workflow. It restores `_site` from the Actions cache, publishes into
+   it, saves it, and deploys it, so older versions stay listed. GitHub drops a
+   cache that goes unused for 7 days; if your runs are further apart, keep the
+   folder on a branch or in a bucket instead.

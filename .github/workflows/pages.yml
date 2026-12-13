@@ -1,0 +1,118 @@
+# Deploys a Proofstack site folder to GitHub Pages.
+#
+# It runs only when started by hand (Actions > Publish pages > Run workflow),
+# because GitHub Pages sites are public unless the repo's plan says otherwise.
+# Before the first run, turn on Pages in the repo's settings with
+# "GitHub Actions" as the source.
+#
+# As written, it builds the site from the campaign-sync example: it runs the
+# plan against the example's mock API and publishes the plan and evidence
+# pages. In your own repo, replace the "Build the site" steps with the runs
+# your project does, then publish their pages into the same folder.
+#
+# The site folder is kept in the Actions cache between runs, so older plans
+# and runs stay listed. A failing run is still published, and the workflow
+# fails after the deploy so the failure shows.
+name: Publish pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      code: ${{ steps.site.outputs.code }}
+    env:
+      HURL_VERSION: 8.0.1
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: Build the CLI
+        run: |
+          mkdir -p /tmp/bin
+          go build -o /tmp/bin/proofstack ./cmd/proofstack
+          echo /tmp/bin >> "$GITHUB_PATH"
+
+      - name: Install Hurl
+        run: |
+          curl -fsSL -o /tmp/hurl.deb "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/hurl_${HURL_VERSION}_amd64.deb"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq /tmp/hurl.deb
+
+      - name: Start the example's mock API
+        run: |
+          go build -o /tmp/mockapi ./examples/mockapi
+          /tmp/mockapi > /tmp/mockapi.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8099/ && exit 0
+            sleep 1
+          done
+          echo "mock API did not start"; cat /tmp/mockapi.log; exit 1
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Restore the site folder
+        uses: actions/cache/restore@v4
+        with:
+          path: _site
+          key: pages-site-${{ github.run_id }}
+          restore-keys: pages-site-
+
+      - name: Build the site
+        id: site
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          mkdir -p out
+          proofstack plan -o out/plan.html examples/campaign-sync
+          code=0
+          proofstack run -o out/run.json --html out/evidence.html --commit "$GITHUB_SHA" examples/campaign-sync || code=$?
+          proofstack publish --site _site --base-url "$BASE_URL" out/plan.html out/evidence.html
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Save the site folder
+        uses: actions/cache/save@v4
+        with:
+          path: _site
+          key: pages-site-${{ github.run_id }}
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Fail if the run failed
+        if: needs.build.outputs.code != '0'
+        run: |
+          echo "The run exited with code ${{ needs.build.outputs.code }}; its evidence page is published."
+          exit 1

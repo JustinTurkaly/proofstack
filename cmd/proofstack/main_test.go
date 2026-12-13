@@ -167,6 +167,7 @@ func TestJSONEveryCommand(t *testing.T) {
 		{[]string{"validate", planJSON}, 0},
 		{[]string{"schema", "plan"}, 0},
 		{[]string{"evidence", "-o", filepath.Join(tmp, "evidence.html"), "--plan", dir, runFile(dir)}, 0},
+		{[]string{"publish", "--site", filepath.Join(tmp, "site"), "--ticket", "DEMO-142", filepath.Join(tmp, "plan.html"), filepath.Join(tmp, "evidence.html")}, 0},
 		{[]string{"coverage", "--run", runFile(dir), dir}, 0},
 		{[]string{"coverage", "--spec", filepath.Join(dir, "spec.md"), "--plan", dir}, 0},
 		{[]string{"coverage", "--plan", dir, dir}, 2},
@@ -182,6 +183,8 @@ func TestJSONEveryCommand(t *testing.T) {
 		{[]string{"spec", "read", badFeature}, 2},
 		{[]string{"spec", "read", "--from", "rst", badFeature}, 2},
 		{[]string{"conformance"}, 2},
+		{[]string{"publish"}, 2},
+		{[]string{"publish", planJSON}, 2},
 		{[]string{"conformance", "--format", "playwright"}, 2},
 	}
 	for _, c := range cases {
@@ -848,5 +851,49 @@ func TestLoadAsHurlKeepsPlanOrder(t *testing.T) {
 		if want := fmt.Sprintf("Scenario %d", i+1); sc.Title != want || sc.N != i+1 {
 			t.Fatalf("scenario %d is %q (N=%d), want %q", i, sc.Title, sc.N, want)
 		}
+	}
+}
+
+func TestPublish(t *testing.T) {
+	dir := copyExample(t)
+	tmp := t.TempDir()
+	planHTML := filepath.Join(tmp, "plan.html")
+	if code, _, errOut := call("plan", "-o", planHTML, dir); code != 0 {
+		t.Fatalf("plan exited %d: %s", code, errOut)
+	}
+	site := filepath.Join(tmp, "site")
+	code, out, errOut := call("--json", "publish", "--site", site, "--base-url", "https://pages.example/ps/", planHTML)
+	if code != 0 {
+		t.Fatalf("publish exited %d: %s %s", code, out, errOut)
+	}
+	doc := oneJSON(t, out)
+	if doc["ticket"] != "DEMO-142" || doc["index"] != "https://pages.example/ps/DEMO-142/index.html" {
+		t.Fatalf("got %v", doc)
+	}
+	pg := doc["pages"].([]any)[0].(map[string]any)
+	if pg["latest_url"] != "https://pages.example/ps/DEMO-142/plan.html" || pg["new"] != true ||
+		!strings.HasPrefix(pg["url"].(string), "https://pages.example/ps/DEMO-142/plan-") {
+		t.Fatalf("got %v", pg)
+	}
+	if _, err := os.Stat(filepath.Join(site, "DEMO-142", "plan.html")); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = call("--json", "publish", "--site", site, planHTML)
+	if code != 0 || oneJSON(t, out)["pages"].([]any)[0].(map[string]any)["new"] != false {
+		t.Fatalf("publishing again: %d %s", code, out)
+	}
+
+	plain := filepath.Join(tmp, "plain.html")
+	if err := os.WriteFile(plain, []byte("<html><head></head></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := call("--json", "publish", "--site", site, plain); code != 2 || !strings.Contains(out, "not a proofstack page") {
+		t.Fatalf("a plain page: %d %s", code, out)
+	}
+	if code, _, _ := call("publish", "--site", site, "--ticket", "../x", planHTML); code != 2 {
+		t.Fatalf("a bad ticket key exited %d", code)
+	}
+	if code, _, _ := call("publish", "--site", site, "--base-url", "pages.example", planHTML); code != 2 {
+		t.Fatalf("a base URL with no scheme exited %d", code)
 	}
 }

@@ -70,6 +70,11 @@ Tests:
   conformance --format NAME [--keep DIR]
                                         hold a test format to the kitchen-sink suite; exits 1 on a problem
 
+Sharing:
+  publish [--site DIR] [--ticket KEY] [--base-url URL] PAGE...
+                                        copy plan and evidence pages into a static site folder (default site),
+                                        with stable links and an index page per ticket
+
 Models:
   validate FILE...                      check Spec, Plan or Run IR files against their schemas
   schema spec|plan|run                  print a JSON Schema
@@ -142,6 +147,8 @@ func (a *app) dispatch(args []string) error {
 		return a.conformance(args)
 	case "formats":
 		return a.formats(args)
+	case "publish":
+		return a.publish(args)
 	case "validate":
 		return a.validate(args)
 	case "schema":
