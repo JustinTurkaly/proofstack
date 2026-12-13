@@ -32,7 +32,7 @@ func (a *app) coverage(args []string) error {
 	} else if len(pos) > 0 {
 		return badInput("give the test folder once, with --plan or as DIR", "too many arguments")
 	}
-	p, err := hurl.ReadPlan(dir)
+	p, err := readTestPlan(dir, "")
 	if err != nil {
 		return err
 	}

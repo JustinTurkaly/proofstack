@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,15 +16,8 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/render"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
+	"github.com/JustinTurkaly/proofstack/formats/test/junit"
 )
-
-// testFormat checks a --to or --from value. v0.1 knows Hurl only.
-func testFormat(name string) error {
-	if name != "hurl" {
-		return badInput("this build knows hurl", "unknown test format %q", name)
-	}
-	return nil
-}
 
 func (a *app) emit(args []string) error {
 	fs := newFlags("emit")
@@ -56,20 +48,24 @@ func (a *app) emit(args []string) error {
 	if err := readJSONFile(files[0], plan.Schema, &p); err != nil {
 		return err
 	}
-	written, gaps := hurl.Emit(&p)
+	written, gaps := emitTo(*to, &p)
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		return err
 	}
 	names := []string{}
 	for _, f := range written {
-		path := filepath.Join(*out, f.Name)
-		if err := os.WriteFile(path, f.Data, 0o644); err != nil {
+		path := filepath.Join(*out, f.name)
+		mode := os.FileMode(0o644)
+		if f.exec {
+			mode = 0o755
+		}
+		if err := os.WriteFile(path, f.data, mode); err != nil {
+			return err
+		}
+		if err := os.Chmod(path, mode); err != nil { // WriteFile keeps an existing file's mode
 			return err
 		}
 		names = append(names, path)
-	}
-	if gaps == nil {
-		gaps = []hurl.Gap{}
 	}
 	err = a.result(map[string]any{"dir": *out, "files": names, "gaps": gaps}, func(w io.Writer) {
 		for _, n := range names {
@@ -87,19 +83,21 @@ func (a *app) emit(args []string) error {
 
 func (a *app) read(args []string) error {
 	fs := newFlags("read")
-	from := fs.String("from", "hurl", "test format of the files")
+	from := fs.String("from", "", "test format of the files (default: found from the files)")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := testFormat(*from); err != nil {
-		return err
+	if *from != "" {
+		if err := testFormat(*from); err != nil {
+			return err
+		}
 	}
 	dir, err := oneDir(pos, false)
 	if err != nil {
 		return err
 	}
-	p, err := hurl.ReadPlan(dir)
+	p, err := readTestPlan(dir, *from)
 	if err != nil {
 		return err
 	}
@@ -115,7 +113,7 @@ func (a *app) pageModel(args []string) error {
 	if err != nil {
 		return err
 	}
-	p, err := hurl.LoadPlan(dir)
+	p, err := reviewPlan(dir)
 	if err != nil {
 		return err
 	}
@@ -133,7 +131,7 @@ func (a *app) plan(args []string) error {
 	if err != nil {
 		return err
 	}
-	p, err := hurl.LoadPlan(dir)
+	p, err := reviewPlan(dir)
 	if err != nil {
 		return err
 	}
@@ -192,18 +190,35 @@ func (a *app) run(args []string) error {
 	if err != nil {
 		return err
 	}
-	dir, err := oneDir(pos, false)
-	if err != nil {
-		return err
+	var res *folderRun
+	var dir string
+	if len(pos) == 1 && strings.EqualFold(filepath.Ext(pos[0]), ".xml") {
+		// A JUnit report from another tool: read it, there is nothing to run.
+		r, err := junit.ReadFile(pos[0], *commit)
+		if err != nil {
+			return badInput("give a JUnit XML report, or a folder of tests", "%v", err)
+		}
+		mask, err := reportMasker(*vars)
+		if err != nil {
+			return err
+		}
+		mask.Errors(r)
+		res = &folderRun{report: r}
+		if *out == "" {
+			*out = filepath.Join(filepath.Dir(pos[0]), ".proofstack", "run.json")
+		}
+	} else {
+		if dir, err = oneDir(pos, false); err != nil {
+			return err
+		}
+		if *out == "" {
+			*out = runFile(dir)
+		}
+		if res, err = runFolder(dir, *vars, *commit); err != nil {
+			return err
+		}
 	}
-	if *out == "" {
-		*out = runFile(dir)
-	}
-	res, err := hurl.Run(context.Background(), dir, hurl.RunOptions{VarsFile: *vars, Commit: *commit})
-	if err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(res.Report, "", "  ")
+	b, err := json.MarshalIndent(res.report, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -213,16 +228,19 @@ func (a *app) run(args []string) error {
 	if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	r := res.Report
+	r := res.report
 	failing := failingSteps(r)
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
 	if *htmlOut != "" {
-		gaps, err := gapsFor(dir, res.Plan)
+		var gaps []string
+		if dir != "" {
+			gaps, err = gapsFor(dir, res.plan)
+		}
 		if err != nil {
 			// Still write the page, but don't let a missing gaps box read as full coverage.
 			fmt.Fprintf(os.Stderr, "proofstack: could not check coverage for the evidence page: %v\n", err)
 		}
-		if err := writeEvidence(*htmlOut, r, res.Plan, gaps); err != nil {
+		if err := writeEvidence(*htmlOut, r, res.plan, gaps); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
 			fmt.Fprintf(os.Stderr, "proofstack: could not write the evidence page: %v\n", err)
 			*htmlOut = ""
@@ -249,22 +267,19 @@ func (a *app) run(args []string) error {
 	if err != nil {
 		return err
 	}
-	// Hurl exits 0 when every check passed, 3 on a runtime error and 4 when
-	// a check failed. Proofstack's codes: 0 passed, 1 tests failed or errored.
-	switch res.HurlExit {
-	case 0:
-		return nil
-	case 3, 4:
+	if res.err != nil {
+		return res.err
+	}
+	if r.Status != run.Passed {
 		return done(1)
 	}
-	return &cliError{Code: 2, Message: fmt.Sprintf("hurl exited %d: %s", res.HurlExit, firstNonEmpty(res.Stderr)),
-		Fix: "check the .hurl files with hurl --test FILE, then run again"}
+	return nil
 }
 
 // planPage renders the plan page, with the coverage gaps against the
 // folder's spec at the top when it has one.
 func planPage(dir string, p *hurl.Plan, live bool) ([]byte, error) {
-	ir, err := hurl.ReadPlan(dir)
+	ir, err := readTestPlan(dir, "")
 	if err != nil {
 		return nil, err
 	}
@@ -309,7 +324,7 @@ func (a *app) evidence(args []string) error {
 	var p *plan.Plan
 	var gaps []string
 	if *planDir != "" {
-		if p, err = hurl.ReadPlan(*planDir); err != nil {
+		if p, err = readTestPlan(*planDir, ""); err != nil {
 			return err
 		}
 		if gaps, err = gapsFor(*planDir, p); err != nil {
@@ -356,6 +371,12 @@ func (a *app) serve(args []string) error {
 	dir, err := oneDir(pos, false)
 	if err != nil {
 		return err
+	}
+	if format, err := folderFormat(dir); err != nil {
+		return err
+	} else if format != "hurl" {
+		return badInput("use proofstack plan -o plan.html for a page to share, or emit the plan as Hurl to review it live",
+			"serve runs steps with Hurl, and %s holds %s tests", dir, format)
 	}
 	if _, err := hurl.LoadPlan(dir); err != nil {
 		return err
@@ -418,4 +439,29 @@ func httpJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(v)
+}
+
+// reportMasker hides secrets in a report another tool wrote: the values of
+// secret-named variables in the vars file and in PROOFSTACK_VAR_ variables,
+// plus anything that looks like a token.
+func reportMasker(varsFile string) (*run.Masker, error) {
+	var secrets []string
+	if varsFile != "" {
+		vars, err := plan.ReadVarsFile(varsFile)
+		if err != nil {
+			return nil, err
+		}
+		for _, kv := range vars {
+			if run.SecretName(kv[0]) {
+				secrets = append(secrets, kv[1])
+			}
+		}
+	}
+	for _, e := range os.Environ() {
+		name, value, _ := strings.Cut(e, "=")
+		if n, ok := strings.CutPrefix(name, "PROOFSTACK_VAR_"); ok && run.SecretName(n) {
+			secrets = append(secrets, value)
+		}
+	}
+	return run.NewMasker(secrets), nil
 }

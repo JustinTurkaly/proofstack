@@ -124,40 +124,6 @@ func LoadPlan(dir string) (*Plan, error) {
 	return p, nil
 }
 
-// VarsFile returns the variables file to pass to hurl, if the folder has one.
-func VarsFile(dir string) string {
-	for _, n := range []string{"vars.env", ".env.test"} {
-		f := filepath.Join(dir, n)
-		if _, err := os.Stat(f); err == nil {
-			return f
-		}
-	}
-	return ""
-}
-
-func readVars(dir string) ([][2]string, error) {
-	f := VarsFile(dir)
-	if f == "" {
-		return nil, os.ErrNotExist
-	}
-	b, err := os.ReadFile(f)
-	if err != nil {
-		return nil, err
-	}
-	var out [][2]string
-	for _, l := range strings.Split(string(b), "\n") {
-		l = strings.TrimSpace(l)
-		if l == "" || strings.HasPrefix(l, "#") {
-			continue
-		}
-		k, v, ok := strings.Cut(l, "=")
-		if ok {
-			out = append(out, [2]string{strings.TrimSpace(k), strings.TrimSpace(v)})
-		}
-	}
-	return out, nil
-}
-
 // ParseFile reads one .hurl file into a scenario.
 func ParseFile(path string) (*Scenario, error) {
 	f, err := os.Open(path)

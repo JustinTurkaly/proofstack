@@ -2,7 +2,6 @@ package hurl
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,41 +14,14 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/plan"
 )
 
-// MetaFile sits next to the .hurl files and carries what the files can't:
-// the plan's title, ticket, spec, target and variables. The plan page also
-// reads its status and note.
-const MetaFile = "proofstack.json"
+// MetaFile, Meta and ReadMeta are shared by every back end.
+const MetaFile = plan.MetaFile
 
 // Meta is the content of proofstack.json.
-type Meta struct {
-	Title  string       `json:"title"`
-	Ticket string       `json:"ticket,omitempty"`
-	Spec   string       `json:"spec,omitempty"`
-	Target *plan.Target `json:"target,omitempty"`
-	Vars   []plan.Var   `json:"vars,omitempty"`
-	Status string       `json:"status,omitempty"`
-	Note   string       `json:"note,omitempty"`
-}
+type Meta = plan.Meta
 
-// ReadMeta reads proofstack.json, or the older plan.json, if either is there.
-// A folder with neither gives an empty Meta.
-func ReadMeta(dir string) (Meta, error) {
-	var m Meta
-	for _, name := range []string{MetaFile, "plan.json"} {
-		b, err := os.ReadFile(filepath.Join(dir, name))
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return m, err
-		}
-		if err := json.Unmarshal(b, &m); err != nil {
-			return m, fmt.Errorf("%s: %w", name, err)
-		}
-		return m, nil
-	}
-	return m, nil
-}
+// ReadMeta reads proofstack.json, if the folder has one.
+func ReadMeta(dir string) (Meta, error) { return plan.ReadMeta(dir) }
 
 func hurlFiles(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
@@ -420,10 +392,4 @@ func readCapture(raw string) plan.Capture {
 		}
 	}
 	return plan.Capture{Name: name, Subject: "native", Raw: query}
-}
-
-// Approved reports whether the plan's review status says it was approved.
-// Agents set "status": "Approved" once the ticket gets its approval label.
-func (m Meta) Approved() bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(m.Status)), "approved")
 }

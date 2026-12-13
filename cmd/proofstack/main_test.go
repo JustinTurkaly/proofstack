@@ -536,3 +536,100 @@ func TestSpecReadGherkin(t *testing.T) {
 		t.Errorf("stage %v, want %s", st["stage"], stageSpecIssues)
 	}
 }
+
+// HONEY-115: the curl back end and JUnit reports through the CLI.
+func TestCurlAndJUnit(t *testing.T) {
+	for _, tool := range []string{"bash", "curl", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not installed", tool)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"state":"COMPLETED"}`)
+	}))
+	defer srv.Close()
+	tmp := t.TempDir()
+	planJSON := filepath.Join(tmp, "plan.json")
+	plan := fmt.Sprintf(`{"schema":"proofstack.plan/v1","title":"Job","vars":[{"name":"base_url","value":%q}],
+"scenarios":[{"id":"SC-1","title":"Check the job","steps":[
+ {"id":"SC-1.1","kind":"http","name":"Job is done","request":{"method":"GET","url":"{{base_url}}/job"},
+  "expect":[{"subject":"json","path":"$.state","op":"equals","value":"COMPLETED"}]},
+ {"id":"SC-1.2","kind":"http","name":"Job says DONE","request":{"method":"GET","url":"{{base_url}}/job"},
+  "expect":[{"subject":"json","path":"$.state","op":"equals","value":"DONE"}]}]}]}`, srv.URL)
+	if err := os.WriteFile(planJSON, []byte(plan), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(tmp, "curl")
+	if code, out, _ := call("--json", "emit", "--to", "curl", "-o", dir, planJSON); code != 0 {
+		t.Fatalf("emit exited %d:\n%s", code, out)
+	}
+	if st, err := os.Stat(filepath.Join(dir, "01-check-the-job.sh")); err != nil || st.Mode().Perm()&0o100 == 0 {
+		t.Errorf("the script should be there and executable: %v", err)
+	}
+	for _, args := range [][]string{{"read", dir}, {"read", "--from", "curl", dir}} {
+		code, out, _ := call(args...)
+		if code != 0 || !strings.Contains(out, `"SC-1.2"`) {
+			t.Errorf("%v: exit %d\n%s", args, code, out)
+		}
+	}
+	page := filepath.Join(tmp, "evidence.html")
+	code, out, _ := call("--json", "run", "--html", page, dir)
+	if code != 1 {
+		t.Fatalf("run exited %d, want 1:\n%s", code, out)
+	}
+	f := oneJSON(t, out)["failing"].([]any)[0].(map[string]any)
+	e := f["expects"].([]any)[0].(map[string]any)
+	if f["id"] != "SC-1.2" || e["expected"] != "DONE" || e["actual"] != "COMPLETED" {
+		t.Errorf("failing step: %v", f)
+	}
+	if b, err := os.ReadFile(page); err != nil || !strings.Contains(string(b), `href="#SC-1.2"`) {
+		t.Errorf("no evidence page for the curl run (%v)", err)
+	}
+	// The plan is not approved yet, so status points at the plan page,
+	// which draws a curl folder too.
+	if code, out, _ := call("--json", "status", dir); code != 0 || oneJSON(t, out)["stage"] != stageNotApproved {
+		t.Errorf("status on a curl folder: %d %s", code, out)
+	}
+	planPage := filepath.Join(tmp, "plan.html")
+	if code, out, _ := call("--json", "plan", "-o", planPage, dir); code != 0 {
+		t.Errorf("plan on a curl folder: exit %d\n%s", code, out)
+	} else if b, _ := os.ReadFile(planPage); !strings.Contains(string(b), "01-check-the-job.sh") {
+		t.Errorf("the plan page should name the curl script")
+	}
+	if code, out, _ := call("--json", "json", dir); code != 0 || !strings.Contains(out, `"Job says DONE"`) {
+		t.Errorf("json on a curl folder: exit %d\n%s", code, out)
+	}
+	if code, out, _ := call("--json", "serve", dir); code != 2 || !strings.Contains(out, "curl tests") {
+		t.Errorf("serve on a curl folder: exit %d, want 2\n%s", code, out)
+	}
+
+	xml := filepath.Join(tmp, "results.xml")
+	os.WriteFile(xml, []byte(`<testsuite name="unit"><testcase name="ok" time="0.1"/><testcase name="bad"><failure message="boom">sent Bearer abcdef123456</failure></testcase></testsuite>`), 0o644)
+	code, out, _ = call("--json", "run", "--html", filepath.Join(tmp, "junit.html"), xml)
+	if code != 1 || oneJSON(t, out)["status"] != "failed" {
+		t.Errorf("run on a JUnit report: exit %d\n%s", code, out)
+	}
+	if b, err := os.ReadFile(filepath.Join(tmp, ".proofstack", "run.json")); err != nil {
+		t.Errorf("the JUnit run was not saved beside the report: %v", err)
+	} else if strings.Contains(string(b), "abcdef123456") {
+		t.Errorf("the token in the JUnit failure was not masked")
+	}
+
+	gapPlan := filepath.Join(tmp, "gap.json")
+	os.WriteFile(gapPlan, []byte(`{"schema":"proofstack.plan/v1","title":"G","scenarios":[{"id":"SC-1","title":"t","steps":[
+ {"id":"SC-1.1","kind":"ui","name":"click","ui":{"action":"click"}}]}]}`), 0o644)
+	os.WriteFile(filepath.Join(tmp, "notjunit.xml"), []byte(`<html/>`), 0o644)
+	for _, args := range [][]string{
+		{"emit", "--to", "curl", "-o", filepath.Join(tmp, "g"), gapPlan},
+		{"emit", "--to", "playwright", "-o", filepath.Join(tmp, "p"), planJSON},
+		{"read", "--from", "curl", example},
+		{"read", "--from", "rst", dir},
+		{"read", tmp},
+		{"run", filepath.Join(tmp, "notjunit.xml")},
+	} {
+		if code, out, _ := call(append([]string{"--json"}, args...)...); code != 2 {
+			t.Errorf("%v: exit %d, want 2\n%s", args, code, out)
+		}
+	}
+}

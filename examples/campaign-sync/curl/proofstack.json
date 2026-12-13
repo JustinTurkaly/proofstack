@@ -1,0 +1,22 @@
+{
+  "title": "Sync campaigns to a partner ad API",
+  "ticket": "DEMO-142",
+  "spec": "examples/campaign-sync/spec.md",
+  "target": {
+    "base_url": "{{base_url}}"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8099"
+    },
+    {
+      "name": "api_token",
+      "secret": true
+    },
+    {
+      "name": "advertiser_id",
+      "value": "adv_1001"
+    }
+  ]
+}

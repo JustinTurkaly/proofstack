@@ -48,13 +48,7 @@ func Emit(p *plan.Plan) ([]File, []Gap) {
 		used[name] = true
 		files = append(files, File{Name: name, Data: data})
 	}
-	m := Meta{Title: p.Title, Ticket: p.Ticket, Spec: p.Spec, Target: p.Target}
-	for _, v := range p.Vars {
-		if v.Secret {
-			v.Value = "" // secrets never go into files
-		}
-		m.Vars = append(m.Vars, v)
-	}
+	m := plan.MetaOf(p)
 	meta, _ := json.MarshalIndent(m, "", "  ")
 	files = append(files, File{Name: MetaFile, Data: append(meta, '\n')})
 	return files, gaps

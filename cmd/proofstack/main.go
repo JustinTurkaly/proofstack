@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/spec"
+	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 )
 
@@ -242,8 +243,14 @@ func asCLIError(err error) *cliError {
 		return badInput(fmt.Sprintf("fix line %d, column %d of %s, then read it again", se.Line, se.Column, se.Path), "%v", err)
 	case errors.Is(err, hurl.ErrNoHurl):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl (https://hurl.dev) and make sure hurl is on PATH"}
-	case errors.Is(err, hurl.ErrNoTests):
-		return badInput("give the folder that holds the .hurl files, or run proofstack status to see what to do next", "%v", err)
+	case errors.Is(err, curl.ErrNoTools):
+		return &cliError{Code: 3, Message: err.Error(), Fix: "install bash, curl and jq and make sure they are on PATH"}
+	case errors.Is(err, hurl.ErrNoTests), errors.Is(err, curl.ErrNoTests), errors.Is(err, errNoTests):
+		return badInput("give the folder that holds the tests, or run proofstack status to see what to do next", "%v", err)
+	case errors.Is(err, curl.ErrEdited):
+		return badInput("change the Plan IR and run proofstack emit --to curl again", "%v", err)
+	case errors.Is(err, curl.ErrBadScript):
+		return badInput("emit the scripts again from the Plan IR with proofstack emit --to curl", "%v", err)
 	case errors.Is(err, fs.ErrNotExist):
 		return badInput("check the path; folders and files are relative to where you run proofstack", "%v", err)
 	case errors.As(err, &pe):

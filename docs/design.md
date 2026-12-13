@@ -154,7 +154,7 @@ This makes `Parse` the most important method on a back end, and it sets how much
 | Format | Parse fidelity | How |
 |---|---|---|
 | Hurl | Full | Our own parser (already built in the prototype) |
-| curl/sh | High | We emit a strict layout: one function per step with `# step:` comments |
+| curl/sh | Exact | We emit a strict layout: one function per step, each with its Plan IR in a `# plan:` comment. Read re-emits and refuses a script edited by hand |
 | node:test (mjs) | Medium | Emitted files use a small helper library whose calls are easy to read back; hand edits outside it show as code |
 | Playwright | Medium | `test.step()` titles and `expect()` calls via the TypeScript AST; anything else shows as code |
 | JSON | Full | It is the Plan IR |
@@ -168,7 +168,7 @@ Each back end's `Run` turns its tool's own report into the Run IR:
 - Hurl: `--report-json`.
 - Playwright: the JSON reporter plus `test.step` results and trace files.
 - node:test: the built-in `--test-reporter=junit` or a small custom reporter.
-- curl/sh: the emitted script writes one JSON line per step.
+- curl/sh: the emitted script writes one JSON line per step through a shared runtime (`proofstack.sh`, bash + curl + jq) that the emitter writes beside the scripts.
 
 A universal fallback reads **JUnit XML**, which nearly every runner can produce. It gives pass, fail and timing per test but not expected versus actual. A new format can start there and add detail later.
 

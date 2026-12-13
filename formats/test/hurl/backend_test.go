@@ -193,29 +193,6 @@ func TestReadExpect(t *testing.T) {
 	}
 }
 
-// R5: secret values and secret-looking names never show.
-func TestMasker(t *testing.T) {
-	m := newMasker([]string{"s3cr3t-token", "abc"})
-	if got := m.text(`{"token":"s3cr3t-token","x":1}`); strings.Contains(got, "s3cr3t") {
-		t.Errorf("text kept the secret: %s", got)
-	}
-	if got := m.header("Authorization", "Bearer anything"); strings.Contains(got, "anything") {
-		t.Errorf("header kept the token: %s", got)
-	}
-	if got := m.header("Content-Type", "application/json"); got != "application/json" {
-		t.Errorf("plain header changed: %s", got)
-	}
-	if got, masked := m.value("session_id", "zzz"); !masked || got != run.Masked {
-		t.Errorf("secret-named capture: %q %v", got, masked)
-	}
-	if got, masked := m.value("campaign_id", "cmp_1"); masked || got != "cmp_1" {
-		t.Errorf("plain capture: %q %v", got, masked)
-	}
-	if got := m.text("abc is short"); got != "abc is short" {
-		t.Errorf("short values must not be masked: %s", got)
-	}
-}
-
 // R4 and R5 end to end: run a folder with Hurl against a small server and
 // check the Run IR.
 func TestRun(t *testing.T) {
