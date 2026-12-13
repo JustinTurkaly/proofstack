@@ -64,3 +64,23 @@ public unless your GitHub plan offers private Pages.
    it, saves it, and deploys it, so older versions stay listed. GitHub drops a
    cache that goes unused for 7 days; if your runs are further apart, keep the
    folder on a branch or in a bucket instead.
+
+### Cloudflare Pages
+
+`.github/workflows/cloudflare.yml` builds the same site and deploys it to
+Cloudflare Pages, which works on Cloudflare's free plan and with a private
+repo. Like the GitHub Pages workflow, it only runs when started by hand. The
+site is public unless you put Cloudflare Access in front of it (free for up to
+50 people), which lets you limit it to your team's email addresses.
+
+1. In Cloudflare, create an API token with the **Account > Cloudflare Pages >
+   Edit** permission, and copy your account id from the dashboard.
+2. In the repo's settings, under Secrets and variables > Actions, add the
+   secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Never paste
+   the token anywhere else.
+3. Optionally add the variables `CLOUDFLARE_PROJECT` (the Pages project name,
+   default `proofstack`) and `PROOFSTACK_SITE_URL` (only for a custom domain;
+   the default is `https://PROJECT.pages.dev`).
+4. Run the workflow. It creates the Pages project the first time, publishes
+   into `_site` restored from the Actions cache, and deploys it.
+

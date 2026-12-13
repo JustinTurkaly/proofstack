@@ -1,0 +1,123 @@
+# Deploys a Proofstack site folder to Cloudflare Pages (free plan is enough).
+#
+# It runs only when started by hand (Actions > Publish to Cloudflare > Run
+# workflow). A Cloudflare Pages site is public unless you put Cloudflare
+# Access in front of it (free for up to 50 people).
+#
+# Before the first run, add two repo secrets (Settings > Secrets and
+# variables > Actions):
+#   CLOUDFLARE_API_TOKEN   an API token with Account > Cloudflare Pages > Edit
+#   CLOUDFLARE_ACCOUNT_ID  your account id (shown on the dashboard's overview)
+# Optional repo variables:
+#   CLOUDFLARE_PROJECT     the Pages project name (default: proofstack); the
+#                          workflow creates the project if it doesn't exist
+#   PROOFSTACK_SITE_URL    the site's address, if you use a custom domain
+#                          (default: https://PROJECT.pages.dev)
+#
+# As written, it builds the site from the campaign-sync example, like
+# pages.yml. In your own repo, replace the "Build the site" step with your
+# runs, each followed by `proofstack publish --site _site ...`.
+name: Publish to Cloudflare
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HURL_VERSION: 8.0.1
+      WRANGLER_VERSION: 4
+      PROJECT: ${{ vars.CLOUDFLARE_PROJECT || 'proofstack' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check the Cloudflare secrets
+        run: |
+          missing=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repo secrets first:$missing (see the top of this workflow)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: Build the CLI
+        run: |
+          mkdir -p /tmp/bin
+          go build -o /tmp/bin/proofstack ./cmd/proofstack
+          echo /tmp/bin >> "$GITHUB_PATH"
+
+      - name: Install Hurl
+        run: |
+          curl -fsSL -o /tmp/hurl.deb "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/hurl_${HURL_VERSION}_amd64.deb"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq /tmp/hurl.deb
+
+      - name: Start the example's mock API
+        run: |
+          go build -o /tmp/mockapi ./examples/mockapi
+          /tmp/mockapi > /tmp/mockapi.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8099/ && exit 0
+            sleep 1
+          done
+          echo "mock API did not start"; cat /tmp/mockapi.log; exit 1
+
+      - name: Restore the site folder
+        uses: actions/cache/restore@v4
+        with:
+          path: _site
+          key: cloudflare-site-${{ github.run_id }}
+          restore-keys: cloudflare-site-
+
+      - name: Build the site
+        id: site
+        env:
+          BASE_URL: ${{ vars.PROOFSTACK_SITE_URL || format('https://{0}.pages.dev', vars.CLOUDFLARE_PROJECT || 'proofstack') }}
+        run: |
+          mkdir -p out
+          proofstack plan -o out/plan.html examples/campaign-sync
+          code=0
+          proofstack run -o out/run.json --html out/evidence.html --commit "$GITHUB_SHA" examples/campaign-sync || code=$?
+          proofstack publish --site _site --base-url "$BASE_URL" out/plan.html out/evidence.html
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Save the site folder
+        uses: actions/cache/save@v4
+        with:
+          path: _site
+          key: cloudflare-site-${{ github.run_id }}
+
+      - name: Create the Pages project if it doesn't exist
+        run: |
+          if out=$(npx --yes "wrangler@${WRANGLER_VERSION}" pages project create "$PROJECT" --production-branch main 2>&1); then
+            echo "Created Pages project $PROJECT."
+          elif echo "$out" | grep -qi 'already exists'; then
+            echo "Pages project $PROJECT exists."
+          else
+            echo "$out"; exit 1
+          fi
+
+      - name: Deploy
+        run: npx --yes "wrangler@${WRANGLER_VERSION}" pages deploy _site --project-name "$PROJECT" --branch main --commit-hash "$GITHUB_SHA"
+
+      - name: Fail if the run failed
+        if: steps.site.outputs.code != '0'
+        run: |
+          echo "The run exited with code ${{ steps.site.outputs.code }}; its evidence page is published."
+          exit 1
