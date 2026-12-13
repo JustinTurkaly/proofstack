@@ -1,0 +1,299 @@
+# Design: agent verification loop
+
+Status: draft for review · Dec 13, 2026 (rev 2: pluggable formats)
+
+Name: **Proofstack** (CLI `proofstack`), picked Dec 13. See [Name](#name).
+
+## What it is
+
+A package that makes a coding agent prove its work the way a careful engineer would. Every change goes through the same loop:
+
+1. **Scope:** a conversation, scope doc or ticket becomes written requirements.
+2. **Plan:** the requirements become end-to-end tests. A person reviews the plan as a readable page and approves it.
+3. **Build:** the agent implements the change and runs the tests until they pass.
+4. **Evidence:** each run becomes a readable page. Links go on the ticket, the pull request and the chat thread.
+
+The twist in this revision: **no format is baked in.** Requirements can be written in EARS, Gherkin (BDD) or later formats. Tests can be emitted and run as Hurl, Playwright, curl scripts, Node test files, or anything someone writes an adapter for. The review and evidence pages look the same whichever pair you pick.
+
+### Goals
+
+- Any supported spec format can drive any supported test format, as long as the test format can express the steps (an API spec can't become a UI-only test, and the tool says so).
+- Adding a format is one adapter, not one converter per pair.
+- A reviewer understands a plan or a run in under a minute, without reading the test language.
+- Every page is a single static HTML file that works offline and can be hosted anywhere.
+- Adapters can be written in any language, so a Playwright adapter can be TypeScript.
+
+### Non-goals (for v0.x)
+
+- Writing a test runner. Hurl, Playwright and friends run the tests.
+- Making generated tests identical across formats. Each emitter writes idiomatic code for its tool.
+- Hosting. Pages are files; GitHub Pages is the documented default.
+- Talking to Linear, GitHub or Slack from the CLI. Agent skills do that with the tools the agent already has.
+
+## Architecture
+
+The core idea, borrowed from compilers, pandoc and protoc: **front ends, a shared middle, back ends.** Front ends read requirement formats into one model. Back ends turn one plan model into native test files, read them back, and run them. Everything in the middle (review pages, evidence, coverage, publishing) is written once.
+
+```
+  FRONT ENDS (spec)           MIDDLE (core, format-free)                 BACK ENDS (test formats)
+  ─────────────────           ──────────────────────────                 ────────────────────────
+  EARS markdown  ─┐                                                   ┌─► Hurl        emit · parse · run
+  Gherkin .feature├─► Spec IR ──(agent: plan skill)──► Plan IR ───────┼─► Playwright  emit · parse · run
+  Linear ticket* ─┘   requirements,                    scenarios,     ├─► curl/sh     emit · parse · run
+                      scenarios in prose               typed steps    ├─► node:test   emit · parse · run
+                                                           ▲          └─► JSON        (the Plan IR itself)
+                                                           │ parse                    │ run
+                                                       native files ◄─────── emit ────┘
+                                                                                       ▼
+                     plan page ◄── Plan IR       evidence page ◄── Run IR ◄── runner report
+                     coverage  ◄── Spec IR + Plan IR + Run IR
+
+  * Linear and other trackers are read by the agent skill, which writes EARS or Gherkin to disk first.
+```
+
+With N spec formats and M test formats this is N + M adapters, not N × M converters.
+
+### The three models
+
+All three are versioned JSON with JSON Schemas in `schema/`. Every object carries a stable `id`, so a requirement links to its scenarios, a scenario to its steps, and a step to its result.
+
+**1. Spec IR** (`proofstack.spec/v1`): what should be true, still in words.
+
+```json
+{
+  "schema": "proofstack.spec/v1",
+  "source": {"format": "ears", "path": "specs/campaign-sync.md"},
+  "requirements": [
+    {"id": "REQ-2", "pattern": "event", "text": "When a sync is requested with a budget below zero, the API shall reject it with 422.",
+     "parts": {"trigger": "a sync is requested with a budget below zero", "system": "the API", "response": "reject it with 422"}}
+  ],
+  "scenarios": [
+    {"id": "SC-2", "title": "Invalid budget is rejected", "covers": ["REQ-2"],
+     "given": ["an advertiser exists"], "when": ["I request a sync with budget -5"], "then": ["I get 422", "nothing is pushed"]}
+  ]
+}
+```
+
+EARS fills `requirements` (pattern is ubiquitous, event, state, unwanted or optional) and may leave scenarios empty. Gherkin fills `scenarios` and usually has no separate requirements; each Feature or Rule becomes one. Both are fine.
+
+**2. Plan IR** (`proofstack.plan/v1`): what the tests will do, typed enough to emit code from.
+
+```json
+{
+  "schema": "proofstack.plan/v1",
+  "target": {"base_url": "{{base_url}}"},
+  "vars": {"base_url": "http://localhost:8099", "api_token": {"secret": true}},
+  "scenarios": [{
+    "id": "SC-2", "title": "Invalid budget is rejected", "covers": ["REQ-2"],
+    "steps": [{
+      "id": "SC-2.1", "kind": "http", "name": "Request a sync with a negative budget",
+      "request": {"method": "POST", "url": "{{base_url}}/v1/campaign-syncs",
+                  "headers": {"Authorization": "Bearer {{api_token}}"},
+                  "body": {"json": {"advertiser_id": "{{advertiser_id}}", "budget": -5}}},
+      "expect": [
+        {"subject": "status", "op": "equals", "value": 422},
+        {"subject": "json", "path": "$.error.field", "op": "equals", "value": "budget"}
+      ],
+      "capture": [],
+      "retry": null
+    }]
+  }]
+}
+```
+
+Step kinds are the heart of the design. v1 has four:
+
+| Kind | Fields | Example |
+|---|---|---|
+| `http` | request, expect, capture, retry | Call an API and check the response |
+| `ui` | action (`goto`, `click`, `fill`, `select`, `press`), target (role + name, or test id), expect | Click "Save" and see a toast |
+| `cli` | command, args, env, expect (exit code, stdout, stderr) | Run a migration and check its output |
+| `wait` | until (another step's expect), timeout, interval | Poll until the job is COMPLETED |
+
+`expect` uses one small vocabulary everywhere: a subject (`status`, `header`, `json`, `text`, `element`, `exit_code`, `stdout`, `duration`), an operator (`equals`, `contains`, `matches`, `exists`, `count`, `less_than`, `greater_than`, `is_type`), and a value. That vocabulary is what the pages put into plain words, so "expected 422, got 500" reads the same for every format.
+
+A step that a format can't express in its typed fields can carry `native`: raw code for one specific back end. Emitters for other formats refuse it, and the page shows it as code. This is the escape hatch that keeps the model small.
+
+**3. Run IR** (`proofstack.run/v1`): what happened. Plan hash, environment, commit, timings, and for each step: status (passed, failed, skipped, errored), tries, each expect with actual value, captured values, response or screenshot (size-capped, secrets masked), and attachments (Playwright traces, videos).
+
+### Adapters
+
+Built-in adapters are Go packages that implement two interfaces:
+
+```go
+// Front end: a requirements format.
+type SpecFormat interface {
+    Name() string                          // "ears", "gherkin"
+    Detect(path string) bool               // claims a file by extension or content
+    Read(paths []string) (*spec.Doc, error)
+    Write(doc *spec.Doc, dir string) error // optional: lets the scope skill write any spec format
+}
+
+// Back end: a test format.
+type TestFormat interface {
+    Name() string                              // "hurl", "playwright", "curl", "nodetest"
+    Caps() Caps                                // step kinds and expect subjects it supports
+    Emit(p *plan.Plan, dir string) ([]File, error)
+    Parse(dir string) (*plan.Plan, error)      // native files back to the Plan IR, for review pages
+    Run(ctx context.Context, dir string, o RunOpts) (*run.Report, error)
+}
+```
+
+`Caps` drives validation. Before emitting, the core checks every step kind and expect subject against the target's `Caps` and reports the gaps by scenario ("SC-4 uses `ui` steps; hurl supports only `http` and `wait`"). Nothing is silently dropped.
+
+Outside adapters use the protoc pattern: an executable on PATH named `proofstack-<format>` that speaks JSON on stdin and stdout, with subcommands `caps`, `emit`, `parse`, `run`. A TypeScript Playwright adapter or a Python pytest adapter is then just a small npm or pip package. Built-ins and outside adapters go through the same conformance test (below), so they're held to the same bar.
+
+### Native files are the source of truth after generation
+
+The flow is: the plan skill writes Plan IR → `proofstack emit` writes native files → from then on, people and agents edit the native files. Review pages are always built by **parsing the native files back** into the Plan IR, never from the JSON that produced them. That way the page shows what will actually run.
+
+This makes `Parse` the most important method on a back end, and it sets how much each format can show:
+
+| Format | Parse fidelity | How |
+|---|---|---|
+| Hurl | Full | Our own parser (already built in the prototype) |
+| curl/sh | High | We emit a strict layout: one function per step with `# step:` comments |
+| node:test (mjs) | Medium | Emitted files use a small helper library whose calls are easy to read back; hand edits outside it show as code |
+| Playwright | Medium | `test.step()` titles and `expect()` calls via the TypeScript AST; anything else shows as code |
+| JSON | Full | It is the Plan IR |
+
+Medium fidelity is fine: the page still shows scenarios and steps, and falls back to source for what it can't put into words.
+
+### Runners and evidence
+
+Each back end's `Run` turns its tool's own report into the Run IR:
+
+- Hurl: `--report-json`.
+- Playwright: the JSON reporter plus `test.step` results and trace files.
+- node:test: the built-in `--test-reporter=junit` or a small custom reporter.
+- curl/sh: the emitted script writes one JSON line per step.
+
+A universal fallback reads **JUnit XML**, which nearly every runner can produce. It gives pass, fail and timing per test but not expected versus actual. A new format can start there and add detail later.
+
+### Coverage
+
+With ids flowing through all three models, `proofstack coverage` answers the reviewer's real question: is every requirement tested, and did those tests pass? Requirements with no scenario, scenarios with no steps, and requirements whose only tests failed show at the top of the plan and evidence pages.
+
+## CLI
+
+| Command | Does |
+|---|---|
+| `proofstack spec read FILES --json` | Parse requirements in any spec format into Spec IR. |
+| `proofstack emit PLAN.json --to hurl [-o DIR]` | Validate against the format's caps, write native test files. |
+| `proofstack plan DIR [-o plan.html]` | Parse native tests (format detected), render the plan page. |
+| `proofstack run DIR [-o run.json] [--html evidence.html]` | Run with the right runner, save Run IR, optionally render evidence. Exit code matches the runner's. |
+| `proofstack evidence RUN.json` | Render evidence from saved Run IR. |
+| `proofstack coverage --spec S --plan DIR [--run R]` | Requirement coverage table. |
+| `proofstack serve DIR` | Local page with Run buttons. |
+| `proofstack publish --site DIR --ticket KEY FILES` | Copy pages to stable paths, update the ticket's index page. |
+| `proofstack formats` | List spec and test formats, built-in and found on PATH, with their caps. |
+| `proofstack status` | Where the loop stands for this folder, and the next command to run. |
+| `proofstack show ID` | One requirement, scenario or step in full, with its latest result. |
+| `proofstack schema NAME` / `proofstack guide` | Print a schema, or a short how-to for agents. |
+| `proofstack mcp` | Serve the commands as MCP tools. |
+| `proofstack lint DIR` | Conventions, missing ids, secrets in vars, caps gaps. |
+
+### Built for agents first
+
+The main user of the CLI is a coding agent; people mostly see the pages. So every command follows these rules:
+
+- **JSON on request, everywhere.** `--json` on every command prints one JSON document on stdout, with logs on stderr. The shapes are the published schemas.
+- **Errors that say how to fix them.** Each error has a stable code, the file and line, and a `fix` hint, for example `{"code":"CAPS_UNSUPPORTED","step":"SC-4.2","format":"hurl","fix":"use --to playwright, or mark the step native"}`.
+- **Small answers by default.** `proofstack run --json` returns a summary plus only the failing steps with expected and actual. `proofstack show SC-2.1` gives one step in full. An agent never has to read a 2,000-line report to find one failure.
+- **The tool teaches itself.** `proofstack schema plan` prints the Plan IR schema, `proofstack formats --json` lists what each format supports, and `proofstack guide` prints a short how-to an agent can read on its first call. The skills stay thin because the CLI carries the knowledge.
+- **The loop has a state.** `proofstack status --json` reads the folder and says where this change is: no spec, spec without plan, plan not approved, tests failing (with which), or all passing with evidence published. It also says the next command to run. An agent that lost its context can pick the loop back up from that one call.
+- **Safe to repeat.** Commands are non-interactive and idempotent: emitting twice writes the same files, publishing twice doesn't duplicate pages. Exit codes are documented: 0 passed, 1 tests failed, 2 bad input, 3 tool missing.
+- **Same commands over MCP.** `proofstack mcp` serves the same commands as MCP tools, for agents that prefer tools to a shell. One implementation, two front doors.
+
+A typical agent session:
+
+```sh
+proofstack status --json                         # where are we? → "plan approved, no run yet"
+proofstack run tests/e2e/campaign-sync --json     # → 2 failures, expected vs actual
+# ...agent fixes the code...
+proofstack run tests/e2e/campaign-sync --json     # → all passed, run.json written
+proofstack publish --ticket DEMO-142 --json       # → URLs for the plan and evidence pages
+```
+
+## Agent skills
+
+Shipped as a Claude Code plugin in the same repo. Each skill is mostly "when to call which command", since the CLI explains itself.
+
+- **scope:** conversation or ticket → requirements in the project's chosen spec format (EARS by default), with open questions listed separately. Uses `SpecFormat.Write`, so one skill serves every spec format.
+- **plan:** Spec IR + context (OpenAPI file, routes, existing tests) → Plan IR JSON, validated against the schema and the target's caps, then `proofstack emit` and `proofstack plan`, then post the plan link. Approval is a ticket label (`plan-approved` by default).
+- **verify:** run, fix, rerun until green (with a cap), publish, post evidence links.
+
+The agent writes the Plan IR, not native code. That keeps the agent's output checkable before anything runs, and keeps the native code consistent and parseable. When the agent needs something the model can't express, it uses a `native` step and the page shows it as code.
+
+## Repo layout
+
+```
+cmd/proofstack/                  CLI
+core/spec/  core/plan/  core/run/      the three models, validation, coverage
+core/render/                   plan, evidence, index pages (embedded templates)
+core/publish/                  site layout
+formats/spec/ears/             EARS reader and writer
+formats/spec/gherkin/          Gherkin via the official parser
+formats/test/hurl/             emit, parse (prototype parser moves here), run
+formats/test/curl/             emit, parse, run
+formats/test/junit/            run-only fallback
+plugin/                        stdin/stdout protocol for outside adapters
+adapters/playwright/           TypeScript adapter, published to npm
+schema/                        spec.v1, plan.v1, run.v1 JSON Schemas
+conformance/                   the kitchen-sink plan, mock API, expected results
+skills/                        scope, plan, verify
+examples/                      one feature, expressed in every supported pair
+docs/
+```
+
+## How we keep N + M formats honest
+
+The risk in this design is that adapters drift and only one pair really works. The guard is a **conformance suite** that every back end must pass in CI:
+
+1. A kitchen-sink Plan IR covering every step kind and expect operator the format's caps claim.
+2. `emit` → files → `parse` must give back an equal Plan IR (round trip).
+3. `run` against the bundled mock API, which has one endpoint per scenario and a mode that fails on purpose, must give the expected Run IR, including actual values on failures.
+
+The examples folder holds one feature (campaign sync) written as EARS and as Gherkin, emitted to every back end. The docs site shows them side by side, which doubles as the release video's best shot.
+
+## Quality bar for a release
+
+- CI: `go vet`, `staticcheck`, race-enabled tests, golden tests for every page, the conformance suite for every built-in format, and the Playwright adapter's own tests.
+- Releases with GoReleaser: macOS, Linux and Windows binaries, Homebrew tap, checksums. The Playwright adapter on npm with the same version.
+- Semantic versioning. Schemas version separately and change only in a major version. Adapters declare which schema versions they speak.
+- License (decision below), README with a 30-second GIF, docs site with the side-by-side examples and live plan and evidence pages.
+
+## Milestones
+
+| | Milestone | Done when |
+|---|---|---|
+| M0 | Prototype | Plan page renders from real `.hurl` files. **Done.** |
+| M1 | Core models | Spec, Plan and Run IR with schemas; Hurl back end (emit, parse, run); EARS front end; restructure; CI. |
+| M2 | Evidence + coverage | Evidence page from Run IR, failing runs, masking, coverage table. |
+| M3 | Second pair | Gherkin front end; curl back end; JUnit fallback; conformance suite runs on both back ends. Proves the middle holds. |
+| M4 | Plugins + Playwright | stdin/stdout plugin protocol; Playwright adapter in TypeScript; `ui` steps on the pages. |
+| M5 | Publish + skills | Pages publishing, scope/plan/verify skills, tried end to end. |
+| M6 | v0.1.0 | Release pipeline, side-by-side docs, release video, repo public. |
+
+## Open design questions
+
+1. **Who writes Plan IR?** This doc says the agent, then emit. The alternative is the agent writing native tests directly and us only parsing. Emit-first gives consistent, checkable tests; native-first gives the agent more freedom. Emit-first is the recommendation, with `native` steps as the escape hatch.
+2. **How far do UI steps go?** Role-and-name targets cover most cases. Visual checks and screenshots compare are out of scope for v1.
+3. **One feature, many formats at once?** Allowing `--to hurl,playwright` on one plan is easy and makes a good demo; deciding which result "counts" is not. v1 runs one target per plan.
+4. **mjs flavor:** plain `node:test` with `fetch`, or Vitest. `node:test` has no dependencies, so it's the default.
+
+## Name
+
+**Proofstack**, picked Dec 13. It reads as layers that build from an idea up to proof, and it doesn't mention Hurl, which is now one of several back ends. The CLI is `proofstack`, adapters are `proofstack-<format>`, and schemas are `proofstack.spec/v1`, `proofstack.plan/v1` and `proofstack.run/v1`.
+
+Checked Dec 13: free on npm; on GitHub only small repos use it (the closest, a 2-star tool for security claim-to-evidence review). Trademarks not checked.
+
+Ruled out along the way: Prove It (`searlsco/prove_it` is a Claude Code verification harness), Throughline, Specloop, Proofchain, ProofOS and Proofrail (same-space tools), Proverify Stack (one letter off ProVerif), and Proofstack, Sworn, Polyspec, Blueproof and Proofworks (fine, but less of a platform feel).
+
+## Decisions for you
+
+1. ~~Name~~ **Decided Dec 13:** Proofstack.
+2. ~~What v0.1 ships~~ **Decided Dec 13:** EARS to Hurl first. The second pair follows to prove the middle model.
+3. **License:** MIT or Apache-2.0.
+4. **Plan IR first or native first** (open question 1).
+5. **When to go public:** at v0.1, or earlier once the second pair works.
