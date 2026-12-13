@@ -206,7 +206,7 @@ examples/plugins/pyhttp/ example plugin in Python: HTTP checks as Python scripts
 examples/order-form/     browser plan for a made-up shop page, as Plan IR and as Playwright tests
 docs/design.md           the design
 docs/plugins.md          the plugin protocol
-docs/publishing.md       sharing the pages on a static host
+docs/publishing.md       sharing the pages on a static host (GitHub Pages, Cloudflare Pages)
 docs/releasing.md        cutting a release: tag, draft release, checks
 .goreleaser.yaml         release builds for macOS, Linux and Windows
 ```
