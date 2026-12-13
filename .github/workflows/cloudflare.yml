@@ -99,6 +99,9 @@ jobs:
           code=0
           proofstack run -o out/run.json --html out/evidence.html --commit "$GITHUB_SHA" examples/campaign-sync || code=$?
           proofstack publish --site _site --base-url "$BASE_URL" out/plan.html out/evidence.html
+          # the formats side by side, at /formats/
+          rm -rf _site/formats
+          PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - name: Save the site folder
