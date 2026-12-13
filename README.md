@@ -19,7 +19,7 @@ Every format meets in the middle, so any spec format works with any test format:
 | Tests | Hurl, bash with curl and jq, Playwright (plugin), any `proofstack-NAME` plugin |
 | Results in | Proofstack runs, and JUnit XML from any other tool |
 
-The published site has a page for each pair, built from `examples/campaign-sync` by `tools/docsite`.
+The [published site](https://proofstack-ba2.pages.dev/formats/) has a page for each pair, built from `examples/campaign-sync` by `tools/docsite`, and every merge to main updates it.
 
 ## Install
 
@@ -34,16 +34,18 @@ While the repo is private, `go install` needs `GOPRIVATE=github.com/JustinTurkal
 
 ## Quick start
 
+From the repo root, with Hurl installed:
+
 ```sh
-cd examples/campaign-sync
-proofstack spec read spec.md                 # requirements as Spec IR
-proofstack emit -o tests plan.json           # the plan as Hurl files
-proofstack plan -o plan.html tests           # a plan page to review
-proofstack run --html evidence.html tests    # run it: evidence for the ticket
-proofstack publish --site site plan.html evidence.html
+go run ./examples/mockapi &                                    # the fake API the example tests hit (port 8099)
+proofstack spec read examples/campaign-sync/spec.md            # requirements as Spec IR
+proofstack emit -o tests examples/campaign-sync/ir/plan.json   # the plan as Hurl files
+proofstack plan -o plan.html tests                             # a plan page to review
+proofstack run --vars examples/campaign-sync/vars.env --html evidence.html tests   # evidence for the ticket
+proofstack publish --site site plan.html evidence.html         # a static site with stable links
 ```
 
-The example tests hit a fake API: `go run ./examples/mockapi` serves it on port 8099. Every command is in [docs/cli.md](docs/cli.md).
+Every command is in [docs/cli.md](docs/cli.md).
 
 ## For agents
 

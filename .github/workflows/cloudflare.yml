@@ -1,8 +1,14 @@
 # Deploys a Proofstack site folder to Cloudflare Pages (free plan is enough).
 #
-# It runs only when started by hand (Actions > Publish to Cloudflare > Run
-# workflow). A Cloudflare Pages site is public unless you put Cloudflare
-# Access in front of it (free for up to 50 people).
+# It runs by itself:
+#   - on every push to main, it publishes the run into the site and deploys it
+#     to production (https://PROJECT.pages.dev);
+#   - on every pull request, it deploys that PR's plan and evidence pages to a
+#     preview (https://pr-N.PROJECT.pages.dev) and posts the links on the PR,
+#     updating the same comment on each push.
+# It can also be started by hand (Actions > Publish to Cloudflare > Run
+# workflow). A Cloudflare Pages site, previews included, is public unless you
+# put Cloudflare Access in front of it (free for up to 50 people).
 #
 # Before the first run, add two repo secrets (Settings > Secrets and
 # variables > Actions):
@@ -23,14 +29,24 @@
 name: Publish to Cloudflare
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: write # for the comment with the preview links
+
+defaults:
+  run:
+    shell: bash # bash -eo pipefail, so a failure before a | tee fails the step
 
 concurrency:
-  group: cloudflare-pages
-  cancel-in-progress: false
+  # One deploy of production at a time; a new push to a PR replaces its
+  # preview deploy that is still running.
+  group: cloudflare-pages-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   publish:
@@ -41,6 +57,14 @@ jobs:
       HURL_VERSION: 8.0.1
       WRANGLER_VERSION: 4
       PROJECT: ${{ vars.CLOUDFLARE_PROJECT || 'proofstack' }}
+      # Production deploys to main; a PR deploys to a preview named after it.
+      BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+      # The commit the pages describe: a PR's head, not its test merge.
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    # PRs from forks and from Dependabot get no secrets, so they have no preview.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     steps:
       - name: Check the Cloudflare secrets
         env:
@@ -82,7 +106,10 @@ jobs:
           done
           echo "mock API did not start"; cat /tmp/mockapi.log; exit 1
 
+      # Production keeps every published version, so it starts from the last
+      # site. A preview starts empty and shows only the PR's own pages.
       - name: Restore the site folder
+        if: env.BRANCH == 'main'
         uses: actions/cache/restore@v4
         with:
           path: _site
@@ -91,20 +118,20 @@ jobs:
 
       - name: Build the site
         id: site
-        env:
-          BASE_URL: ${{ vars.PROOFSTACK_SITE_URL || format('https://{0}.pages.dev', env.PROJECT) }}
         run: |
           mkdir -p out
           proofstack plan -o out/plan.html examples/campaign-sync
           code=0
-          proofstack run -o out/run.json --html out/evidence.html --commit "$GITHUB_SHA" examples/campaign-sync || code=$?
-          proofstack publish --site _site --base-url "$BASE_URL" out/plan.html out/evidence.html
-          # the formats side by side, at /formats/
+          proofstack run -o out/run.json --html out/evidence.html --commit "$COMMIT" examples/campaign-sync || code=$?
+          # The JSON names each page's path in the site, for the links.
+          proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html | tee out/published.json
+          # every spec format by every test format, at /formats/
           rm -rf _site/formats
           PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - name: Save the site folder
+        if: env.BRANCH == 'main'
         uses: actions/cache/save@v4
         with:
           path: _site
@@ -124,10 +151,59 @@ jobs:
           fi
 
       - name: Deploy
+        id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes "wrangler@${WRANGLER_VERSION}" pages deploy _site --project-name "$PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+          SITE_URL: ${{ vars.PROOFSTACK_SITE_URL }}
+        run: |
+          npx --yes "wrangler@${WRANGLER_VERSION}" pages deploy _site --project-name "$PROJECT" \
+            --branch "$BRANCH" --commit-hash "$COMMIT" --commit-dirty=true 2>&1 | tee out/deploy.log
+          # The address that stays the same: production's, or the preview's
+          # alias (pr-N.PROJECT.pages.dev). Fall back to this deploy's own.
+          if [ "$BRANCH" = main ]; then
+            url="$SITE_URL"
+            [ -n "$url" ] || url=$({ grep -o 'https://[a-z0-9.-]*\.pages\.dev' out/deploy.log || true; } | tail -1 |
+              sed -E 's#^https://[a-z0-9-]+\.([a-z0-9-]+\.pages\.dev)$#https://\1#')
+          else
+            url=$({ grep -o "https://${BRANCH}\.[a-z0-9.-]*\.pages\.dev" out/deploy.log || true; } | tail -1)
+            [ -n "$url" ] || url=$({ grep -o 'https://[a-z0-9.-]*\.pages\.dev' out/deploy.log || true; } | tail -1)
+          fi
+          [ -n "$url" ] || { echo "::error::Couldn't find the site's address in wrangler's output."; exit 1; }
+          echo "url=${url%/}" >> "$GITHUB_OUTPUT"
+
+      - name: Write the links
+        env:
+          SITE: ${{ steps.deploy.outputs.url }}
+        run: |
+          {
+            echo "<!-- proofstack-pages -->"
+            echo "### Proofstack pages"
+            echo
+            jq -r --arg site "$SITE" '.pages[] | "- **\((.kind[0:1] | ascii_upcase) + .kind[1:])**: \($site)/\(.url)"' out/published.json
+            echo "- **Ticket index**: $SITE/$(jq -r .index out/published.json)"
+            echo "- **Every spec format by every test format**: $SITE/formats/"
+            echo
+            if [ "${{ steps.site.outputs.code }}" = 0 ]; then echo "The run passed."; else echo "The run failed; the evidence page shows where."; fi
+            echo "Built from ${COMMIT:0:7}."
+          } > out/links.md
+          cat out/links.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post the links on the PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # One comment per PR, updated on each push.
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- proofstack-pages -->"))) | .id')
+          id=${ids%%$'\n'*}
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@out/links.md > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@out/links.md > /dev/null
+          fi
 
       - name: Fail if the run failed
         if: steps.site.outputs.code != '0'
