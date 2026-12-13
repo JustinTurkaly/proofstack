@@ -2,7 +2,7 @@
 
 Status: draft for review · Dec 13, 2026 (rev 2: pluggable formats)
 
-Working name in this doc: **showwork** (CLI `showwork`). The name is still open; see [Name](#name). A rename is a find-and-replace.
+Name: **Proofstack** (CLI `proofstack`), picked Dec 13. See [Name](#name).
 
 ## What it is
 
@@ -57,11 +57,11 @@ With N spec formats and M test formats this is N + M adapters, not N × M conver
 
 All three are versioned JSON with JSON Schemas in `schema/`. Every object carries a stable `id`, so a requirement links to its scenarios, a scenario to its steps, and a step to its result.
 
-**1. Spec IR** (`showwork.spec/v1`): what should be true, still in words.
+**1. Spec IR** (`proofstack.spec/v1`): what should be true, still in words.
 
 ```json
 {
-  "schema": "showwork.spec/v1",
+  "schema": "proofstack.spec/v1",
   "source": {"format": "ears", "path": "specs/campaign-sync.md"},
   "requirements": [
     {"id": "REQ-2", "pattern": "event", "text": "When a sync is requested with a budget below zero, the API shall reject it with 422.",
@@ -76,11 +76,11 @@ All three are versioned JSON with JSON Schemas in `schema/`. Every object carrie
 
 EARS fills `requirements` (pattern is ubiquitous, event, state, unwanted or optional) and may leave scenarios empty. Gherkin fills `scenarios` and usually has no separate requirements; each Feature or Rule becomes one. Both are fine.
 
-**2. Plan IR** (`showwork.plan/v1`): what the tests will do, typed enough to emit code from.
+**2. Plan IR** (`proofstack.plan/v1`): what the tests will do, typed enough to emit code from.
 
 ```json
 {
-  "schema": "showwork.plan/v1",
+  "schema": "proofstack.plan/v1",
   "target": {"base_url": "{{base_url}}"},
   "vars": {"base_url": "http://localhost:8099", "api_token": {"secret": true}},
   "scenarios": [{
@@ -114,7 +114,7 @@ Step kinds are the heart of the design. v1 has four:
 
 A step that a format can't express in its typed fields can carry `native`: raw code for one specific back end. Emitters for other formats refuse it, and the page shows it as code. This is the escape hatch that keeps the model small.
 
-**3. Run IR** (`showwork.run/v1`): what happened. Plan hash, environment, commit, timings, and for each step: status (passed, failed, skipped, errored), tries, each expect with actual value, captured values, response or screenshot (size-capped, secrets masked), and attachments (Playwright traces, videos).
+**3. Run IR** (`proofstack.run/v1`): what happened. Plan hash, environment, commit, timings, and for each step: status (passed, failed, skipped, errored), tries, each expect with actual value, captured values, response or screenshot (size-capped, secrets masked), and attachments (Playwright traces, videos).
 
 ### Adapters
 
@@ -141,11 +141,11 @@ type TestFormat interface {
 
 `Caps` drives validation. Before emitting, the core checks every step kind and expect subject against the target's `Caps` and reports the gaps by scenario ("SC-4 uses `ui` steps; hurl supports only `http` and `wait`"). Nothing is silently dropped.
 
-Outside adapters use the protoc pattern: an executable on PATH named `showwork-<format>` that speaks JSON on stdin and stdout, with subcommands `caps`, `emit`, `parse`, `run`. A TypeScript Playwright adapter or a Python pytest adapter is then just a small npm or pip package. Built-ins and outside adapters go through the same conformance test (below), so they're held to the same bar.
+Outside adapters use the protoc pattern: an executable on PATH named `proofstack-<format>` that speaks JSON on stdin and stdout, with subcommands `caps`, `emit`, `parse`, `run`. A TypeScript Playwright adapter or a Python pytest adapter is then just a small npm or pip package. Built-ins and outside adapters go through the same conformance test (below), so they're held to the same bar.
 
 ### Native files are the source of truth after generation
 
-The flow is: the plan skill writes Plan IR → `showwork emit` writes native files → from then on, people and agents edit the native files. Review pages are always built by **parsing the native files back** into the Plan IR, never from the JSON that produced them. That way the page shows what will actually run.
+The flow is: the plan skill writes Plan IR → `proofstack emit` writes native files → from then on, people and agents edit the native files. Review pages are always built by **parsing the native files back** into the Plan IR, never from the JSON that produced them. That way the page shows what will actually run.
 
 This makes `Parse` the most important method on a back end, and it sets how much each format can show:
 
@@ -172,26 +172,26 @@ A universal fallback reads **JUnit XML**, which nearly every runner can produce.
 
 ### Coverage
 
-With ids flowing through all three models, `showwork coverage` answers the reviewer's real question: is every requirement tested, and did those tests pass? Requirements with no scenario, scenarios with no steps, and requirements whose only tests failed show at the top of the plan and evidence pages.
+With ids flowing through all three models, `proofstack coverage` answers the reviewer's real question: is every requirement tested, and did those tests pass? Requirements with no scenario, scenarios with no steps, and requirements whose only tests failed show at the top of the plan and evidence pages.
 
 ## CLI
 
 | Command | Does |
 |---|---|
-| `showwork spec read FILES --json` | Parse requirements in any spec format into Spec IR. |
-| `showwork emit PLAN.json --to hurl [-o DIR]` | Validate against the format's caps, write native test files. |
-| `showwork plan DIR [-o plan.html]` | Parse native tests (format detected), render the plan page. |
-| `showwork run DIR [-o run.json] [--html evidence.html]` | Run with the right runner, save Run IR, optionally render evidence. Exit code matches the runner's. |
-| `showwork evidence RUN.json` | Render evidence from saved Run IR. |
-| `showwork coverage --spec S --plan DIR [--run R]` | Requirement coverage table. |
-| `showwork serve DIR` | Local page with Run buttons. |
-| `showwork publish --site DIR --ticket KEY FILES` | Copy pages to stable paths, update the ticket's index page. |
-| `showwork formats` | List spec and test formats, built-in and found on PATH, with their caps. |
-| `showwork status` | Where the loop stands for this folder, and the next command to run. |
-| `showwork show ID` | One requirement, scenario or step in full, with its latest result. |
-| `showwork schema NAME` / `showwork guide` | Print a schema, or a short how-to for agents. |
-| `showwork mcp` | Serve the commands as MCP tools. |
-| `showwork lint DIR` | Conventions, missing ids, secrets in vars, caps gaps. |
+| `proofstack spec read FILES --json` | Parse requirements in any spec format into Spec IR. |
+| `proofstack emit PLAN.json --to hurl [-o DIR]` | Validate against the format's caps, write native test files. |
+| `proofstack plan DIR [-o plan.html]` | Parse native tests (format detected), render the plan page. |
+| `proofstack run DIR [-o run.json] [--html evidence.html]` | Run with the right runner, save Run IR, optionally render evidence. Exit code matches the runner's. |
+| `proofstack evidence RUN.json` | Render evidence from saved Run IR. |
+| `proofstack coverage --spec S --plan DIR [--run R]` | Requirement coverage table. |
+| `proofstack serve DIR` | Local page with Run buttons. |
+| `proofstack publish --site DIR --ticket KEY FILES` | Copy pages to stable paths, update the ticket's index page. |
+| `proofstack formats` | List spec and test formats, built-in and found on PATH, with their caps. |
+| `proofstack status` | Where the loop stands for this folder, and the next command to run. |
+| `proofstack show ID` | One requirement, scenario or step in full, with its latest result. |
+| `proofstack schema NAME` / `proofstack guide` | Print a schema, or a short how-to for agents. |
+| `proofstack mcp` | Serve the commands as MCP tools. |
+| `proofstack lint DIR` | Conventions, missing ids, secrets in vars, caps gaps. |
 
 ### Built for agents first
 
@@ -199,20 +199,20 @@ The main user of the CLI is a coding agent; people mostly see the pages. So ever
 
 - **JSON on request, everywhere.** `--json` on every command prints one JSON document on stdout, with logs on stderr. The shapes are the published schemas.
 - **Errors that say how to fix them.** Each error has a stable code, the file and line, and a `fix` hint, for example `{"code":"CAPS_UNSUPPORTED","step":"SC-4.2","format":"hurl","fix":"use --to playwright, or mark the step native"}`.
-- **Small answers by default.** `showwork run --json` returns a summary plus only the failing steps with expected and actual. `showwork show SC-2.1` gives one step in full. An agent never has to read a 2,000-line report to find one failure.
-- **The tool teaches itself.** `showwork schema plan` prints the Plan IR schema, `showwork formats --json` lists what each format supports, and `showwork guide` prints a short how-to an agent can read on its first call. The skills stay thin because the CLI carries the knowledge.
-- **The loop has a state.** `showwork status --json` reads the folder and says where this change is: no spec, spec without plan, plan not approved, tests failing (with which), or all passing with evidence published. It also says the next command to run. An agent that lost its context can pick the loop back up from that one call.
+- **Small answers by default.** `proofstack run --json` returns a summary plus only the failing steps with expected and actual. `proofstack show SC-2.1` gives one step in full. An agent never has to read a 2,000-line report to find one failure.
+- **The tool teaches itself.** `proofstack schema plan` prints the Plan IR schema, `proofstack formats --json` lists what each format supports, and `proofstack guide` prints a short how-to an agent can read on its first call. The skills stay thin because the CLI carries the knowledge.
+- **The loop has a state.** `proofstack status --json` reads the folder and says where this change is: no spec, spec without plan, plan not approved, tests failing (with which), or all passing with evidence published. It also says the next command to run. An agent that lost its context can pick the loop back up from that one call.
 - **Safe to repeat.** Commands are non-interactive and idempotent: emitting twice writes the same files, publishing twice doesn't duplicate pages. Exit codes are documented: 0 passed, 1 tests failed, 2 bad input, 3 tool missing.
-- **Same commands over MCP.** `showwork mcp` serves the same commands as MCP tools, for agents that prefer tools to a shell. One implementation, two front doors.
+- **Same commands over MCP.** `proofstack mcp` serves the same commands as MCP tools, for agents that prefer tools to a shell. One implementation, two front doors.
 
 A typical agent session:
 
 ```sh
-showwork status --json                         # where are we? → "plan approved, no run yet"
-showwork run tests/e2e/campaign-sync --json     # → 2 failures, expected vs actual
+proofstack status --json                         # where are we? → "plan approved, no run yet"
+proofstack run tests/e2e/campaign-sync --json     # → 2 failures, expected vs actual
 # ...agent fixes the code...
-showwork run tests/e2e/campaign-sync --json     # → all passed, run.json written
-showwork publish --ticket DEMO-142 --json       # → URLs for the plan and evidence pages
+proofstack run tests/e2e/campaign-sync --json     # → all passed, run.json written
+proofstack publish --ticket DEMO-142 --json       # → URLs for the plan and evidence pages
 ```
 
 ## Agent skills
@@ -220,7 +220,7 @@ showwork publish --ticket DEMO-142 --json       # → URLs for the plan and evid
 Shipped as a Claude Code plugin in the same repo. Each skill is mostly "when to call which command", since the CLI explains itself.
 
 - **scope:** conversation or ticket → requirements in the project's chosen spec format (EARS by default), with open questions listed separately. Uses `SpecFormat.Write`, so one skill serves every spec format.
-- **plan:** Spec IR + context (OpenAPI file, routes, existing tests) → Plan IR JSON, validated against the schema and the target's caps, then `showwork emit` and `showwork plan`, then post the plan link. Approval is a ticket label (`plan-approved` by default).
+- **plan:** Spec IR + context (OpenAPI file, routes, existing tests) → Plan IR JSON, validated against the schema and the target's caps, then `proofstack emit` and `proofstack plan`, then post the plan link. Approval is a ticket label (`plan-approved` by default).
 - **verify:** run, fix, rerun until green (with a cap), publish, post evidence links.
 
 The agent writes the Plan IR, not native code. That keeps the agent's output checkable before anything runs, and keeps the native code consistent and parseable. When the agent needs something the model can't express, it uses a `native` step and the page shows it as code.
@@ -228,7 +228,7 @@ The agent writes the Plan IR, not native code. That keeps the agent's output che
 ## Repo layout
 
 ```
-cmd/showwork/                  CLI
+cmd/proofstack/                  CLI
 core/spec/  core/plan/  core/run/      the three models, validation, coverage
 core/render/                   plan, evidence, index pages (embedded templates)
 core/publish/                  site layout
@@ -284,23 +284,15 @@ The examples folder holds one feature (campaign sync) written as EARS and as Ghe
 
 ## Name
 
-The name should not mention Hurl, since Hurl is now one of several back ends. Checked against GitHub repo names on Dec 13; trademarks not checked.
+**Proofstack**, picked Dec 13. It reads as layers that build from an idea up to proof, and it doesn't mention Hurl, which is now one of several back ends. The CLI is `proofstack`, adapters are `proofstack-<format>`, and schemas are `proofstack.spec/v1`, `proofstack.plan/v1` and `proofstack.run/v1`.
 
-| Name | Fit | On GitHub |
-|---|---|---|
-| **Sworn** | The agent swears its work passes, with evidence | Open (largest is a small blockchain tool) |
-| **Countersign** | The agent signs, then a person signs off | Open |
-| **Showwork** | "Show your work" | Open |
-| **Polyspec** | Many spec and test formats, one tool | Open (largest is a small astronomy library) |
-| **Affidavit** | A statement backed by evidence | Open, but long to type |
-| **Earful** | EARS pun | Open, reads as a joke |
-| ~~Prove It~~ | | `searlsco/prove_it` is a Claude Code verification harness |
-| ~~Specproof, Specdown, Tribunal~~ | | Small tools in the same space already use them |
-| ~~Vouch, Earshot, Evidently, Testify, Notarize, Proofloop~~ | | Taken by large or same-space projects |
+Checked Dec 13: free on npm; on GitHub only small repos use it (the closest, a 2-star tool for security claim-to-evidence review). Trademarks not checked.
+
+Ruled out along the way: Prove It (`searlsco/prove_it` is a Claude Code verification harness), Throughline, Specloop, Proofchain, ProofOS and Proofrail (same-space tools), Proverify Stack (one letter off ProVerif), and Proofstack, Sworn, Polyspec, Blueproof and Proofworks (fine, but less of a platform feel).
 
 ## Decisions for you
 
-1. **Name.**
+1. ~~Name~~ **Decided Dec 13:** Proofstack.
 2. ~~What v0.1 ships~~ **Decided Dec 13:** EARS to Hurl first. The second pair follows to prove the middle model.
 3. **License:** MIT or Apache-2.0.
 4. **Plan IR first or native first** (open question 1).
