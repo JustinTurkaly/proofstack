@@ -21,6 +21,9 @@ import (
 // ErrNoHurl means the hurl binary isn't installed.
 var ErrNoHurl = errors.New("hurl is not installed or not on PATH (see https://hurl.dev)")
 
+// ErrNoTests means a folder has no .hurl files.
+var ErrNoTests = errors.New("no .hurl files")
+
 // RunOptions says how to run a folder of .hurl files.
 type RunOptions struct {
 	VarsFile string            // defaults to vars.env in the folder
@@ -115,7 +118,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 
 	r := &run.Report{
 		Schema:     run.Schema,
-		Plan:       run.PlanRef{Title: p.Title, Ticket: p.Ticket, Hash: planHash(p)},
+		Plan:       run.PlanRef{Title: p.Title, Ticket: p.Ticket, Hash: PlanHash(p)},
 		Format:     "hurl",
 		Commit:     opts.Commit,
 		StartedAt:  started.Truncate(time.Millisecond),
@@ -196,7 +199,9 @@ func runVars(dir string, p *plan.Plan, opts RunOptions) ([]runVar, []string, err
 	return out, secrets, nil
 }
 
-func planHash(p *plan.Plan) string {
+// PlanHash is a short fingerprint of a plan, saved with each run so a
+// later look can tell whether the tests changed since.
+func PlanHash(p *plan.Plan) string {
 	b, _ := json.Marshal(p)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:6])

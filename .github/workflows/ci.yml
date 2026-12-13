@@ -89,6 +89,14 @@ jobs:
         if: always()
         run: go run ./cmd/proofstack validate out/run.json
 
+      - name: Ask where the loop stands, as an agent would
+        run: |
+          go run ./cmd/proofstack --json status --run out/run.json examples/campaign-sync | tee out/status.json
+          go run ./cmd/proofstack --json show REQ-1 --run out/run.json examples/campaign-sync > out/show-req-1.json
+          go run ./cmd/proofstack --json show SC-1.2 --run out/run.json examples/campaign-sync > out/show-sc-1.2.json
+          test "$(jq -r .stage out/status.json)" = plan_not_approved
+          test "$(jq -r .run.status out/status.json)" = passed
+
       - name: Write the plan back out and compare
         run: |
           go run ./cmd/proofstack read examples/campaign-sync > out/plan.json

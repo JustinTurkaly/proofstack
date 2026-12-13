@@ -15,6 +15,13 @@ The design is in [docs/design.md](docs/design.md). v0.1 ships EARS to Hurl. Toda
 # a fake API so the example tests have something to hit (port 8099)
 go run ./examples/mockapi
 
+# where the loop stands for a folder, and the next command to run
+go run ./cmd/proofstack status examples/campaign-sync
+
+# one requirement, scenario or step in full, with its latest result
+go run ./cmd/proofstack show REQ-1 examples/campaign-sync
+go run ./cmd/proofstack show SC-1.2 examples/campaign-sync
+
 # write the plan as one self-contained, read-only HTML file
 go run ./cmd/proofstack plan -o plan.html examples/campaign-sync
 
@@ -31,7 +38,7 @@ go run ./cmd/proofstack schema plan
 # read EARS requirements and scenarios from Markdown into Spec IR
 # (--strict exits 2 if any line isn't clean EARS; each issue comes with a suggested rewrite)
 go run ./cmd/proofstack spec read examples/campaign-sync/spec.md
-go run ./cmd/proofstack spec read --json examples/campaign-sync/spec.md
+go run ./cmd/proofstack --json spec read examples/campaign-sync/spec.md
 # and write Spec IR back out as EARS Markdown
 go run ./cmd/proofstack spec write examples/campaign-sync/ir/spec.json
 
@@ -40,12 +47,31 @@ go run ./cmd/proofstack read examples/campaign-sync > plan.json
 go run ./cmd/proofstack emit -o out plan.json
 
 # run the tests and save the evidence as Run IR (secrets masked)
-go run ./cmd/proofstack run -o run.json examples/campaign-sync
+# (saved to examples/campaign-sync/.proofstack/run.json unless you pass -o)
+go run ./cmd/proofstack run examples/campaign-sync
 ```
 
 Run needs [Hurl](https://hurl.dev) on your `PATH`. Rendering and browsing don't.
 
-`run` exits 0 when everything passed, 1 when a test failed or couldn't reach the API, 2 on bad input and 3 when Hurl isn't installed. Variables come from `vars.env` (or `--vars FILE`), then the values in `proofstack.json`, then `PROOFSTACK_VAR_<name>` environment variables for the variables it lists, which is how CI passes secrets. Variables marked secret in `proofstack.json`, or named like a secret (`token`, `password`, `api_key` and so on), are passed with Hurl's `--secret` and replaced with `••••` everywhere in the report, as are tokens the tests capture.
+### For agents
+
+Every command takes `--json` (anywhere before `--`) and then prints exactly one JSON document on stdout: the answer, or `{"error": {"code", "message", "fix"}}`. Every error carries a `fix` hint. Exit codes are the same everywhere: 0 ok, 1 tests failed or errored, 2 bad input, 3 a tool is missing (Hurl). Running a command twice on the same files gives the same output.
+
+- `status --json` gives the `stage` (`no_spec`, `spec_issues`, `no_plan`, `plan_not_approved`, `not_run`, `run_out_of_date`, `tests_failing`, `all_passing`), a one-line `summary`, and the `next` command to run. An agent that lost its context can pick the loop back up from that one call. A plan counts as approved when the `status` in `proofstack.json` starts with "Approved".
+- `run --json` gives the summary and only the failing steps, each with what was expected and what came back.
+- `show ID --json` gives one requirement (with the scenarios and steps that cover it), scenario or step, with its result in the latest run.
+
+A typical session:
+
+```sh
+proofstack --json status tests/e2e/campaign-sync   # → "not_run", next: proofstack run tests/e2e/campaign-sync
+proofstack --json run tests/e2e/campaign-sync      # → exit 1, SC-1.2: expected "COMPLETED", got "PENDING"
+proofstack --json show SC-1.2 tests/e2e/campaign-sync
+# ...the agent fixes the code...
+proofstack --json run tests/e2e/campaign-sync      # → exit 0, all passed
+```
+
+Variables come from `vars.env` (or `--vars FILE`), then the values in `proofstack.json`, then `PROOFSTACK_VAR_<name>` environment variables for the variables it lists, which is how CI passes secrets. Variables marked secret in `proofstack.json`, or named like a secret (`token`, `password`, `api_key` and so on), are passed with Hurl's `--secret` and replaced with `••••` everywhere in the report, as are tokens the tests capture.
 
 ### What the plan page shows
 

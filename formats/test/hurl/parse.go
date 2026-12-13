@@ -91,11 +91,11 @@ func LoadPlan(dir string) (*Plan, error) {
 	}
 	sort.Strings(files)
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no .hurl files in %s", dir)
+		return nil, fmt.Errorf("%w in %s", ErrNoTests, dir)
 	}
 
 	p := &Plan{Dir: filepath.ToSlash(dir)}
-	meta, err := readMeta(dir)
+	meta, err := ReadMeta(dir)
 	if err != nil {
 		return nil, err
 	}
