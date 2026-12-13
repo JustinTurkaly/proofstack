@@ -109,11 +109,7 @@ func specPathFor(dir string) (string, error) {
 }
 
 func readSpec(path string) (*spec.Doc, error) {
-	f, err := specFormat("ears")
-	if err != nil {
-		return nil, err
-	}
-	return f.Read([]string{path})
+	return specFormatFor(path).Read([]string{path})
 }
 
 // gapsFor returns the coverage gaps of a test folder's plan against its

@@ -136,6 +136,16 @@ func TestJSONEveryCommand(t *testing.T) {
 	} else if err := os.WriteFile(planJSON, []byte(out), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	specJSON := filepath.Join(tmp, "spec.json")
+	if code, out, _ := call("--json", "spec", "read", filepath.Join(dir, "spec.feature")); code != 0 {
+		t.Fatalf("spec read exited %d", code)
+	} else if err := os.WriteFile(specJSON, []byte(out), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badFeature := filepath.Join(tmp, "bad.feature")
+	if err := os.WriteFile(badFeature, []byte("Feature: x\n  Scenario: a\n    Given b\n  junk\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		args []string
 		code int
@@ -146,6 +156,9 @@ func TestJSONEveryCommand(t *testing.T) {
 		{[]string{"show", "SC-1", dir}, 0},
 		{[]string{"show", "SC-1.2", dir}, 0},
 		{[]string{"spec", "read", "--strict", filepath.Join(dir, "spec.md")}, 0},
+		{[]string{"spec", "read", "--strict", filepath.Join(dir, "spec.feature")}, 0},
+		{[]string{"spec", "write", "--to", "gherkin", specJSON}, 0},
+		{[]string{"coverage", "--spec", filepath.Join(dir, "spec.feature"), "--run", runFile(dir), dir}, 0},
 		{[]string{"read", dir}, 0},
 		{[]string{"emit", "-o", filepath.Join(tmp, "out"), planJSON}, 0},
 		{[]string{"plan", "-o", filepath.Join(tmp, "plan.html"), dir}, 0},
@@ -165,6 +178,8 @@ func TestJSONEveryCommand(t *testing.T) {
 		{[]string{"status", filepath.Join(tmp, "missing")}, 2},
 		{[]string{"emit", "-o", filepath.Join(tmp, "x"), filepath.Join(dir, "spec.md")}, 2},
 		{[]string{"validate", filepath.Join(dir, "spec.md")}, 2},
+		{[]string{"spec", "read", badFeature}, 2},
+		{[]string{"spec", "read", "--from", "rst", badFeature}, 2},
 	}
 	for _, c := range cases {
 		args := append([]string{"--json"}, c.args...)
@@ -457,5 +472,35 @@ func TestFindSpec(t *testing.T) {
 		if got, _ := filepath.Abs(findSpec(tests, c.named)); got != c.want {
 			t.Errorf("findSpec(%q) = %s, want %s", c.named, got, c.want)
 		}
+	}
+}
+
+// A .feature file is read as Gherkin, and its syntax errors name the line
+// and column.
+func TestSpecReadGherkin(t *testing.T) {
+	dir := copyExample(t)
+	code, out, _ := call("--json", "spec", "read", filepath.Join(dir, "spec.feature"))
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	doc := oneJSON(t, out)
+	if src, _ := doc["source"].(map[string]any); src["format"] != "gherkin" {
+		t.Errorf("source %v, want gherkin", doc["source"])
+	}
+	if reqs, _ := doc["requirements"].([]any); len(reqs) != 3 {
+		t.Errorf("%d requirements, want 3", len(reqs))
+	}
+
+	bad := filepath.Join(dir, "bad.feature")
+	os.WriteFile(bad, []byte("Feature: x\n  Scenario: a\n    Given b\n  junk\n"), 0o644)
+	code, _, errOut := call("spec", "read", bad)
+	if code != 2 || !strings.Contains(errOut, "bad.feature:4:3") || !strings.Contains(errOut, "fix line 4, column 3") {
+		t.Errorf("exit %d, stderr:\n%s", code, errOut)
+	}
+
+	// A folder with only spec.feature uses it.
+	os.Remove(filepath.Join(dir, "spec.md"))
+	if got := findSpec(dir, ""); got != filepath.Join(dir, "spec.feature") {
+		t.Errorf("findSpec = %q, want spec.feature", got)
 	}
 }

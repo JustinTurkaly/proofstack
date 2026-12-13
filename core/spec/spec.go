@@ -2,6 +2,8 @@
 // Front ends (EARS, Gherkin, ...) read their files into a Doc.
 package spec
 
+import "fmt"
+
 // Schema is the version string every Spec IR document carries.
 const Schema = "proofstack.spec/v1"
 
@@ -77,4 +79,22 @@ type Scenario struct {
 	When   []string `json:"when,omitempty"`
 	Then   []string `json:"then,omitempty"`
 	Line   int      `json:"line,omitempty"`
+}
+
+// SyntaxError is a file a front end could not read at all, with where the
+// problem is. Readers return it rather than guessing at a broken file.
+type SyntaxError struct {
+	Path    string `json:"path,omitempty"`
+	Line    int    `json:"line"`
+	Column  int    `json:"column,omitempty"`
+	Message string `json:"message"`
+	More    int    `json:"more,omitempty"` // further errors in the same file
+}
+
+func (e *SyntaxError) Error() string {
+	s := fmt.Sprintf("%s:%d:%d: %s", e.Path, e.Line, e.Column, e.Message)
+	if e.More > 0 {
+		s += fmt.Sprintf(" (and %d more)", e.More)
+	}
+	return s
 }

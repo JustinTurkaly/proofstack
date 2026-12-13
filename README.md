@@ -42,6 +42,11 @@ go run ./cmd/proofstack --json spec read examples/campaign-sync/spec.md
 # and write Spec IR back out as EARS Markdown
 go run ./cmd/proofstack spec write examples/campaign-sync/ir/spec.json
 
+# the same spec written as Gherkin reads into the same Spec IR
+# (.feature files are read as Gherkin; a syntax error gives its line and column and exits 2)
+go run ./cmd/proofstack spec read examples/campaign-sync/spec.feature
+go run ./cmd/proofstack spec write --to gherkin examples/campaign-sync/ir/spec.json
+
 # read the .hurl files into Plan IR, and write Plan IR back out as .hurl files
 go run ./cmd/proofstack read examples/campaign-sync > plan.json
 go run ./cmd/proofstack emit -o out plan.json
@@ -60,6 +65,8 @@ go run ./cmd/proofstack coverage --run examples/campaign-sync/.proofstack/run.js
 ```
 
 The evidence page is one HTML file with no scripts and nothing loaded from elsewhere, so it can be attached anywhere. It opens with every failing step, each linked, then shows each scenario with a mark on every step. A failed check reads "expected … Got …" beside the response that came back, a skipped step names the step that stopped it, and secret values show as `••••`.
+
+In a `.feature` file each Rule is one requirement, and so is a Feature that holds scenarios directly or carries an id tag. Tags give the ids: `@REQ-1` on a Rule, `@SC-1` on a Scenario. A scenario covers the Rule it sits in, plus any requirement it names in a tag. A Scenario Outline becomes one scenario per example row (`SC-4.1`, `SC-4.2`, ...). A Rule written as an EARS sentence is read as EARS too, which is how `spec.feature` and `spec.md` give the same Spec IR.
 
 Coverage joins the spec, the tests and the run by requirement id. It lists requirements that no scenario covers first, along with scenarios that have no steps and covered ids the spec doesn't have. The plan and evidence pages show the same gaps at the top whenever the folder has a spec.
 
@@ -123,8 +130,9 @@ core/spec/ core/plan/ core/run/   the three models and their checks
 core/render/             plan pages (embedded templates)
 schema/                  JSON Schemas for the models, and the validator
 formats/spec/ears/       EARS front end: Markdown to Spec IR and back
+formats/spec/gherkin/    Gherkin front end: .feature files to Spec IR and back (official Cucumber parser)
 formats/test/hurl/       Hurl back end: parse and run single steps
-examples/campaign-sync/  sample spec (spec.md) and plan: 3 scenarios, 7 steps
+examples/campaign-sync/  sample spec (spec.md, and spec.feature as Gherkin) and plan: 3 scenarios, 7 steps
 examples/mockapi/        fake API the sample plan runs against
 docs/design.md           the design
 ```

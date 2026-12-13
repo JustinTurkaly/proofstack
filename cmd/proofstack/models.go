@@ -8,6 +8,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core"
 	"github.com/JustinTurkaly/proofstack/core/spec"
 	"github.com/JustinTurkaly/proofstack/formats/spec/ears"
+	"github.com/JustinTurkaly/proofstack/formats/spec/gherkin"
 	"github.com/JustinTurkaly/proofstack/schema"
 )
 
@@ -75,8 +76,9 @@ func (a *app) schema(args []string) error {
 	return err
 }
 
-// specFormats are the spec readers and writers this build knows. v0.1 has EARS only.
-var specFormats = []spec.Format{ears.Format{}}
+// specFormats are the spec readers and writers this build knows. The first
+// is the default for files no format claims.
+var specFormats = []spec.Format{ears.Format{}, gherkin.Format{}}
 
 func specFormat(name string) (spec.Format, error) {
 	for _, f := range specFormats {
@@ -84,7 +86,18 @@ func specFormat(name string) (spec.Format, error) {
 			return f, nil
 		}
 	}
-	return nil, badInput("this build knows ears", "unknown spec format %q", name)
+	return nil, badInput("this build knows ears and gherkin", "unknown spec format %q", name)
+}
+
+// specFormatFor picks the format of a spec file by its name: .feature is
+// Gherkin, anything else EARS.
+func specFormatFor(path string) spec.Format {
+	for _, f := range specFormats[1:] {
+		if f.Detect(path) {
+			return f
+		}
+	}
+	return specFormats[0]
 }
 
 func (a *app) spec(args []string) error {
@@ -102,18 +115,20 @@ func (a *app) spec(args []string) error {
 
 func (a *app) specRead(args []string) error {
 	fs := newFlags("spec read")
-	from := fs.String("from", "ears", "spec format of the files")
-	strict := fs.Bool("strict", false, "exit 2 if any line is not clean EARS")
+	from := fs.String("from", "", "spec format of the files: ears or gherkin (default: by file name)")
+	strict := fs.Bool("strict", false, "exit 2 if the files have any issues")
 	files, err := a.flags(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(files) == 0 {
-		return badInput("give the Markdown file that holds the requirements, such as spec.md", "no spec files given")
+		return badInput("give the file that holds the requirements, such as spec.md or spec.feature", "no spec files given")
 	}
-	f, err := specFormat(*from)
-	if err != nil {
-		return err
+	f := specFormatFor(files[0])
+	if *from != "" {
+		if f, err = specFormat(*from); err != nil {
+			return err
+		}
 	}
 	d, err := f.Read(files)
 	if err != nil {
@@ -123,7 +138,7 @@ func (a *app) specRead(args []string) error {
 		fmt.Fprintf(w, "%s: %s, %s\n", d.Title, plural(len(d.Requirements), "requirement"), plural(len(d.Scenarios), "scenario"))
 		for _, r := range d.Requirements {
 			p := r.Pattern
-			if p == "" {
+			if p == "" && d.Source.Format == "ears" {
 				p = "not EARS"
 			}
 			fmt.Fprintf(w, "  %-8s %-11s %s\n", r.ID, p, r.Text)

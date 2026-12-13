@@ -5,8 +5,8 @@
 //
 //	proofstack status [DIR]                             where the loop stands and what to run next
 //	proofstack show ID [DIR]                            one requirement, scenario or step, with its latest result
-//	proofstack spec read [--strict] FILE...             read EARS Markdown into Spec IR
-//	proofstack spec write [-o FILE] SPEC.json           write Spec IR back out as EARS Markdown
+//	proofstack spec read [--strict] FILE...             read EARS Markdown or Gherkin into Spec IR
+//	proofstack spec write [--to gherkin] SPEC.json      write Spec IR back out as EARS or Gherkin
 //	proofstack emit [--to hurl] [-o DIR] PLAN.json      write Plan IR out as native test files
 //	proofstack read [--from hurl] DIR                   read native test files back into Plan IR
 //	proofstack plan [-o plan.html] DIR                  write the plan page as one HTML file
@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/JustinTurkaly/proofstack/core/spec"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 )
 
@@ -45,8 +46,10 @@ Where things stand:
                                         every requirement, what covers it and how it did; exits 1 on gaps
 
 Specs:
-  spec read [--from ears] [--strict] FILE...   read requirements into Spec IR
-  spec write [--to ears] [-o FILE] SPEC.json   write Spec IR back out
+  spec read [--from ears|gherkin] [--strict] FILE...
+                                        read requirements into Spec IR (.feature files are Gherkin)
+  spec write [--to ears|gherkin] [-o FILE] SPEC.json
+                                        write Spec IR back out
 
 Tests:
   emit [--to hurl] [-o DIR] PLAN.json   write Plan IR out as test files
@@ -233,7 +236,10 @@ func asCLIError(err error) *cliError {
 		return e
 	}
 	var pe *fs.PathError
+	var se *spec.SyntaxError
 	switch {
+	case errors.As(err, &se):
+		return badInput(fmt.Sprintf("fix line %d, column %d of %s, then read it again", se.Line, se.Column, se.Path), "%v", err)
 	case errors.Is(err, hurl.ErrNoHurl):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl (https://hurl.dev) and make sure hurl is on PATH"}
 	case errors.Is(err, hurl.ErrNoTests):

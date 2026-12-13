@@ -50,6 +50,18 @@ jobs:
       - name: Read the example EARS spec (strict)
         run: go run ./cmd/proofstack spec read --strict examples/campaign-sync/spec.md
 
+      - name: Read the example as Gherkin into the same Spec IR as the EARS
+        run: |
+          go build -o /tmp/proofstack ./cmd/proofstack
+          same() { jq -S 'del(.source) | del(.. | .line?)'; }
+          /tmp/proofstack --json spec read --strict examples/campaign-sync/spec.feature | same > /tmp/from-gherkin.json
+          /tmp/proofstack --json spec read --strict examples/campaign-sync/spec.md | same > /tmp/from-ears.json
+          diff -u /tmp/from-ears.json /tmp/from-gherkin.json
+          # and Gherkin written from Spec IR reads back to the same Spec IR
+          /tmp/proofstack --json spec read examples/campaign-sync/spec.md > /tmp/spec.json
+          /tmp/proofstack spec write --to gherkin -o /tmp/written.feature /tmp/spec.json
+          /tmp/proofstack --json spec read --strict /tmp/written.feature | same | diff -u /tmp/from-ears.json -
+
   e2e:
     name: Example plan (Hurl)
     # Hurl's .deb depends on libxml2, which newer Ubuntu images renamed.
