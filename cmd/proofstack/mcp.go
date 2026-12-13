@@ -14,8 +14,6 @@ import (
 // stdout. Each tool runs the CLI command of the same name with --json, so
 // the tools and the commands can't drift apart.
 
-const mcpProtocol = "2025-06-18"
-
 // mcpProtocols are the protocol versions this server answers to.
 var mcpProtocols = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
 
@@ -204,36 +202,82 @@ func (a *app) mcp(args []string) error {
 	return serveMCP(os.Stdin, a.out, a.log)
 }
 
-// serveMCP answers MCP requests from in until it closes.
+// serveMCP answers MCP requests from in until it closes: one JSON-RPC
+// message (or, for 2025-03-26 clients, one batch array) per line, with no
+// limit on a line's length.
 func serveMCP(in io.Reader, out, log io.Writer) error {
-	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	r := bufio.NewReader(in)
 	enc := json.NewEncoder(out)
-	for sc.Scan() {
-		line := bytes.TrimSpace(sc.Bytes())
-		if len(line) == 0 {
-			continue
-		}
-		var m rpcMessage
-		if err := json.Unmarshal(line, &m); err != nil || m.JSONRPC != "2.0" {
-			if err := enc.Encode(rpcMessage{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{-32700, "not a JSON-RPC 2.0 message"}}); err != nil {
-				return err
+	for {
+		line, err := r.ReadBytes('\n')
+		if len(bytes.TrimSpace(line)) > 0 {
+			if resp := mcpLine(bytes.TrimSpace(line), log); resp != nil {
+				if err := enc.Encode(resp); err != nil {
+					return err
+				}
 			}
-			continue
 		}
-		if m.ID == nil || m.Method == "" {
-			continue // a notification, or a response to us: nothing to answer
+		if err == io.EOF {
+			return nil
 		}
-		result, rerr := mcpHandle(m.Method, m.Params, log)
-		resp := rpcMessage{JSONRPC: "2.0", ID: m.ID, Result: result, Error: rerr}
-		if rerr == nil && result == nil {
-			resp.Result = map[string]any{}
-		}
-		if err := enc.Encode(resp); err != nil {
+		if err != nil {
 			return err
 		}
 	}
-	return sc.Err()
+}
+
+// mcpLine answers one line: a response, a batch of responses, or nil when
+// there is nothing to answer (notifications, and responses to us).
+func mcpLine(line []byte, log io.Writer) any {
+	if line[0] == '[' {
+		var batch []json.RawMessage
+		if err := json.Unmarshal(line, &batch); err != nil {
+			return rpcFail(nil, -32700, "not valid JSON")
+		}
+		if len(batch) == 0 {
+			return rpcFail(nil, -32600, "an empty batch")
+		}
+		var out []any
+		for _, b := range batch {
+			if resp := mcpMessage(b, log); resp != nil {
+				out = append(out, resp)
+			}
+		}
+		if out == nil {
+			return nil
+		}
+		return out
+	}
+	if !json.Valid(line) {
+		return rpcFail(nil, -32700, "not valid JSON")
+	}
+	return mcpMessage(line, log)
+}
+
+func mcpMessage(raw json.RawMessage, log io.Writer) any {
+	var m rpcMessage
+	if err := json.Unmarshal(raw, &m); err != nil || m.JSONRPC != "2.0" {
+		return rpcFail(nil, -32600, "not a JSON-RPC 2.0 message")
+	}
+	switch {
+	case m.Method == "" && (m.Result != nil || m.Error != nil):
+		return nil // a response to us: nothing to answer
+	case m.Method == "":
+		return rpcFail(m.ID, -32600, "a request needs a method")
+	case m.ID == nil:
+		return nil // a notification
+	case string(m.ID) == "null":
+		return rpcFail(nil, -32600, "a request id can't be null")
+	}
+	result, rerr := mcpHandle(m.Method, m.Params, log)
+	return rpcMessage{JSONRPC: "2.0", ID: m.ID, Result: result, Error: rerr}
+}
+
+func rpcFail(id json.RawMessage, code int, msg string) rpcMessage {
+	if id == nil {
+		id = json.RawMessage("null")
+	}
+	return rpcMessage{JSONRPC: "2.0", ID: id, Error: &rpcError{code, msg}}
 }
 
 func mcpHandle(method string, params json.RawMessage, log io.Writer) (any, *rpcError) {
@@ -243,7 +287,7 @@ func mcpHandle(method string, params json.RawMessage, log io.Writer) (any, *rpcE
 			ProtocolVersion string `json:"protocolVersion"`
 		}
 		_ = json.Unmarshal(params, &p)
-		v := mcpProtocol
+		v := mcpProtocols[0]
 		if contains(mcpProtocols, p.ProtocolVersion) {
 			v = p.ProtocolVersion
 		}

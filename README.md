@@ -109,7 +109,7 @@ proofstack --json run tests/e2e/campaign-sync      # → exit 0, all passed
 Three commands exist for agents in particular:
 
 - `proofstack guide` prints the loop (scope, plan, verify, share) and its rules in under 30 lines. An agent reads it once per session.
-- `proofstack lint DIR` checks a test folder before review: ids that are missing or repeated, scenarios that cover no requirement or one the spec lacks, secrets written into `proofstack.json`, `vars.env` or a test file, and steps the chosen format can't run (`--to curl` checks another format too). Every finding comes with a fix, and errors exit 1.
+- `proofstack lint DIR` checks a test folder before review: ids that are missing or repeated, scenarios that cover no requirement or one the spec lacks, secret values in `proofstack.json` or `vars.env` and credential headers written into a test, and steps the chosen format can't run (`--to curl` checks another format too). Every finding comes with a fix, and errors exit 1.
 - `proofstack mcp` serves the CLI as MCP tools over stdio. Each tool takes the command's flags as arguments and answers with the same JSON as `--json`.
 
 The repo is also a Claude Code plugin marketplace. The plugin adds three skills, scope, plan and verify, which call only proofstack commands, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:

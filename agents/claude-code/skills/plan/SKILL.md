@@ -34,7 +34,7 @@ You write the plan as Plan IR JSON, not as test code. The CLI checks it, writes 
    proofstack coverage tests/e2e/<feature> --json
    ```
 
-   Fix every error and every uncovered requirement, then emit again. Emitting twice writes the same files.
+   Fix every error and every uncovered requirement, then emit again. Emitting the same plan twice writes the same files and keeps an approval. Emitting a changed plan overwrites edits made to the test files and clears the approval, so it needs a new review.
 
 4. Draw the plan page and share it:
 

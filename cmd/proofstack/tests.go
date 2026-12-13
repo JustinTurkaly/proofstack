@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core"
@@ -67,10 +68,7 @@ func (a *app) emit(args []string) error {
 	if gaps == nil {
 		gaps = []backend.Gap{}
 	}
-	cleared, err := keepReview(*out, written)
-	if err != nil {
-		return err
-	}
+	cleared := keepReview(*out, written, a.log)
 	if err := backend.Write(*out, written); err != nil {
 		return err
 	}
@@ -102,31 +100,46 @@ func (a *app) emit(args []string) error {
 // keepReview carries the review fields of an existing proofstack.json over
 // to the one being emitted, so emitting the same plan again doesn't undo an
 // approval. The note always stays. The status stays only when every test
-// file comes out unchanged; otherwise it is dropped and returned, because
-// what was reviewed is no longer what will run.
-func keepReview(dir string, files []backend.File) (cleared string, err error) {
-	old, err := plan.ReadMeta(dir)
-	if err != nil || (old.Status == "" && old.Note == "") {
-		return "", err
-	}
-	at, same := -1, true
+// file and the rest of proofstack.json (title, target, variables) come out
+// unchanged; otherwise it is dropped and returned, because what was reviewed
+// is no longer what will run.
+func keepReview(dir string, files []backend.File, log io.Writer) (cleared string) {
+	at := -1
 	for i, f := range files {
 		if f.Name == plan.MetaFile {
 			at = i
-			continue
 		}
-		b, err := os.ReadFile(filepath.Join(dir, f.Name))
-		same = same && err == nil && bytes.Equal(b, f.Data)
 	}
 	if at < 0 {
-		return "", nil
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(dir, plan.MetaFile))
+	if err != nil {
+		return "" // a new folder: nothing to keep
+	}
+	var old plan.Meta
+	if err := json.Unmarshal(b, &old); err != nil {
+		fmt.Fprintf(log, "proofstack: replacing %s, which isn't valid JSON (%v)\n", filepath.Join(dir, plan.MetaFile), err)
+		return ""
+	}
+	if old.Status == "" && old.Note == "" {
+		return ""
 	}
 	var m plan.Meta
 	dec := json.NewDecoder(bytes.NewReader(files[at].Data))
-	dec.DisallowUnknownFields() // a meta this tool can't round-trip is left as written
+	dec.DisallowUnknownFields()
 	if dec.Decode(&m) != nil {
-		return "", nil
+		return old.Status // a format's own fields this tool can't carry over: write its file as is
 	}
+	same := true
+	for i, f := range files {
+		if i != at {
+			b, err := os.ReadFile(filepath.Join(dir, f.Name))
+			same = same && err == nil && bytes.Equal(b, f.Data)
+		}
+	}
+	rest := func(m plan.Meta) plan.Meta { m.Status, m.Note = "", ""; return m }
+	same = same && reflect.DeepEqual(rest(old), rest(m))
 	if m.Note == "" {
 		m.Note = old.Note
 	}
@@ -137,12 +150,9 @@ func keepReview(dir string, files []backend.File) (cleared string, err error) {
 			cleared = old.Status
 		}
 	}
-	b, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	files[at].Data = append(b, '\n')
-	return cleared, nil
+	out, _ := json.MarshalIndent(m, "", "  ") // a Meta always encodes
+	files[at].Data = append(out, '\n')
+	return cleared
 }
 
 func (a *app) read(args []string) error {

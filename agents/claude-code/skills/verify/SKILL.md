@@ -31,7 +31,7 @@ allowed-tools: Bash(proofstack:*), Read, Write, Edit
 4. When it passes, share the evidence:
 
    ```sh
-   proofstack coverage --run tests/e2e/<feature>/.proofstack/run.json tests/e2e/<feature> --json
+   proofstack coverage tests/e2e/<feature> --json
    proofstack publish --site site plan.html evidence.html --json
    ```
 

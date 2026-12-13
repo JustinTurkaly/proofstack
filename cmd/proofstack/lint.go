@@ -132,13 +132,7 @@ func lintIDs(dir string, l *loop) []finding {
 			t = string(b)
 			texts[src.File] = t
 		}
-		return regexp.MustCompile(`(^|[^A-Za-z0-9.-])` + regexp.QuoteMeta(id) + `($|[^A-Za-z0-9.-])`).MatchString(t)
-	}
-	at := func(src *plan.Source) (string, int) {
-		if src == nil {
-			return "", 0
-		}
-		return src.File, src.Line
+		return hasID(t, id)
 	}
 	reqs := map[string]bool{}
 	if l.spec != nil {
@@ -196,9 +190,9 @@ func lintSecrets(dir string, p *plan.Plan) []finding {
 	secret := map[string]bool{}
 	for _, v := range p.Vars {
 		secret[v.Name] = v.Secret || run.SecretName(v.Name)
-		if v.Secret && v.Value != "" {
-			out = append(out, finding{Level: levelError, Check: "secret-in-config", ID: v.Name, File: "proofstack.json",
-				Message: fmt.Sprintf("variable %s is marked secret but proofstack.json gives its value", v.Name),
+		if secret[v.Name] && v.Value != "" {
+			out = append(out, finding{Level: levelError, Check: "secret-in-config", ID: v.Name, File: plan.MetaFile,
+				Message: fmt.Sprintf("variable %s is secret, but %s gives its value", v.Name, plan.MetaFile),
 				Fix:     fmt.Sprintf("remove the value and pass it as PROOFSTACK_VAR_%s in the environment", v.Name)})
 		}
 	}
@@ -226,11 +220,12 @@ func lintSecrets(dir string, p *plan.Plan) []finding {
 			}
 			for _, h := range st.Request.Headers {
 				if credentialHeader.MatchString(h.Name) && h.Value != "" && !strings.Contains(h.Value, "{{") {
-					file, line := "", 0
-					if st.Source != nil {
-						file, line = st.Source.File, st.Source.Line
+					file, line := at(st.Source)
+					level := levelError
+					if strings.EqualFold(h.Name, "Cookie") {
+						level = levelWarning // often a harmless setting, such as theme=dark
 					}
-					out = append(out, finding{Level: levelError, Check: "credential-in-test", ID: st.ID, File: file, Line: line,
+					out = append(out, finding{Level: level, Check: "credential-in-test", ID: st.ID, File: file, Line: line,
 						Message: fmt.Sprintf("step %s sends a %s header with a value written in the test", st.ID, h.Name),
 						Fix:     "use a variable instead, such as Bearer {{api_token}}, and mark it secret in proofstack.json"})
 				}
@@ -257,15 +252,39 @@ func lintCaps(format string, caps plan.Caps, p *plan.Plan) []finding {
 		if len(missing) == 0 {
 			continue
 		}
-		file, line := "", 0
-		if sc.Source != nil {
-			file, line = sc.Source.File, sc.Source.Line
-		}
+		file, line := at(sc.Source)
 		out = append(out, finding{Level: levelError, Check: "caps-gap", ID: sc.ID, File: file, Line: line,
 			Message: fmt.Sprintf("%s can't write scenario %s: it needs %s", format, sc.ID, strings.Join(missing, ", ")),
 			Fix:     "rewrite those checks with ones " + format + " has (proofstack formats --json lists them), or pick another format"})
 	}
 	return out
+}
+
+// at is where a scenario or step was read from, if anywhere.
+func at(src *plan.Source) (string, int) {
+	if src == nil {
+		return "", 0
+	}
+	return src.File, src.Line
+}
+
+// hasID says whether id is written in text as a whole word: not as part of
+// a longer id such as SC-10 or SC-1.2.
+func hasID(text, id string) bool {
+	edge := func(c byte) bool {
+		return c == '.' || c == '-' || ('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z')
+	}
+	for i := 0; ; {
+		j := strings.Index(text[i:], id)
+		if j < 0 {
+			return false
+		}
+		start, end := i+j, i+j+len(id)
+		if (start == 0 || !edge(text[start-1])) && (end == len(text) || !edge(text[end])) {
+			return true
+		}
+		i = start + 1
+	}
 }
 
 // stringList is a flag that can be given more than once.
