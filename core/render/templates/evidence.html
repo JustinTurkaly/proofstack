@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · evidence</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0B0D11;color:#E6E8EB;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:32px}
+.mono,code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.muted{color:#9AA3AF}
+.win{max-width:1180px;margin:0 auto;border-radius:12px;background:#161A21;border:1px solid #2A313C;box-shadow:0 30px 80px rgba(0,0,0,.55);overflow:hidden}
+.bar{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#1C2129;border-bottom:1px solid #2A313C}
+.dot{width:12px;height:12px;border-radius:50%}
+.bar .t{flex:1;text-align:center;font-weight:500;color:#C9D1D9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head{padding:22px 32px;border-bottom:1px solid #2A313C;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.head h1{margin:0 0 4px;font-size:20px;font-weight:600}
+.meta{font-size:12px;color:#9AA3AF}
+.verdict{padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700}
+.v-passed{background:rgba(86,211,100,.14);color:#56D364}
+.v-failed,.v-errored{background:rgba(255,123,114,.14);color:#FF7B72}
+.v-skipped{background:#2A313C;color:#C9D1D9}
+.stats{margin-left:auto;display:flex;gap:26px}
+.stat b{display:block;font-size:20px;font-weight:600}
+.stat span{font-size:12px;color:#9AA3AF}
+.stat.bad b{color:#FF7B72}.stat.ok b{color:#56D364}
+.body{padding:22px 32px 32px;display:flex;flex-direction:column;gap:22px;background:#14181E}
+.fails{border-radius:10px;border:1px solid #5C2B2B;background:#1E1416;padding:14px 18px}
+.fails h2{margin:0 0 8px;font-size:14px;color:#FFB4AE}
+.fails ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.fails a{color:#FFD2CE;font-weight:600;text-decoration:none}.fails a:hover{text-decoration:underline}
+.fails .why{color:#C9A9A6;font-size:12px}
+.sch{display:flex;align-items:center;gap:12px;padding:0 4px;margin-bottom:10px}
+.sch h2{margin:0;font-size:15px;font-weight:600;flex:1}
+.count{font-size:12px;color:#9AA3AF}
+.card{border-radius:10px;background:#1B2029;border:1px solid #2A313C;overflow:hidden}
+details+details{border-top:1px solid #2A313C}
+summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:14px;padding:12px 18px;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary:hover{background:#1F2630}
+summary:focus-visible{outline:2px solid #4C9AFF;outline-offset:-2px}
+.mark{width:22px;height:22px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+.m-passed{background:rgba(86,211,100,.14);color:#56D364}
+.m-failed,.m-errored{background:rgba(255,123,114,.16);color:#FF7B72}
+.m-skipped{background:#2A313C;color:#9AA3AF}
+.what{flex:1;min-width:0}
+.what b{font-size:14px;font-weight:600}
+.line2{font-size:12px;color:#9AA3AF;display:flex;gap:10px;flex-wrap:wrap}
+.meth{font-weight:700;color:#79B0FF}
+.chev{flex-shrink:0;transition:transform .12s;color:#9AA3AF}
+details[open] .chev{transform:rotate(90deg)}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:16px 18px 18px 54px;border-top:1px solid #2A313C;background:#12161C}
+@media (max-width:900px){.panel{grid-template-columns:1fr;padding-left:18px}body{padding:12px}.stats{margin-left:0}}
+.pane{border-radius:10px;border:1px solid #2A313C;background:#0F1217;overflow:hidden;min-width:0}
+.pane h3{margin:0;height:36px;display:flex;align-items:center;gap:8px;padding:0 14px;background:#1C2129;border-bottom:1px solid #2A313C;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#9AA3AF}
+.checks{padding:10px 14px;display:flex;flex-direction:column;gap:10px}
+.ck{display:flex;gap:10px;align-items:baseline}
+.ck .sym{width:14px;flex-shrink:0;font-weight:800;text-align:center}
+.ck.passed .sym{color:#56D364}.ck.failed .sym,.ck.errored .sym{color:#FF7B72}.ck.skipped .sym{color:#6B7482}
+.ck .txt{min-width:0}
+.ck code{font-size:12px;padding:1px 6px;border-radius:4px;background:#1B2029;border:1px solid #2A313C;word-break:break-all}
+.ck.failed .got code{border-color:#5C2B2B;color:#FFB4AE}
+.got{display:block;margin-top:4px;font-size:12px;color:#FF7B72}
+.caps{padding:0 14px 12px;display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:#9AA3AF}
+.cap{padding:2px 8px;border-radius:5px;background:rgba(210,168,255,.12);color:#D2A8FF}
+pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto}
+.hdrs{padding:8px 14px 0;font-size:12px;color:#9AA3AF}
+.err{border-radius:10px;border:1px solid #5C2B2B;background:#1E1416;padding:12px 14px;font-size:12px;color:#FFB4AE;white-space:pre-wrap;grid-column:1/-1}
+.note{padding:12px 18px 14px 54px;border-top:1px solid #2A313C;background:#12161C;font-size:12px;color:#9AA3AF}
+.note a{color:#C9D1D9}
+.foot{max-width:1180px;margin:14px auto 0;font-size:12px;color:#6B7482;text-align:center}
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar">
+    <span class="dot" style="background:#FF5F57"></span><span class="dot" style="background:#FEBC2E"></span><span class="dot" style="background:#28C840"></span>
+    <div class="t">{{.Title}} · evidence</div><span style="width:52px"></span>
+  </div>
+  <div class="head">
+    <div>
+      <h1>{{.Title}}</h1>
+      <div class="meta">{{if .Ticket}}{{.Ticket}} · {{end}}Ran {{.When}}{{if .Duration}} · took {{.Duration}}{{end}}{{if .Commit}} · commit <span class="mono">{{.Commit}}</span>{{end}}{{if .Format}} · {{.Format}}{{end}}</div>
+    </div>
+    <span class="verdict v-{{.Status}}">{{if eq .Status "passed"}}All {{.Total}} {{if eq .Total 1}}step{{else}}steps{{end}} passed{{else}}{{add .Failed .Errored}} of {{.Total}} {{if eq .Total 1}}step{{else}}steps{{end}} did not pass{{end}}</span>
+    <div class="stats">
+      <div class="stat ok"><b>{{.Passed}}</b><span>passed</span></div>
+      <div class="stat{{if .Failed}} bad{{end}}"><b>{{.Failed}}</b><span>failed</span></div>
+      {{if .Errored}}<div class="stat bad"><b>{{.Errored}}</b><span>errored</span></div>{{end}}
+      <div class="stat"><b>{{.Skipped}}</b><span>skipped</span></div>
+    </div>
+  </div>
+  <div class="body">
+    {{if .Failures}}
+    <section class="fails" aria-label="Failures">
+      <h2>{{len .Failures}} {{if eq (len .Failures) 1}}step{{else}}steps{{end}} to look at</h2>
+      <ol>
+        {{range .Failures}}<li><a href="#{{.ID}}">{{.Name}}</a> <span class="why">· {{.Scenario}} · {{.Why}}</span></li>
+        {{end}}
+      </ol>
+    </section>
+    {{end}}
+    {{range .Scenarios}}
+    <section aria-label="{{.Title}}">
+      <div class="sch">
+        <span class="mark m-{{.Status}}" aria-label="{{.Status}}">{{sym .Status}}</span>
+        <h2>{{.Title}}</h2>
+        <span class="count">{{.Passed}} of {{.Total}} passed{{if .Duration}} · {{.Duration}}{{end}}</span>
+      </div>
+      <div class="card">
+        {{range .Steps}}
+        <details id="{{.ID}}"{{if .Open}} open{{end}}>
+          <summary>
+            <span class="mark m-{{.Status}}" aria-label="{{.Status}}">{{sym .Status}}</span>
+            <span class="what"><b>{{.Name}}</b>
+              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .StoppedBy}}<span>skipped: {{stepName $ .StoppedBy}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
+            </span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </summary>
+          {{if eq .Status "skipped"}}
+          <div class="note">Didn't run{{if .StoppedBy}} because <a href="#{{.StoppedBy}}">{{stepName $ .StoppedBy}}</a> failed first{{end}}.</div>
+          {{else}}
+          <div class="panel">
+            <div class="pane">
+              <h3>Checks</h3>
+              <div class="checks">
+                {{range .Checks}}
+                <div class="ck {{.Status}}"><span class="sym" aria-label="{{.Status}}">{{sym .Status}}</span><span class="txt">{{.What}}{{if .Expected}}: expected <code>{{.Expected}}</code>{{end}}{{if and (ne .Status "passed") (ne .Status "skipped")}}<span class="got">Got {{if .Got}}<code>{{.Got}}</code>{{else}}nothing{{end}}{{if and .Message (not .Got)}} ({{.Message}}){{end}}</span>{{end}}</span></div>
+                {{else}}<div class="muted">No checks recorded.</div>
+                {{end}}
+              </div>
+              {{if .Captures}}<div class="caps">Saved {{range .Captures}}<span class="cap mono">{{.Name}} = {{.Value}}</span>{{end}}</div>{{end}}
+            </div>
+            <div class="pane">
+              <h3>Response{{with .Response}}{{if .Status}} · {{.Status}}{{end}}{{end}}</h3>
+              {{with .Response}}
+              {{if .Headers}}<div class="hdrs mono">{{range .Headers}}{{.Name}}: {{.Value}}<br>{{end}}</div>{{end}}
+              <pre>{{.Body}}</pre>{{if .Truncated}}<div class="hdrs">Cut short for size.</div>{{end}}
+              {{else}}<pre class="muted">No response recorded.</pre>{{end}}
+            </div>
+            {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+          </div>
+          {{end}}
+        </details>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+  </div>
+</div>
+<div class="foot">Made by Proofstack from a saved run. Values marked secret show as ••••.</div>
+</body>
+</html>

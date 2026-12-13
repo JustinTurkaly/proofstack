@@ -48,8 +48,15 @@ go run ./cmd/proofstack emit -o out plan.json
 
 # run the tests and save the evidence as Run IR (secrets masked)
 # (saved to examples/campaign-sync/.proofstack/run.json unless you pass -o)
-go run ./cmd/proofstack run examples/campaign-sync
+# --html also writes the evidence page
+go run ./cmd/proofstack run --html evidence.html examples/campaign-sync
+
+# or write the evidence page later from a saved run
+# (--plan adds the request each step sent)
+go run ./cmd/proofstack evidence --plan examples/campaign-sync examples/campaign-sync/.proofstack/run.json
 ```
+
+The evidence page is one HTML file with no scripts and nothing loaded from elsewhere, so it can be attached anywhere. It opens with every failing step, each linked, then shows each scenario with a mark on every step. A failed check reads "expected … Got …" beside the response that came back, a skipped step names the step that stopped it, and secret values show as `••••`.
 
 Run needs [Hurl](https://hurl.dev) on your `PATH`. Rendering and browsing don't.
 

@@ -50,7 +50,11 @@ Tests:
   emit [--to hurl] [-o DIR] PLAN.json   write Plan IR out as test files
   read [--from hurl] DIR                read test files back into Plan IR
   plan [-o plan.html] DIR               write the plan page as one HTML file
-  run [-o FILE] [--vars FILE] DIR       run the tests and save Run IR (default DIR/.proofstack/run.json)
+  run [-o FILE] [--html FILE] [--vars FILE] DIR
+                                        run the tests and save Run IR (default DIR/.proofstack/run.json),
+                                        and with --html the evidence page too
+  evidence [-o FILE] [--plan DIR] RUN.json
+                                        write the evidence page for a saved run
   serve [-addr 127.0.0.1:8088] DIR      browse the plan and run single steps
 
 Models:
@@ -115,6 +119,8 @@ func (a *app) dispatch(args []string) error {
 		return a.run(args)
 	case "serve":
 		return a.serve(args)
+	case "evidence":
+		return a.evidence(args)
 	case "json":
 		return a.pageModel(args)
 	case "validate":

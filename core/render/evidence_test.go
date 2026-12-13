@@ -1,0 +1,88 @@
+package render
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/JustinTurkaly/proofstack/core/run"
+)
+
+func failingRun() *run.Report {
+	return &run.Report{
+		Schema: run.Schema, Plan: run.PlanRef{Title: "Sync <campaigns>", Ticket: "DEMO-142"}, Format: "hurl",
+		StartedAt: time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC), Status: run.Failed,
+		Summary: run.Summary{Passed: 1, Failed: 2, Skipped: 1},
+		Scenarios: []run.Scenario{
+			{ID: "SC-1", Title: "Happy path", Status: run.Failed, Steps: []run.Step{
+				{ID: "SC-1.1", Name: "Create a job", Status: run.Passed,
+					Captures: []run.Captured{{Name: "session_token", Value: "s3cr3t-value", Masked: true}, {Name: "job_id", Value: "job_7"}}},
+				{ID: "SC-1.2", Name: "Wait for the job", Status: run.Failed,
+					Expects:  []run.ExpectResult{{Subject: "json", Path: "$.state", Op: "equals", Expected: json.RawMessage(`"DONE"`), Actual: json.RawMessage(`"COMPLETED"`), Status: run.Failed}},
+					Response: &run.Response{Status: 200, Body: `{"state":"COMPLETED","b":1}`}},
+				{ID: "SC-1.3", Name: "Check the partner", Status: run.Skipped},
+			}},
+			{ID: "SC-2", Title: "Bad budget", Status: run.Failed, Steps: []run.Step{
+				{ID: "SC-2.1", Name: "Reject a zero budget", Status: run.Failed,
+					Expects: []run.ExpectResult{{Subject: "status", Op: "equals", Expected: json.RawMessage(`422`), Actual: json.RawMessage(`200`), Status: run.Failed}}},
+			}},
+		},
+	}
+}
+
+func TestEvidencePage(t *testing.T) {
+	out, err := EvidencePage(failingRun(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{
+		`<a href="#SC-1.2">Wait for the job</a>`, // R4: failures listed with links
+		`<a href="#SC-2.1">Reject a zero budget</a>`,
+		`id="SC-1.2" open`,                     // failed steps start open
+		`expected <code>&#34;DONE&#34;</code>`, // R2
+		`Got <code>&#34;COMPLETED&#34;</code>`,
+		`skipped: Wait for the job failed first`, // R3
+		`Sync &lt;campaigns&gt;`,                 // escaped
+		`session_token = ••••`,                   // R5
+		`job_id = job_7`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(s, "s3cr3t-value") {
+		t.Error("page shows a masked value")
+	}
+	if !strings.Contains(s, "2 of 4 steps did not pass") {
+		t.Error("verdict line is wrong")
+	}
+	if i, j := strings.Index(s, `href="#SC-1.2"`), strings.Index(s, `href="#SC-2.1"`); i < 0 || j < i {
+		t.Error("failures are not in run order")
+	}
+	if strings.Contains(s, "<script") || strings.Contains(s, "https://") {
+		t.Error("page is not self-contained")
+	}
+	if !strings.Contains(s, "&#34;state&#34;: &#34;COMPLETED&#34;,\n  &#34;b&#34;: 1") {
+		t.Error("response body is not pretty-printed in its own key order")
+	}
+	again, _ := EvidencePage(failingRun(), nil)
+	if !bytes.Equal(out, again) {
+		t.Error("same run gave a different page")
+	}
+}
+
+func TestEvidencePagePassing(t *testing.T) {
+	r := &run.Report{Schema: run.Schema, Plan: run.PlanRef{Title: "x"}, Status: run.Passed, Summary: run.Summary{Passed: 1},
+		Scenarios: []run.Scenario{{ID: "SC-1", Title: "One", Status: run.Passed, Steps: []run.Step{{ID: "SC-1.1", Name: "a", Status: run.Passed}}}}}
+	out, err := EvidencePage(r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "All 1 step passed") || strings.Contains(s, `class="fails"`) {
+		t.Error("passing page should say all passed and list no failures")
+	}
+}

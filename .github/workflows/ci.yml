@@ -83,11 +83,23 @@ jobs:
       - name: Run the example plan
         run: |
           mkdir -p out
-          go run ./cmd/proofstack run -o out/run.json --commit "$GITHUB_SHA" examples/campaign-sync
+          go run ./cmd/proofstack run -o out/run.json --html out/evidence.html --commit "$GITHUB_SHA" examples/campaign-sync
 
       - name: Check the Run IR
         if: always()
         run: go run ./cmd/proofstack validate out/run.json
+
+      - name: Run a broken copy and check the failing evidence page
+        run: |
+          cp -r examples/campaign-sync /tmp/broken
+          sed -i '0,/"COMPLETED"/s//"DONE"/' /tmp/broken/01-happy-path.hurl
+          set +e
+          go run ./cmd/proofstack run -o out/run-failing.json --html out/evidence-failing.html --commit "$GITHUB_SHA" /tmp/broken
+          code=$?
+          set -e
+          test "$code" = 1
+          grep -q 'href="#SC-1.2"' out/evidence-failing.html
+          grep -q 'failed first' out/evidence-failing.html
 
       - name: Ask where the loop stands, as an agent would
         run: |
