@@ -40,6 +40,7 @@ func Mock() http.Handler {
 			}
 			_, _ = io.WriteString(w, `<!doctype html><title>Kit</title><button onclick="document.title='Saved'">`+label+`</button>`)
 		})
+		mux.HandleFunc("GET "+p+"/form", func(w http.ResponseWriter, r *http.Request) { m.form(w, fail) })
 	}
 	return mux
 }
@@ -117,6 +118,23 @@ func (m *mock) token(w http.ResponseWriter, fail bool) {
 	}
 	w.Header().Set("X-Next", "/next")
 	writeJSON(w, map[string]any{"token": tok})
+}
+
+// form is a small order form for the browser steps: a heading, a list,
+// a text field, a select and two buttons. In fail mode the heading, the
+// list and the error line are wrong.
+func (m *mock) form(w http.ResponseWriter, fail bool) {
+	heading, items, errLine := "Order form", `<li class="item">Tea</li><li class="item">Cake</li>`, ""
+	if fail {
+		heading, items, errLine = "Order", items+`<li class="item">Pie</li>`, `<p class="error">Out of stock</p>`
+	}
+	w.Header().Set("Content-Type", "text/html")
+	_, _ = io.WriteString(w, `<!doctype html><title>Order</title><h1>`+heading+`</h1><ul>`+items+`</ul>`+errLine+
+		`<form onsubmit="document.getElementById('out').textContent='Hello '+this.name.value+' ('+this.size.value+')';return false">`+
+		`<label>Name <input name="name"></label>`+
+		`<select name="size" data-testid="size"><option>Small</option><option>Large</option></select></form>`+
+		`<p id="out" data-testid="out"></p>`+
+		`<button onclick="document.getElementById('out').textContent='Cleared'">Reset</button>`)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

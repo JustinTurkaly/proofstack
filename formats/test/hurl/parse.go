@@ -50,6 +50,11 @@ type Step struct {
 	Asserts  []Check     `json:"asserts"`
 	Captures []Capture   `json:"captures,omitempty"`
 	Source   string      `json:"source"`
+	// Action and Details are set instead of Method and URL for a step that
+	// is not a request, such as a browser step: what it does in plain
+	// words, and its parts as label and value.
+	Action  string      `json:"action,omitempty"`
+	Details [][2]string `json:"details,omitempty"`
 }
 
 // Check is one assert, kept both as written and in plain words.

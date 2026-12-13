@@ -143,6 +143,8 @@ Every back end says what it can do in its caps: step kinds, expect subjects, ope
 
 Any test format can be added as a plugin: an executable on `PATH` named `proofstack-NAME` that answers `caps`, `emit`, `parse` and `run` with JSON. `proofstack formats` lists the formats it can see, built in or plugged in. A built-in wins over a plugin of the same name. [docs/plugins.md](docs/plugins.md) is the protocol, and `examples/plugins/pyhttp` is a small Python plugin that passes the conformance suite.
 
+The Playwright back end is a plugin too, in [adapters/playwright](adapters/playwright). It writes browser steps as Playwright tests, reads edited tests back and runs them in Chromium. The plan page and the evidence page show each browser step as an action in words, such as "Click the Save button", and the evidence page shows a screenshot of the step that stopped a test. `examples/order-form` is a small plan for a made-up shop page that CI runs in a real browser.
+
 ## Layout
 
 ```
@@ -158,13 +160,15 @@ formats/test/hurl/       Hurl back end: emit, parse and run
 formats/test/curl/       curl back end: bash scripts with an embedded runtime (proofstack.sh)
 formats/test/junit/      JUnit XML reports read into Run IR
 formats/test/plugin/     outside test formats: proofstack-NAME executables on PATH
+adapters/playwright/     Playwright back end (TypeScript plugin): browser steps
 examples/campaign-sync/  sample spec (spec.md, and spec.feature as Gherkin) and plan: 3 scenarios, 7 steps, as Hurl and in curl/
 examples/mockapi/        fake API the sample plan runs against
 examples/plugins/pyhttp/ example plugin in Python: HTTP checks as Python scripts
+examples/order-form/     browser plan for a made-up shop page, as Plan IR and as Playwright tests
 docs/design.md           the design
 docs/plugins.md          the plugin protocol
 ```
 
 ## Development
 
-CI runs gofmt, go vet, staticcheck, race tests, govulncheck, and the example plan against the mock API with Hurl and with curl. Every PR links its Linear ticket and attaches its evidence.
+CI runs gofmt, go vet, staticcheck, race tests, govulncheck, the example plan against the mock API with Hurl and with curl, and the browser example in Chromium with the Playwright adapter. Every PR links its Linear ticket and attaches its evidence.

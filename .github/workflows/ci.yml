@@ -186,6 +186,94 @@ jobs:
           path: out/
           retention-days: 30
 
+  browser:
+    name: Example plan (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: adapters/playwright/package-lock.json
+
+      - name: Build the CLI
+        run: |
+          mkdir -p /tmp/bin out
+          go build -o /tmp/bin/proofstack ./cmd/proofstack
+          echo /tmp/bin >> "$GITHUB_PATH"
+
+      - name: Build and test the Playwright adapter
+        working-directory: adapters/playwright
+        run: |
+          npm ci
+          npm test
+
+      - name: Install Chromium
+        working-directory: adapters/playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Put the adapter on PATH
+        run: echo "$PWD/adapters/playwright/bin" >> "$GITHUB_PATH"
+
+      - name: Conformance
+        run: |
+          proofstack formats | tee out/formats.txt
+          proofstack conformance --json --format playwright > out/conformance-playwright.json || { jq . out/conformance-playwright.json; exit 1; }
+          jq -r '"\(.format): \(.confirmed | length) claims confirmed"' out/conformance-playwright.json
+
+      - name: Write the example plan out and compare
+        run: |
+          proofstack emit --to playwright -o out/playwright examples/order-form/ir/plan.json
+          diff -ru examples/order-form/playwright out/playwright
+          proofstack read examples/order-form/playwright > out/plan-read.json
+
+      - name: Start the example site
+        run: |
+          python3 -m http.server 8097 -d examples/order-form/site > /tmp/site.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8097/form.html && exit 0
+            sleep 1
+          done
+          echo "site did not start"; cat /tmp/site.log; exit 1
+
+      - name: Run the example plan in Chromium
+        run: |
+          proofstack run -o out/run.json --html out/evidence.html --commit "$GITHUB_SHA" examples/order-form/playwright
+          proofstack validate out/run.json
+          test "$(jq -r .status out/run.json)" = passed
+
+      - name: Run a broken copy and check the failing evidence page
+        run: |
+          cp -r examples/order-form/playwright /tmp/broken
+          sed -i 's/toHaveText("Hello Ada (Large)")/toHaveText("Hello Ada (Small)")/' /tmp/broken/001-sc-1.spec.ts
+          code=0
+          proofstack run -o out/run-failing.json --html out/evidence-failing.html --commit "$GITHUB_SHA" /tmp/broken || code=$?
+          test "$code" = 1
+          proofstack validate out/run-failing.json
+          test "$(jq -r '.scenarios[0].steps[3].status' out/run-failing.json)" = failed
+          test "$(jq -r '.scenarios[0].steps[3].expects[0].actual' out/run-failing.json)" = "Hello Ada (Large)"
+          grep -q 'data:image/png;base64,' out/evidence-failing.html
+          grep -q 'Click the text &#34;Reset&#34;' out/evidence-failing.html
+
+      - name: Render the plan page
+        if: always()
+        run: |
+          proofstack plan -o out/plan.html examples/order-form/playwright
+          grep -q 'Type \\"Ada\\" into the Name field' out/plan.html
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-order-form
+          path: out/
+          retention-days: 30
+
   vuln:
     name: Vulnerability scan
     runs-on: ubuntu-latest

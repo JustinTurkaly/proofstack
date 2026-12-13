@@ -758,3 +758,72 @@ func TestPluginFolder(t *testing.T) {
 		}
 	}
 }
+
+// HONEY-118: the plan page draws a scenario Hurl can't hold straight from
+// the Plan IR, with browser steps in words, between scenarios drawn as Hurl.
+func TestPlanPageBrowserSteps(t *testing.T) {
+	tmp := t.TempDir()
+	ir := `{"schema":"proofstack.plan/v1","title":"Shop","vars":[{"name":"base_url","value":"http://localhost:9/"}],"scenarios":[
+ {"id":"SC-1","title":"Save in the browser","source":{"file":"001-save.spec.ts"},"steps":[
+  {"id":"SC-1.1","kind":"ui","name":"Open the form","ui":{"action":"goto","url":"{{base_url}}/form"},
+   "expect":[{"subject":"element","path":"li.item","op":"count","value":1},{"subject":"element","path":".error","op":"exists","not":true}]},
+  {"id":"SC-1.2","kind":"ui","name":"Type a name","ui":{"action":"fill","target":{"role":"textbox","name":"Name"},"value":"Ada"}},
+  {"id":"SC-1.3","kind":"native","name":"Wait","native":{"format":"uifake","code":"await page.waitForTimeout(1)"}}]},
+ {"id":"SC-2","title":"Read the API","steps":[
+  {"id":"SC-2.1","kind":"http","name":"Get it","request":{"method":"GET","url":"{{base_url}}/x"},
+   "expect":[{"subject":"status","op":"equals","value":200}]}]}]}`
+	irFile := filepath.Join(tmp, "ir.json")
+	script := "#!/bin/sh\ncase \"$1\" in\ncaps) echo '{\"protocol\":1,\"caps\":{\"kinds\":[\"http\",\"ui\",\"native\"]}}';;\nparse) cat '" + irFile + "';;\nesac\n"
+	bin := filepath.Join(tmp, "bin")
+	dir := filepath.Join(tmp, "tests")
+	for _, d := range []string{bin, dir} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, data := range map[string]string{
+		irFile:                                   ir,
+		filepath.Join(bin, "proofstack-uifake"):  script,
+		filepath.Join(dir, ".proofstack-format"): "uifake\n",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	code, out, errOut := call("--json", "json", dir)
+	if code != 0 {
+		t.Fatalf("json exited %d:\n%s%s", code, out, errOut)
+	}
+	var p hurl.Plan
+	if err := json.Unmarshal([]byte(out), &p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Scenarios) != 2 || p.Steps != 4 || p.Title != "Shop" || p.Target != "localhost:9/" {
+		t.Fatalf("got %d scenarios, %d steps, title %q, target %q", len(p.Scenarios), p.Steps, p.Title, p.Target)
+	}
+	ui, api := p.Scenarios[0], p.Scenarios[1]
+	if ui.N != 1 || api.N != 2 || ui.File != "001-save.spec.ts" {
+		t.Errorf("scenarios out of order or misnamed: %d %q, %d", ui.N, ui.File, api.N)
+	}
+	if got := ui.Steps[1].Action; got != `Type "Ada" into the Name field` {
+		t.Errorf("fill step reads %q", got)
+	}
+	checks := ui.Steps[0].Asserts
+	if len(checks) != 2 || checks[0].Op != "appears" || checks[0].Value != "once" || checks[1].Op != "is not on the page" {
+		t.Errorf("element checks read %+v", checks)
+	}
+	if st := ui.Steps[2]; st.Body != "await page.waitForTimeout(1)" || st.BodyKind != "uifake" {
+		t.Errorf("native step: %+v", st)
+	}
+	if !strings.Contains(ui.Steps[0].Source, `"action": "goto"`) {
+		t.Errorf("the step's copy text is not its Plan IR:\n%s", ui.Steps[0].Source)
+	}
+	if st := api.Steps[0]; st.Method != "GET" || st.Action != "" {
+		t.Errorf("the API step was not drawn as a request: %+v", st)
+	}
+	if code, out, errOut := call("--json", "plan", "-o", filepath.Join(tmp, "plan.html"), dir); code != 0 {
+		t.Errorf("plan: exit %d\n%s%s", code, out, errOut)
+	}
+}

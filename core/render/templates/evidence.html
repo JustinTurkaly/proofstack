@@ -69,6 +69,10 @@ details[open] .chev{transform:rotate(90deg)}
 pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto}
 .hdrs{padding:8px 14px 0;font-size:12px;color:#9AA3AF}
 .err{border-radius:10px;border:1px solid #5C2B2B;background:#1E1416;padding:12px 14px;font-size:12px;color:#FFB4AE;white-space:pre-wrap;grid-column:1/-1}
+.shot{margin:0;padding:12px 14px}
+.shot img{display:block;max-width:100%;border-radius:6px;border:1px solid #2A313C}
+.shot figcaption{margin-top:6px;font-size:12px;color:#9AA3AF}
+.files{grid-column:1/-1;font-size:12px;color:#9AA3AF;display:flex;flex-wrap:wrap;gap:8px}
 .note{padding:12px 18px 14px 54px;border-top:1px solid #2A313C;background:#12161C;font-size:12px;color:#9AA3AF}
 .note a{color:#C9D1D9}
 .foot{max-width:1180px;margin:14px auto 0;font-size:12px;color:#6B7482;text-align:center}
@@ -122,7 +126,7 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
           <summary>
             <span class="mark m-{{.Status}}" aria-label="{{.Status}}">{{sym .Status}}</span>
             <span class="what"><b>{{.Name}}</b>
-              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .StoppedBy}}<span>skipped: {{.StoppedByName}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
+              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{else if .Action}}<span><span class="meth">UI</span> {{.Action}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .StoppedBy}}<span>skipped: {{.StoppedByName}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
             </span>
             <svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </summary>
@@ -134,12 +138,23 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
               <h3>Checks</h3>
               <div class="checks">
                 {{range .Checks}}
-                <div class="ck {{.Status}}"><span class="sym" aria-label="{{.Status}}">{{sym .Status}}</span><span class="txt">{{.What}}{{if .Expected}}: expected <code>{{.Expected}}</code>{{end}}{{if and (ne .Status "passed") (ne .Status "skipped")}}<span class="got">Got {{if .Got}}<code>{{.Got}}</code>{{else}}nothing{{end}}{{if and .Message (not .Got)}} ({{.Message}}){{end}}</span>{{end}}</span></div>
+                <div class="ck {{.Status}}"><span class="sym" aria-label="{{.Status}}">{{sym .Status}}</span><span class="txt">{{.What}}{{if .Expected}}: expected {{if .Not}}not {{end}}<code>{{.Expected}}</code>{{end}}{{if and (ne .Status "passed") (ne .Status "skipped")}}<span class="got">Got {{if .Got}}<code>{{.Got}}</code>{{else}}nothing{{end}}{{if and .Message (not .Got)}} ({{.Message}}){{end}}</span>{{end}}</span></div>
                 {{else}}<div class="muted">No checks recorded.</div>
                 {{end}}
               </div>
               {{if .Captures}}<div class="caps">Saved {{range .Captures}}<span class="cap mono">{{.Name}} = {{.Value}}</span>{{end}}</div>{{end}}
             </div>
+            {{if .Shots}}
+            <div class="pane">
+              <h3>Screenshot</h3>
+              {{range .Shots}}<figure class="shot"><img src="{{.Src}}" alt="{{.Name}}"><figcaption>{{.Name}}</figcaption></figure>{{end}}
+            </div>
+            {{else if .UI}}
+            <div class="pane">
+              <h3>Screenshot</h3>
+              <pre class="muted">No screenshot. One is kept when a browser step fails.</pre>
+            </div>
+            {{else}}
             <div class="pane">
               <h3>Response{{with .Response}}{{if .Status}} · {{.Status}}{{end}}{{end}}</h3>
               {{with .Response}}
@@ -147,6 +162,8 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
               <pre>{{.Body}}</pre>{{if .Truncated}}<div class="hdrs">Cut short for size.</div>{{end}}
               {{else}}<pre class="muted">No response recorded.</pre>{{end}}
             </div>
+            {{end}}
+            {{if .Files}}<div class="files">Files kept with this step: {{range .Files}}<span class="mono">{{.}}</span> {{end}}</div>{{end}}
             {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
           </div>
           {{end}}

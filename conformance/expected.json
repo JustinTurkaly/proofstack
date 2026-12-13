@@ -309,6 +309,44 @@
     },
     "KS-10.1": {
       "status": "failed"
+    },
+    "KS-11.2": {
+      "status": "errored"
+    },
+    "KS-13.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "failed",
+          "actual": "Order"
+        },
+        {
+          "status": "failed",
+          "actual": "Order"
+        },
+        {
+          "status": "failed",
+          "actual": 3
+        },
+        {
+          "status": "failed"
+        }
+      ]
+    },
+    "KS-13.2": {
+      "status": "skipped"
+    },
+    "KS-13.3": {
+      "status": "skipped"
+    },
+    "KS-13.4": {
+      "status": "skipped"
+    },
+    "KS-13.5": {
+      "status": "skipped"
+    },
+    "KS-13.6": {
+      "status": "skipped"
     }
   }
 }

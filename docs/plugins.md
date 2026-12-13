@@ -23,7 +23,7 @@ Proofstack runs the plugin once per subcommand. Input, when there is any, is one
 - **FILE** is `{"name": "001-login.py", "content": "...", "exec": true}`. A name must be a plain file name, with no folder in it. Proofstack writes the files; `exec` marks a file executable. Beside them it writes `.proofstack-format`, holding the plugin's name, so `proofstack read`, `run`, `plan` and `status` know which plugin owns the folder; a plugin can't write a file by that name.
 - **GAP** is `{"scenario": "SC-1", "step": "SC-1.2", "message": "..."}` for anything in the plan the format can't express. Write what you can and report the rest; never drop a step without a gap.
 - **parse** reads the folder `emit` wrote, after a person may have edited it, and returns the plan it holds (`"schema": "proofstack.plan/v1"`). Native files are the source of truth, so parse must reflect edits or refuse them with a clear error, not return the old plan.
-- **run** runs the folder and returns a Run IR report (`"schema": "proofstack.run/v1"`). The report must add up: Proofstack checks it with the same rules as `proofstack validate`, such as each scenario's status matching its steps and the summary matching the scenarios. Proofstack resolves `vars` the same way as for the built-ins (the vars file, the plan's defaults, `PROOFSTACK_VAR_<name>` from the environment) and masks the secret ones, and anything that looks like a token, everywhere in the report you return. Don't write secret values into the files you emit: the plan you are given may hold them.
+- **run** runs the folder and returns a Run IR report (`"schema": "proofstack.run/v1"`). The report must add up: Proofstack checks it with the same rules as `proofstack validate`, such as each scenario's status matching its steps and the summary matching the scenarios. Proofstack resolves `vars` the same way as for the built-ins (the vars file, the plan's defaults, `PROOFSTACK_VAR_<name>` from the environment) and masks the secret ones, and anything that looks like a token, everywhere in the report you return. Don't write secret values into the files you emit: the plan you are given may hold them. A step's `attachments` (such as a screenshot) give a `path` relative to the test folder; the evidence page puts a PNG, JPEG, GIF or WebP picture of up to 5 MB from inside that folder into the page, and only names any other file.
 
 The schemas for both documents are in `schema/`.
 
@@ -40,6 +40,10 @@ Proofstack rejects JSON with fields it doesn't know, and more than one document 
 A built-in format always wins over a plugin with the same name, so a plugin can't replace `hurl` or `curl`. `proofstack formats` lists every format it can see, where each comes from and how many claims it makes, and marks a plugin that a built-in hides or that fails its `caps` call.
 
 If two folders on `PATH` hold the same plugin, the first one wins, the same as for any command.
+
+## A real one
+
+`adapters/playwright` is a full plugin in TypeScript: browser steps written as Playwright tests, read back after edits, and run in Chromium with a screenshot of the step that stopped each failing test. It passes the conformance suite in CI.
 
 ## Holding a plugin to the bar
 

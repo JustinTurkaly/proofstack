@@ -3,9 +3,14 @@ package render
 import (
 	"bytes"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -30,10 +35,12 @@ var evidenceTmpl = template.Must(template.New("evidence").Funcs(template.FuncMap
 
 // EvidencePage renders a run as one self-contained HTML page: no scripts, no
 // fonts or files from elsewhere. p is optional; with it, steps also show the
-// request they sent. gaps, if any, are listed at the top: requirements the
-// plan doesn't cover.
-func EvidencePage(r *run.Report, p *plan.Plan, gaps []string) ([]byte, error) {
-	v := evidenceModel(r, p)
+// request they sent or, for a browser step, what it did in words. gaps, if
+// any, are listed at the top: requirements the plan doesn't cover. dir is the
+// test folder the run's attachment paths are relative to; screenshots in it
+// are put into the page. With dir empty, attachments are only named.
+func EvidencePage(r *run.Report, p *plan.Plan, gaps []string, dir string) ([]byte, error) {
+	v := evidenceModel(r, p, dir)
 	v.Gaps = gaps
 	var buf bytes.Buffer
 	if err := evidenceTmpl.Execute(&buf, v); err != nil {
@@ -65,20 +72,30 @@ type evScenario struct {
 type evStep struct {
 	ID, Name, Status, Duration string
 	Method, URL                string
+	Action                     string // for a browser step: what it did, in words
+	UI                         bool
 	Tries                      int
 	StoppedBy, StoppedByName   string // for a skipped step: the step that stopped it
 	Checks                     []evCheck
 	Captures                   []run.Captured
 	Response                   *run.Response // body pretty-printed
+	Shots                      []evShot      // screenshots, put into the page
+	Files                      []string      // other attachments, by name and path
 	Error                      string
 	Open                       bool
 }
 
-type evCheck struct {
-	What, Expected, Got, Status, Message string
+type evShot struct {
+	Name string
+	Src  template.URL // a data: URI
 }
 
-func evidenceModel(r *run.Report, p *plan.Plan) evView {
+type evCheck struct {
+	What, Expected, Got, Status, Message string
+	Not                                  bool // expected the opposite of Expected
+}
+
+func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 	v := evView{
 		Title: r.Plan.Title, Ticket: r.Plan.Ticket, Format: r.Format, Commit: short(r.Commit),
 		When: r.StartedAt.UTC().Format("Jan 2, 2006 at 15:04 UTC"), Duration: dur(r.DurationMs), Status: r.Status,
@@ -108,8 +125,13 @@ func evidenceModel(r *run.Report, p *plan.Plan) evView {
 			if s.Name == "" {
 				s.Name = st.ID // never an empty, unclickable link
 			}
-			if ps, ok := steps[st.ID]; ok && ps.Request != nil {
+			ps, inPlan := steps[st.ID]
+			switch {
+			case !inPlan:
+			case ps.Request != nil:
 				s.Method, s.URL = ps.Request.Method, ps.Request.URL
+			case ps.UI != nil:
+				s.Action, s.UI = ps.UI.Describe(), true
 			}
 			switch st.Status {
 			case run.Passed:
@@ -121,8 +143,27 @@ func evidenceModel(r *run.Report, p *plan.Plan) evView {
 				stoppedBy, stoppedByName = s.ID, s.Name
 				v.Failures = append(v.Failures, evFailure{ID: st.ID, Name: s.Name, Scenario: sc.Title, Why: why(st)})
 			}
-			for _, e := range st.Expects {
-				s.Checks = append(s.Checks, evCheck{What: checkName(e), Expected: value(e.Expected), Got: value(e.Actual), Status: e.Status, Message: e.Message})
+			for i, e := range st.Expects {
+				c := evCheck{What: checkName(e), Expected: value(e.Expected), Got: value(e.Actual), Status: e.Status, Message: e.Message}
+				// Results come in the plan's order; check that this one lines up.
+				if i < len(ps.Expect) && ps.Expect[i].Subject == e.Subject && ps.Expect[i].Op == e.Op {
+					pe := ps.Expect[i]
+					c.Not = pe.Not
+					switch pe.Subject {
+					case "element":
+						c.What, c.Expected, c.Not = plan.DescribeElementCheck(pe), "", false
+					case "native":
+						c.What = "Code check"
+					}
+				}
+				s.Checks = append(s.Checks, c)
+			}
+			for _, a := range st.Attachments {
+				if src, ok := embedImage(dir, a.Path); ok {
+					s.Shots = append(s.Shots, evShot{Name: a.Name, Src: src})
+				} else {
+					s.Files = append(s.Files, a.Name+": "+a.Path)
+				}
 			}
 			for _, c := range st.Captures {
 				if c.Masked {
@@ -224,6 +265,44 @@ func value(b json.RawMessage) string {
 		return `"` + s + `"`
 	}
 	return string(b)
+}
+
+// maxShot is the largest screenshot put into a page.
+const maxShot = 5 << 20
+
+// embedImage reads an attached picture as a data: URI. It reads only a file
+// inside dir, named by a relative path, that is a PNG, JPEG, GIF or WebP
+// picture no bigger than maxShot, so a run file can't pull other files from
+// the machine into a page.
+func embedImage(dir, path string) (template.URL, bool) {
+	if dir == "" || !filepath.IsLocal(path) {
+		return "", false
+	}
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", false
+	}
+	full, err := filepath.EvalSymlinks(filepath.Join(root, path))
+	if err != nil {
+		return "", false
+	}
+	if rel, err := filepath.Rel(root, full); err != nil || !filepath.IsLocal(rel) {
+		return "", false
+	}
+	f, err := os.Open(full)
+	if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxShot+1))
+	if err != nil || len(data) > maxShot {
+		return "", false
+	}
+	switch kind := http.DetectContentType(data); kind {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return template.URL("data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(data)), true
+	}
+	return "", false
 }
 
 func prettyBody(body string) string {
