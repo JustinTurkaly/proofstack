@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[[.Title]] · test plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0B0D11;color:#E6E8EB;font:13px/1.45 Inter,system-ui,-apple-system,sans-serif;padding:32px}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.muted{color:#9AA3AF}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#9AA3AF}
+.win{max-width:1360px;margin:0 auto;border-radius:12px;background:#161A21;border:1px solid #2A313C;box-shadow:0 30px 80px rgba(0,0,0,.55);overflow:hidden}
+.bar{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#1C2129;border-bottom:1px solid #2A313C}
+.dot{width:12px;height:12px;border-radius:50%}
+.bar .t{flex:1;text-align:center;font-weight:500;color:#C9D1D9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head{padding:22px 32px;border-bottom:1px solid #2A313C;display:flex;align-items:center;gap:32px;flex-wrap:wrap}
+.head h1{margin:0;font-size:20px;font-weight:600}
+.pill{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#C9D1D9;background:#2A313C}
+.note code{font-family:'JetBrains Mono',monospace;color:#56D364}
+.stats{margin-left:auto;display:flex;gap:28px}
+.stat b{display:block;font-size:20px;font-weight:600}
+.stat span{font-size:12px;color:#9AA3AF}
+.body{padding:22px 32px 32px;display:flex;flex-direction:column;gap:22px;background:#14181E}
+.sch{display:flex;align-items:center;gap:12px;padding:0 4px}
+.chip{width:24px;height:24px;border-radius:6px;background:#243042;color:#79B0FF;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sch h2{margin:0;font-size:15px;font-weight:600}
+.sum{padding:0 4px 0 40px;margin-top:-4px;font-size:12px;color:#9AA3AF}
+.card{border-radius:10px;background:#1B2029;border:1px solid #2A313C;overflow:hidden}
+.step+.step{border-top:1px solid #2A313C}
+.row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;align-items:center;gap:16px;padding:13px 18px;min-height:44px}
+.row:hover{background:#1F2630}
+.row:focus-visible,.btn:focus-visible,.icon:focus-visible{outline:2px solid #4C9AFF;outline-offset:-2px}
+.n{width:22px;flex-shrink:0;font-size:12px;font-weight:600;color:#9AA3AF}
+.what{font-size:14px;font-weight:600}
+.line2{display:flex;align-items:center;gap:10px;font-size:12px;color:#9AA3AF;flex-wrap:wrap}
+.m{padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700}
+.flow{font-size:12px;color:#D2A8FF;white-space:nowrap}
+.chev{flex-shrink:0;transition:transform .12s}
+.open .chev{transform:rotate(90deg)}
+.panel{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;padding:16px 18px 18px 56px;border-top:1px solid #2A313C;background:#12161C}
+@media (max-width:900px){.panel{grid-template-columns:1fr;padding-left:18px}body{padding:12px}}
+.pane{border-radius:10px;border:1px solid #2A313C;background:#0F1217;overflow:hidden}
+.reqbar{height:46px;display:flex;align-items:center;gap:10px;padding:0 8px 0 14px;background:#1C2129;border-bottom:1px solid #2A313C}
+.url{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#C9D1D9}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;height:30px;padding:0 12px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap}
+.ghost{border:1px solid #3A4453;color:#E6E8EB}.ghost:hover{background:#232A34}
+.run{background:#2F81F7;color:#fff}.run:hover{background:#4C93F9}.run[disabled]{opacity:.6;cursor:wait}
+.icon{all:unset;cursor:pointer;width:26px;height:26px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;color:#9AA3AF}.icon:hover{background:#232A34;color:#E6E8EB}
+.sect{padding:10px 8px 14px 14px;display:flex;flex-direction:column;gap:6px}
+.sect-h{display:flex;align-items:center;justify-content:space-between;min-height:26px}
+.code{font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.65;margin:0;white-space:pre;color:#C9D1D9;overflow-x:auto}
+.ln{display:inline-block;width:28px;text-align:right;padding-right:14px;color:#4A5361;user-select:none}
+.k{color:#8AB4F8}.s{color:#A8D8A0}.num{color:#F2B266}.p{color:#8B949E}.v{color:#D2A8FF}.b{color:#79C0FF}
+.checks{padding:12px 14px 14px;display:flex;flex-direction:column;gap:14px}
+.grp{display:flex;flex-direction:column;gap:8px}
+.grp+.grp{padding-top:12px;border-top:1px solid #232A34}
+.ck{display:flex;align-items:center;gap:10px;min-height:26px;flex-wrap:wrap}
+.mark{width:14px;flex-shrink:0;text-align:center;font-size:12px;font-weight:700;color:#4A5361}
+.mark.ok{color:#56D364}.mark.bad{color:#FF7B72}
+.tgt{font-size:12px}
+.val{margin-left:auto;padding:2px 8px;border-radius:5px;background:#1B2029;border:1px solid #2A313C;font-size:12px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.got{flex-basis:100%;padding-left:24px;font-size:12px;color:#FF7B72}
+.got b{font-family:'JetBrains Mono',monospace}
+.var{padding:2px 8px;border-radius:5px;background:rgba(210,168,255,.12);font-size:12px;color:#D2A8FF}
+.retry{display:flex;align-items:center;gap:8px;font-size:12px;color:#9AA3AF}
+.resph{height:38px;display:flex;align-items:center;gap:10px;padding:0 14px;background:#1C2129;border-bottom:1px solid #2A313C}
+.hint{border-radius:10px;border:1px dashed #2A313C;padding:14px;font-size:12px;color:#9AA3AF}
+.err{border-radius:10px;border:1px solid #5C2B2B;background:#1E1416;padding:12px 14px;font-size:12px;color:#FFB4AE;white-space:pre-wrap}
+.right{display:flex;flex-direction:column;gap:12px;min-width:0}
+.foot{max-width:1360px;margin:14px auto 0;font-size:12px;color:#6B7482;text-align:center}
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar">
+    <span class="dot" style="background:#FF5F57"></span><span class="dot" style="background:#FEBC2E"></span><span class="dot" style="background:#28C840"></span>
+    <div class="t" id="bartitle"></div><span style="width:52px"></span>
+  </div>
+  <div class="head" id="head"></div>
+  <div class="body" id="plan"></div>
+</div>
+<div class="foot" id="foot"></div>
+<script>
+const PLAN = [[.Data]];
+const LIVE = [[.Live]];
+
+const state = { open: new Set(), results: {}, running: null, copied: null };
+if (PLAN.scenarios.length && PLAN.scenarios[0].steps.length) state.open.add('1-1');
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const METHOD = {
+  GET: ['#79B0FF', 'rgba(76,154,255,.14)'], POST: ['#F0B35A', 'rgba(240,179,90,.14)'],
+  PUT: ['#C792EA', 'rgba(199,146,234,.14)'], PATCH: ['#C792EA', 'rgba(199,146,234,.14)'],
+  DELETE: ['#FF7B72', 'rgba(255,123,114,.14)'],
+};
+const badge = (m) => { const c = METHOD[m] || ['#C9D1D9', '#2A313C']; return `<span class="m" style="color:${c[0]};background:${c[1]}">${esc(m)}</span>`; };
+const vars = (t) => esc(t).replace(/\{\{[^}]+\}\}/g, (v) => `<span class="v">${v}</span>`);
+const ICON_COPY = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 10.5V3.6C3 3 3.4 2.6 4 2.6h6.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+const ICON_RUN = '<svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 1l8 5-8 5z" fill="currentColor"/></svg>';
+const ICON_RETRY = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHEV = '<svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="#9AA3AF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// JSON-ish highlighting that also copes with Hurl {{variables}}.
+function hlLine(line) {
+  const re = /("(?:[^"\\]|\\.)*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(true|false|null)|(\{\{[^}]+\}\})|([{}\[\],:])|(\s+)|([^\s"{}\[\],:]+)/g;
+  let out = '', m;
+  while ((m = re.exec(line)) !== null) {
+    if (m[1] !== undefined) {
+      if (m[2] !== undefined) out += `<span class="k">${esc(m[1])}</span><span class="p">${esc(m[2])}</span>`;
+      else out += `<span class="${m[1].includes('{{') ? 'v' : 's'}">${esc(m[1])}</span>`;
+    } else if (m[3] !== undefined) out += `<span class="num">${m[3]}</span>`;
+    else if (m[4] !== undefined) out += `<span class="b">${m[4]}</span>`;
+    else if (m[5] !== undefined) out += `<span class="v">${esc(m[5])}</span>`;
+    else if (m[6] !== undefined) out += `<span class="p">${esc(m[6])}</span>`;
+    else out += esc(m[0]);
+  }
+  return out;
+}
+function codeBlock(text, plain) {
+  const lines = String(text).replace(/\s+$/, '').split('\n');
+  const ind = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^\s*/)[0].length));
+  return '<div class="code">' + lines.map((l, i) => `<div><span class="ln">${i + 1}</span>${plain ? esc(l.slice(ind)) : hlLine(l.slice(ind))}</div>`).join('') + '</div>';
+}
+function pretty(body) {
+  try { return JSON.stringify(JSON.parse(body), null, 2); } catch (e) { return null; }
+}
+const unq = (v) => (/^".*"$/.test(v) ? v.slice(1, -1) : v);
+const valClass = (k) => ({ string: 's', number: 'num', var: 'v' }[k] || 'b');
+const urlPath = (u) => { const m = u.match(/^\{\{[^}]+\}\}(.*)$/) || u.match(/^https?:\/\/[^/]+(\/.*)?$/); return m ? (m[1] || '/') : u; };
+const urlBase = (u) => { const m = u.match(/^(\{\{[^}]+\}\})/); return m ? m[1] : ''; };
+const fmtInterval = (v) => (/^\d+$/.test(v) ? `${v} ms` : v.replace(/^(\d+(?:\.\d+)?)\s*(ms|s|m)$/, '$1 $2'));
+
+function expects(st) {
+  const parts = [];
+  if (st.status) parts.push(st.status);
+  st.asserts.filter((a) => a.target !== 'Status').slice(0, 2).forEach((a) => {
+    const op = a.op === 'equals' ? 'is' : a.op;
+    parts.push(`${a.target} ${op}${a.value ? ' ' + unq(a.value) : ''}`);
+  });
+  const more = st.asserts.filter((a) => a.target !== 'Status').length - 2;
+  if (more > 0) parts.push(`${more} more check${more > 1 ? 's' : ''}`);
+  if (st.retry) parts.push(`retries up to ${st.retry} times`);
+  return parts.join(' · ');
+}
+
+function renderHead() {
+  document.getElementById('bartitle').textContent = `Test plan — ${PLAN.dir}/`;
+  const note = PLAN.note ? esc(PLAN.note).replace(/plan-approved|`([^`]+)`/g, (m, g) => `<code>${g || m}</code>`) : '';
+  document.getElementById('head').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <h1>${esc(PLAN.title)}</h1>
+        ${PLAN.ticket ? `<span class="mono muted" style="font-size:12px">${esc(PLAN.ticket)}</span>` : ''}
+        ${PLAN.status ? `<span class="pill">${esc(PLAN.status)}</span>` : ''}
+      </div>
+      ${note ? `<span class="note muted" style="font-size:12px">${note}</span>` : ''}
+    </div>
+    <div class="stats">
+      <div class="stat"><b>${PLAN.scenarios.length}</b><span>scenario${PLAN.scenarios.length === 1 ? '' : 's'}</span></div>
+      <div class="stat"><b>${PLAN.steps}</b><span>step${PLAN.steps === 1 ? '' : 's'}</span></div>
+      ${PLAN.target ? `<div class="stat"><b class="mono" style="font-size:16px;line-height:30px">${esc(PLAN.target)}</b><span>${LIVE ? 'Run sends to' : 'Written for'}</span></div>` : ''}
+    </div>`;
+  document.getElementById('foot').textContent = LIVE ? 'Served by hurl-ui. Run sends real requests.' : 'Read-only copy rendered by hurl-ui.';
+}
+
+function renderChecks(st, res) {
+  const byLine = {};
+  (res && res.asserts || []).forEach((a) => { byLine[a.line] = a; });
+  const rows = st.asserts.map((a) => {
+    const r = res && byLine[a.line];
+    const mark = r ? (r.ok ? '<span class="mark ok">✓</span>' : '<span class="mark bad">✕</span>') : '<span class="mark">•</span>';
+    const got = r && !r.ok ? `<span class="got">got <b>${esc(r.actual || 'something else')}</b></span>` : '';
+    return `<div class="ck" title="${esc(a.raw)}">${mark}<span class="mono tgt">${esc(a.target)}</span><span class="muted" style="font-size:12px">${esc(a.op)}</span>${a.value ? `<span class="mono val ${valClass(a.kind)}">${esc(a.value)}</span>` : ''}${got}</div>`;
+  }).join('');
+  const capVals = {};
+  (res && res.captures || []).forEach((c) => { capVals[c.name] = c.value; });
+  const caps = (st.captures || []).map((c) => {
+    const v = capVals[c.name];
+    return `<div class="ck" title="${esc(c.raw)}"><span class="mono var">${esc(c.name)}</span><span class="muted" style="font-size:12px">from</span><span class="mono tgt">${esc(c.from)}</span>${v !== undefined ? `<span class="mono val s">${esc(typeof v === 'string' ? v : JSON.stringify(v))}</span>` : ''}</div>`;
+  }).join('');
+  const retry = st.retry ? `<div class="grp"><div class="retry">${ICON_RETRY}Retries ${st.retryInterval ? 'every ' + esc(fmtInterval(st.retryInterval)) + ', ' : ''}up to ${esc(st.retry)} times</div></div>` : '';
+  return `<div class="pane checks">
+    <div class="grp"><span class="lbl">Checks</span>${rows || '<span class="muted" style="font-size:12px">No checks on this step</span>'}</div>
+    ${caps ? `<div class="grp"><span class="lbl">Saves for later steps</span>${caps}</div>` : ''}
+    ${retry}
+  </div>`;
+}
+
+function renderResult(sc, st, res, key) {
+  if (state.running === key) return '<div class="hint">Running…</div>';
+  if (!res) {
+    if (!LIVE) return '';
+    const scope = st.n === 1 ? 'this step' : `steps 1 to ${st.n} of this file`;
+    return `<div class="hint">Run sends ${scope} to ${esc(PLAN.target || 'the base_url in vars.env')} and shows this step's response here.</div>`;
+  }
+  if (res.error && !res.status) return `<div class="err">${esc(res.error)}</div>`;
+  const ok = res.ok;
+  const body = res.body ? (pretty(res.body) || res.body) : '';
+  return `<div class="pane">
+    <div class="resph"><span class="lbl">Response</span>
+      <span style="margin-left:auto;font-size:12px;font-weight:700;color:${ok ? '#56D364' : '#FF7B72'}">${res.status} ${ok ? 'PASS' : 'FAIL'}</span>
+      <span class="muted" style="font-size:12px">${esc(res.time)}${res.tries > 1 ? ` · ${res.tries} tries` : ''}</span>
+      ${res.body ? `<button class="icon" data-act="copyresp" data-key="${key}" aria-label="Copy response body" title="Copy response body">${ICON_COPY}</button>` : ''}
+    </div>
+    <div class="sect">${body ? codeBlock(body, !pretty(res.body)) : '<span class="muted" style="font-size:12px">Empty body</span>'}</div>
+  </div>`;
+}
+
+function renderStep(sc, st) {
+  const key = `${sc.n}-${st.n}`;
+  const open = state.open.has(key);
+  const res = state.results[key];
+  const caps = (st.captures || []).map((c) => c.name);
+  let html = `<div class="step${open ? ' open' : ''}">
+    <button class="row" data-act="toggle" data-key="${key}" aria-expanded="${open}">
+      <span class="n">${st.n}</span>
+      <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+        <span class="what">${esc(st.what)}</span>
+        <span class="line2">${badge(st.method)}<span class="mono" style="color:#C9D1D9">${vars(urlPath(st.url))}</span><span>→</span><span style="color:#C9D1D9">${esc(expects(st))}</span></span>
+      </span>
+      ${caps.length ? `<span class="mono flow">saves ${esc(caps.join(', '))}</span>` : ''}
+      ${CHEV}
+    </button>`;
+  if (open) {
+    const base = urlBase(st.url);
+    const body = st.body ? (st.bodyKind === 'json' ? codeBlock(st.body) : codeBlock(st.body, true)) : '<span class="muted" style="font-size:12px;color:#6B7482">No body for this request</span>';
+    html += `<div class="panel">
+      <div class="pane" style="display:flex;flex-direction:column">
+        <div class="reqbar">${badge(st.method)}
+          <span class="mono url">${base ? `<span class="v">${esc(base)}</span>` : ''}${vars(base ? st.url.slice(base.length) : st.url)}</span>
+          <button class="btn ghost" data-act="copyreq" data-key="${key}" aria-label="Copy this step as Hurl">${ICON_COPY}${state.copied === 'req' + key ? 'Copied' : 'Copy'}</button>
+          ${LIVE ? `<button class="btn run" data-act="run" data-key="${key}" ${state.running ? 'disabled' : ''}>${ICON_RUN}${res ? 'Run again' : 'Run'}</button>` : ''}
+        </div>
+        <div class="sect">
+          <div class="sect-h"><span class="lbl">Body${st.body ? ' · ' + esc(st.bodyKind === 'json' ? 'JSON' : st.bodyKind) : ''}</span>
+            ${st.body ? `<button class="icon" data-act="copybody" data-key="${key}" aria-label="Copy body" title="${state.copied === 'body' + key ? 'Copied' : 'Copy body'}">${ICON_COPY}</button>` : ''}</div>
+          ${body}
+        </div>
+      </div>
+      <div class="right">${renderChecks(st, res)}${renderResult(sc, st, res, key)}</div>
+    </div>`;
+  }
+  return html + '</div>';
+}
+
+function render() {
+  document.getElementById('plan').innerHTML = PLAN.scenarios.map((sc) => `
+    <section style="display:flex;flex-direction:column;gap:10px">
+      <div class="sch"><span class="chip">${sc.n}</span><h2>${esc(sc.title)}</h2>
+        <span class="mono muted" style="font-size:12px">${esc(sc.file)}</span>
+        <span class="muted" style="margin-left:auto;font-size:12px">${sc.steps.length} step${sc.steps.length === 1 ? '' : 's'}</span></div>
+      ${sc.summary ? `<div class="sum">${esc(sc.summary)}</div>` : ''}
+      <div class="card">${sc.steps.map((st) => renderStep(sc, st)).join('')}</div>
+    </section>`).join('');
+}
+
+function find(key) {
+  const [a, b] = key.split('-').map(Number);
+  const sc = PLAN.scenarios.find((s) => s.n === a);
+  return [sc, sc.steps.find((s) => s.n === b)];
+}
+function flash(what) { state.copied = what; render(); setTimeout(() => { if (state.copied === what) { state.copied = null; render(); } }, 1400); }
+async function copy(text, what) {
+  try { await navigator.clipboard.writeText(text); } catch (e) {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+  flash(what);
+}
+async function run(key) {
+  const [sc, st] = find(key);
+  state.running = key; render();
+  try {
+    const r = await fetch('api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: sc.file, entry: st.n }) });
+    const j = await r.json();
+    state.results[key] = r.ok ? j : { error: j.error || 'Run failed' };
+  } catch (e) {
+    state.results[key] = { error: 'Could not reach hurl-ui: ' + e.message };
+  }
+  state.running = null; render();
+}
+
+document.getElementById('plan').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const key = el.dataset.key;
+  const [sc, st] = find(key);
+  switch (el.dataset.act) {
+    case 'toggle': state.open.has(key) ? state.open.delete(key) : state.open.add(key); render(); break;
+    case 'copyreq': copy(st.source, 'req' + key); break;
+    case 'copybody': copy(st.body, 'body' + key); break;
+    case 'copyresp': copy(pretty(state.results[key].body) || state.results[key].body, 'resp' + key); break;
+    case 'run': if (!state.running) run(key); break;
+  }
+});
+
+renderHead();
+render();
+</script>
+</body>
+</html>
