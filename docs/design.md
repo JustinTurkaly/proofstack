@@ -74,7 +74,7 @@ All three are versioned JSON with JSON Schemas in `schema/`. Every object carrie
 }
 ```
 
-EARS fills `requirements` (pattern is ubiquitous, event, state, unwanted or optional) and may leave scenarios empty. Gherkin fills `scenarios`, and each Rule becomes one requirement (so does a Feature with scenarios directly under it, or with an id tag). Tags carry the ids, and a Rule written as an EARS sentence is classified as EARS, so the same spec can be kept in either format. Both are fine.
+EARS fills `requirements` (pattern is ubiquitous, event, state, unwanted or optional) and may leave scenarios empty. Gherkin fills `scenarios`, and each Rule becomes one requirement (so does a Feature with an id tag or no Rules). Tags carry the ids, and a Rule written as an EARS sentence is classified as EARS, so the same spec can be kept in either format. Both are fine.
 
 **2. Plan IR** (`proofstack.plan/v1`): what the tests will do, typed enough to emit code from.
 

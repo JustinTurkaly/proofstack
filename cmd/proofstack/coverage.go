@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -112,6 +113,22 @@ func readSpec(path string) (*spec.Doc, error) {
 	return specFormatFor(path).Read([]string{path})
 }
 
+// readSpecOrIssue reads a spec like readSpec, but a file that can't be read
+// at all comes back as a spec with that one issue, so status and the pages
+// can still say what to do next.
+func readSpecOrIssue(path string) (*spec.Doc, error) {
+	d, err := readSpec(path)
+	var se *spec.SyntaxError
+	if !errors.As(err, &se) {
+		return d, err
+	}
+	return &spec.Doc{
+		Schema: spec.Schema,
+		Source: spec.Source{Format: specFormatFor(path).Name(), Path: path},
+		Issues: []spec.Issue{{Line: se.Line, Message: se.Message, Fix: fmt.Sprintf("fix line %d, column %d, then read it again", se.Line, se.Column)}},
+	}, nil
+}
+
 // gapsFor returns the coverage gaps of a test folder's plan against its
 // spec, for the top of the plan and evidence pages. A folder with no spec
 // has none to show.
@@ -120,7 +137,7 @@ func gapsFor(dir string, p *plan.Plan) ([]string, error) {
 	if err != nil || path == "" {
 		return nil, err
 	}
-	s, err := readSpec(path)
+	s, err := readSpecOrIssue(path)
 	if err != nil {
 		return nil, err
 	}

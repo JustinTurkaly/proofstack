@@ -58,7 +58,7 @@ func loadLoop(dir, runPath string) (*loop, error) {
 	}
 	l.specPath = findSpec(dir, l.meta.Spec)
 	if l.specPath != "" {
-		if l.spec, err = readSpec(l.specPath); err != nil {
+		if l.spec, err = readSpecOrIssue(l.specPath); err != nil {
 			return nil, err
 		}
 	}

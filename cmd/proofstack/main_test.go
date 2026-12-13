@@ -492,15 +492,47 @@ func TestSpecReadGherkin(t *testing.T) {
 	}
 
 	bad := filepath.Join(dir, "bad.feature")
-	os.WriteFile(bad, []byte("Feature: x\n  Scenario: a\n    Given b\n  junk\n"), 0o644)
+	if err := os.WriteFile(bad, []byte("Feature: x\n  Scenario: a\n    Given b\n  junk\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	code, _, errOut := call("spec", "read", bad)
 	if code != 2 || !strings.Contains(errOut, "bad.feature:4:3") || !strings.Contains(errOut, "fix line 4, column 3") {
 		t.Errorf("exit %d, stderr:\n%s", code, errOut)
 	}
 
+	// Ids that can't be Gherkin tags are bad input, not a bug.
+	ir := filepath.Join(dir, "login.json")
+	if err := os.WriteFile(ir, []byte(`{"schema":"proofstack.spec/v1","requirements":[{"id":"LOGIN","text":"x"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut = call("spec", "write", "--to", "gherkin", ir)
+	if code != 2 || !strings.Contains(errOut, `"LOGIN"`) {
+		t.Errorf("bad id: exit %d, stderr:\n%s", code, errOut)
+	}
+
+	// Files in two formats need --from, rather than one being read as the other.
+	code, _, errOut = call("spec", "read", filepath.Join(dir, "spec.md"), filepath.Join(dir, "spec.feature"))
+	if code != 2 || !strings.Contains(errOut, "different spec formats") {
+		t.Errorf("mixed formats: exit %d, stderr:\n%s", code, errOut)
+	}
+
 	// A folder with only spec.feature uses it.
-	os.Remove(filepath.Join(dir, "spec.md"))
+	if err := os.Remove(filepath.Join(dir, "spec.md")); err != nil {
+		t.Fatal(err)
+	}
 	if got := findSpec(dir, ""); got != filepath.Join(dir, "spec.feature") {
 		t.Errorf("findSpec = %q, want spec.feature", got)
+	}
+
+	// A spec.feature that can't be read is an issue to fix, not a failed status.
+	if err := os.Rename(bad, filepath.Join(dir, "spec.feature")); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut = call("--json", "status", dir)
+	if code != 0 {
+		t.Fatalf("status exit %d\n%s%s", code, out, errOut)
+	}
+	if st := oneJSON(t, out); st["stage"] != stageSpecIssues {
+		t.Errorf("stage %v, want %s", st["stage"], stageSpecIssues)
 	}
 }

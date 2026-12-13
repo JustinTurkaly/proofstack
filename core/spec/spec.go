@@ -84,11 +84,10 @@ type Scenario struct {
 // SyntaxError is a file a front end could not read at all, with where the
 // problem is. Readers return it rather than guessing at a broken file.
 type SyntaxError struct {
-	Path    string `json:"path,omitempty"`
-	Line    int    `json:"line"`
-	Column  int    `json:"column,omitempty"`
-	Message string `json:"message"`
-	More    int    `json:"more,omitempty"` // further errors in the same file
+	Path         string
+	Line, Column int
+	Message      string
+	More         int // further errors in the same file
 }
 
 func (e *SyntaxError) Error() string {

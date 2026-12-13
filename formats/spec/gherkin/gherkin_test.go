@@ -3,6 +3,7 @@ package gherkin
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -110,8 +111,9 @@ func TestParse(t *testing.T) {
 		t.Errorf("SC-2: %+v", sc2)
 	}
 	sc32 := byID["SC-3.2"]
+	// A scenario in a Rule also covers a tagged Feature around it.
 	if sc32.Title != "Resume with budget 0" || !reflect.DeepEqual(sc32.When, []string{"I resume with a budget of 0"}) ||
-		!reflect.DeepEqual(sc32.Then, []string{"I get 422"}) || !reflect.DeepEqual(sc32.Covers, []string{"REQ-4"}) {
+		!reflect.DeepEqual(sc32.Then, []string{"I get 422"}) || !reflect.DeepEqual(sc32.Covers, []string{"REQ-4", "REQ-9"}) {
 		t.Errorf("SC-3.2: %+v", sc32)
 	}
 	// A title with no placeholders names its row; the data table stays on
@@ -159,6 +161,7 @@ func TestSyntaxErrors(t *testing.T) {
 		{"Feature: x\n  Scenario: a\n    Given b\n  junk here\n", 4, 3, `didn't expect "junk here" here`},
 		{"not gherkin\n", 1, 1, "expected a tag, Feature:"},
 		{"Feature: x\n  Scenario Outline: o\n    Given <a>\n    Examples:\n      | a |\n      | 1 | 2 |\n", 6, 7, "inconsistent cell count"},
+		{"@REQ-1\n", 2, 1, "the file ends too early; expected a tag, Feature:"},
 	}
 	for _, c := range cases {
 		_, err := Parse([]byte(c.src), "bad.feature")
@@ -221,11 +224,124 @@ func TestWriteRefusesLineBreaks(t *testing.T) {
 	}
 }
 
-// strip drops what is allowed to differ: where the document came from and
+// R5 for Spec IR that no .feature file wrote: Write either gives a file
+// that reads back the same, or says why it can't.
+func TestWriteEdgeCases(t *testing.T) {
+	req := func(id string) spec.Requirement { return spec.Requirement{ID: id, Text: "Requirement " + id} }
+	cases := []struct {
+		name    string
+		doc     spec.Doc
+		refuses string // part of the error, or "" when it should round trip
+	}{
+		{"scenarios out of requirement order", spec.Doc{Title: "T",
+			Requirements: []spec.Requirement{req("REQ-1"), req("REQ-2")},
+			Scenarios: []spec.Scenario{{ID: "SC-1", Title: "a", Covers: []string{"REQ-2"}, Given: []string{"x"}},
+				{ID: "SC-2", Title: "b", Covers: []string{"REQ-1", "REQ-2"}, When: []string{"y"}},
+				{ID: "SC-3", Title: "c"}}}, ""},
+		{"empty title", spec.Doc{Requirements: []spec.Requirement{req("REQ-1")}}, ""},
+		{"angle brackets in a plain title", spec.Doc{Title: "T", Requirements: []spec.Requirement{req("REQ-1")},
+			Scenarios: []spec.Scenario{{ID: "SC-1", Title: "GET /users/<id> returns the user", Covers: []string{"REQ-1"}}}}, ""},
+		{"id with no number", spec.Doc{Requirements: []spec.Requirement{req("LOGIN")}}, `"LOGIN"`},
+		{"cover with a space", spec.Doc{Requirements: []spec.Requirement{req("REQ-1")},
+			Scenarios: []spec.Scenario{{ID: "SC-1", Title: "a", Covers: []string{"REQ-1 REQ-2"}}}}, `"REQ-1 REQ-2"`},
+		{"scenarios and no requirements", spec.Doc{Scenarios: []spec.Scenario{{ID: "SC-1", Title: "a"}}}, "no requirements"},
+	}
+	for _, c := range cases {
+		out, err := Format{}.Write(&c.doc)
+		if c.refuses != "" {
+			if err == nil || !strings.Contains(err.Error(), c.refuses) {
+				t.Errorf("%s: got %v, want an error with %s", c.name, err, c.refuses)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		back, err := Parse(out, "x.feature")
+		if err != nil {
+			t.Errorf("%s: written file does not parse: %v\n%s", c.name, err, out)
+			continue
+		}
+		if !reflect.DeepEqual(strip(back), strip(&c.doc)) || len(back.Issues) > 0 {
+			t.Errorf("%s: round trip changed it\n%s\n got %+v\nwant %+v\nissues %+v", c.name, out, strip(back), strip(&c.doc), back.Issues)
+		}
+	}
+}
+
+// Ids are made up and matched across all the files read together.
+func TestReadSharesIDs(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, src string) string {
+		p := dir + "/" + name
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a := write("a.feature", "Feature: A\n  Rule: first\n    Scenario: one\n      Given x\n")
+	b := write("b.feature", "Feature: B\n  @REQ-7\n  Rule: second\n    Scenario: two\n      Given y\n")
+	c := write("c.feature", "Feature: C\n  Rule: third\n    @REQ-7 @SC-9\n    Scenario: three\n      Given z\n")
+	d, err := Format{}.Read([]string{a, b, c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reqs, scs []string
+	for _, r := range d.Requirements {
+		reqs = append(reqs, r.ID)
+	}
+	for _, sc := range d.Scenarios {
+		scs = append(scs, sc.ID+" "+strings.Join(sc.Covers, ","))
+	}
+	if want := []string{"REQ-8", "REQ-7", "REQ-9"}; !reflect.DeepEqual(reqs, want) {
+		t.Errorf("requirements %q, want %q", reqs, want)
+	}
+	if want := []string{"SC-10 REQ-8", "SC-11 REQ-7", "SC-9 REQ-9,REQ-7"}; !reflect.DeepEqual(scs, want) {
+		t.Errorf("scenarios %q, want %q", scs, want)
+	}
+	if d.Title != "A" || d.Source.Path != "" {
+		t.Errorf("title %q, path %q", d.Title, d.Source.Path)
+	}
+}
+
+func TestDuplicateIDs(t *testing.T) {
+	src := "Feature: x\n  @REQ-1\n  Rule: a\n    @SC-1\n    Scenario: one\n  @REQ-1\n  Rule: b\n    @SC-1\n    Scenario: two\n"
+	d, err := Parse([]byte(src), "x.feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var issues []string
+	for _, is := range d.Issues {
+		issues = append(issues, is.Message)
+	}
+	if want := []string{"id REQ-1 is used twice", "id SC-1 is used twice"}; !reflect.DeepEqual(issues, want) {
+		t.Errorf("issues %q, want %q", issues, want)
+	}
+}
+
+// A Scenario Outline with no rows is kept as written, with an issue; a
+// plain Scenario whose title has angle brackets is not an outline.
+func TestOutlineWithoutRows(t *testing.T) {
+	src := "Feature: x\n  Scenario Outline: send <n>\n    When I send <n>\n  Scenario: GET /users/<id>\n    When I get it\n"
+	d, err := Parse([]byte(src), "x.feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var issues []string
+	for _, is := range d.Issues {
+		issues = append(issues, is.ID+": "+is.Message)
+	}
+	want := []string{"REQ-1: feature has no id", "SC-1: scenario has no id", "SC-1: scenario outline has no example rows, so it was kept as written", "SC-2: scenario has no id"}
+	if !reflect.DeepEqual(issues, want) {
+		t.Errorf("issues %q, want %q", issues, want)
+	}
+}
+
+// strip drops what is allowed to differ: the schema tag, where the document came from and
 // the line numbers and issues.
 func strip(d *spec.Doc) spec.Doc {
 	c := *d
-	c.Source, c.Issues = spec.Source{}, nil
+	c.Schema, c.Source, c.Issues = "", spec.Source{}, nil
 	c.Requirements = append([]spec.Requirement(nil), d.Requirements...)
 	for i := range c.Requirements {
 		c.Requirements[i].Line = 0

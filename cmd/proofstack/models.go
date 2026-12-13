@@ -92,12 +92,10 @@ func specFormat(name string) (spec.Format, error) {
 // specFormatFor picks the format of a spec file by its name: .feature is
 // Gherkin, anything else EARS.
 func specFormatFor(path string) spec.Format {
-	for _, f := range specFormats[1:] {
-		if f.Detect(path) {
-			return f
-		}
+	if (gherkin.Format{}).Detect(path) {
+		return gherkin.Format{}
 	}
-	return specFormats[0]
+	return ears.Format{}
 }
 
 func (a *app) spec(args []string) error {
@@ -128,6 +126,12 @@ func (a *app) specRead(args []string) error {
 	if *from != "" {
 		if f, err = specFormat(*from); err != nil {
 			return err
+		}
+	} else {
+		for _, p := range files[1:] {
+			if specFormatFor(p).Name() != f.Name() {
+				return badInput("give files of one format, or name the format with --from", "%s and %s are in different spec formats", files[0], p)
+			}
 		}
 	}
 	d, err := f.Read(files)
@@ -178,7 +182,7 @@ func (a *app) specWrite(args []string) error {
 	}
 	md, err := f.Write(&d)
 	if err != nil {
-		return err
+		return badInput("change the Spec IR so it fits the format, or write it in another format", "%v", err)
 	}
 	if *out == "" {
 		if a.json {

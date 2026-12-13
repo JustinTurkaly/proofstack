@@ -66,7 +66,7 @@ go run ./cmd/proofstack coverage --run examples/campaign-sync/.proofstack/run.js
 
 The evidence page is one HTML file with no scripts and nothing loaded from elsewhere, so it can be attached anywhere. It opens with every failing step, each linked, then shows each scenario with a mark on every step. A failed check reads "expected … Got …" beside the response that came back, a skipped step names the step that stopped it, and secret values show as `••••`.
 
-In a `.feature` file each Rule is one requirement, and so is a Feature that holds scenarios directly or carries an id tag. Tags give the ids: `@REQ-1` on a Rule, `@SC-1` on a Scenario. A scenario covers the Rule it sits in, plus any requirement it names in a tag. A Scenario Outline becomes one scenario per example row (`SC-4.1`, `SC-4.2`, ...). A Rule written as an EARS sentence is read as EARS too, which is how `spec.feature` and `spec.md` give the same Spec IR.
+In a `.feature` file each Rule is one requirement, and so is a Feature that has an id tag or no Rules. Tags give the ids: `@REQ-1` on a Rule, `@SC-1` on a Scenario (an id tag is a letter, a dash and a number). A scenario covers the Rule it sits in and a Feature that is a requirement, plus any requirement it names in a tag. A Scenario Outline becomes one scenario per example row (`SC-4.1`, `SC-4.2`, ...). A Rule written as an EARS sentence is read as EARS too, which is how `spec.feature` and `spec.md` give the same Spec IR.
 
 Coverage joins the spec, the tests and the run by requirement id. It lists requirements that no scenario covers first, along with scenarios that have no steps and covered ids the spec doesn't have. The plan and evidence pages show the same gaps at the top whenever the folder has a spec.
 

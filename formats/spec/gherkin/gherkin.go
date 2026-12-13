@@ -1,9 +1,9 @@
 // Package gherkin reads and writes requirements written as Gherkin (BDD)
 // .feature files, using the official Cucumber parser.
 //
-// Each Rule becomes one requirement, and so does a Feature that holds
-// scenarios directly or carries an id tag. A scenario covers the Rule or
-// Feature it sits in. Ids come from tags:
+// Each Rule becomes one requirement, and so does a Feature that has an id
+// tag or no Rules. A scenario covers the Rule it sits in and a Feature that
+// is a requirement. Ids come from tags:
 //
 //	Feature: Sync campaigns to a partner ad API
 //
@@ -29,6 +29,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -54,32 +55,34 @@ func (Format) Detect(path string) bool {
 
 // Read parses one or more .feature files into one document. A file that
 // isn't valid Gherkin gives a *spec.SyntaxError with its line and column.
+// Ids are shared across the files, so a made-up id never repeats one that
+// another file uses.
 func (Format) Read(paths []string) (*spec.Doc, error) {
 	if len(paths) == 0 {
 		return nil, fmt.Errorf("no files to read")
 	}
-	var out *spec.Doc
+	var files []file
 	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return nil, err
 		}
-		d, err := Parse(b, p)
+		gd, err := parse(b, p)
 		if err != nil {
 			return nil, err
 		}
-		if out == nil {
-			out = d
-			continue
-		}
-		out.Requirements = append(out.Requirements, d.Requirements...)
-		out.Scenarios = append(out.Scenarios, d.Scenarios...)
-		out.Issues = append(out.Issues, d.Issues...)
+		files = append(files, file{p, gd})
 	}
-	if len(paths) > 1 {
-		out.Source.Path = ""
+	return build(files), nil
+}
+
+// Parse reads one .feature file.
+func Parse(b []byte, path string) (*spec.Doc, error) {
+	gd, err := parse(b, path)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return build([]file{{path, gd}}), nil
 }
 
 var (
@@ -90,70 +93,96 @@ var (
 	paramRe = regexp.MustCompile(`<([^<>]+)>`)
 )
 
-// Parse reads one .feature file.
-func Parse(b []byte, path string) (*spec.Doc, error) {
+type file struct {
+	path string
+	gd   *messages.GherkinDocument
+}
+
+func parse(b []byte, path string) (*messages.GherkinDocument, error) {
 	gd, err := gherkin.ParseGherkinDocument(bytes.NewReader(b), (&messages.Incrementing{}).NewId)
 	if err != nil {
 		return nil, syntaxError(err, path)
 	}
-	d := &spec.Doc{Schema: spec.Schema, Source: spec.Source{Format: "gherkin", Path: path}}
-	f := gd.Feature
-	if f == nil {
-		return d, nil // an empty file, or only comments
-	}
-	d.Title = f.Name
-	r := &reader{doc: d, reqs: map[string]bool{}, next: map[string]int{}}
-	r.collectIDs(f)
+	return gd, nil
+}
 
-	var featureBG []*messages.Step
+func build(files []file) *spec.Doc {
+	d := &spec.Doc{Schema: spec.Schema, Source: spec.Source{Format: "gherkin"}}
+	if len(files) == 1 {
+		d.Source.Path = files[0].path
+	}
+	r := &reader{doc: d, reqs: map[string]bool{}, next: map[string]int{}, seen: map[string]bool{}}
+	for _, f := range files {
+		if f.gd.Feature != nil {
+			r.collectIDs(f.gd.Feature)
+		}
+	}
+	for _, f := range files {
+		if f.gd.Feature == nil {
+			continue // an empty file, or only comments
+		}
+		if d.Title == "" {
+			d.Title = f.gd.Feature.Name
+		}
+		r.feature(f.gd.Feature)
+	}
+	return d
+}
+
+// feature adds a Feature's requirements and scenarios. Each Rule is a
+// requirement; so is the Feature when it has an id tag, or when it has no
+// Rules. Scenarios cover the Rule they sit in and a Feature that is a
+// requirement. Scenarios beside Rules in an untagged Feature cover only
+// what their tags name.
+func (r *reader) feature(f *messages.Feature) {
+	if dl := gherkin.DialectsBuiltin().GetDialect(f.Language); dl != nil {
+		r.outline = dl.ScenarioOutlineKeywords()
+	}
+	var bg []*messages.Step
 	var direct []*messages.Scenario
 	var rules []*messages.Rule
 	for _, c := range f.Children {
 		switch {
 		case c.Background != nil:
-			featureBG = c.Background.Steps
+			bg = c.Background.Steps
 		case c.Scenario != nil:
 			direct = append(direct, c.Scenario)
 		case c.Rule != nil:
 			rules = append(rules, c.Rule)
 		}
 	}
-	featureID := firstID(f.Tags)
-	if featureID != "" || (len(direct) > 0 && len(rules) == 0) {
-		featureID = r.requirement(featureID, f.Name, int(f.Location.Line), "Feature")
+	var featureCovers []string
+	if id := firstID(f.Tags); id != "" || (len(direct) > 0 && len(rules) == 0) {
+		featureCovers = []string{r.requirement(id, f.Name, int(f.Location.Line), "feature")}
 	}
 	for _, sc := range direct {
-		r.scenario(sc, featureID, featureBG)
+		r.scenario(sc, featureCovers, bg)
 	}
 	for _, rule := range rules {
-		id := r.requirement(firstID(rule.Tags), rule.Name, int(rule.Location.Line), "Rule")
-		bg := featureBG
-		var scs []*messages.Scenario
+		covers := append([]string{r.requirement(firstID(rule.Tags), rule.Name, int(rule.Location.Line), "rule")}, featureCovers...)
+		ruleBG := bg
 		for _, c := range rule.Children {
-			switch {
-			case c.Background != nil:
-				bg = append(append([]*messages.Step{}, featureBG...), c.Background.Steps...)
-			case c.Scenario != nil:
-				scs = append(scs, c.Scenario)
+			if c.Background != nil {
+				ruleBG = append(append([]*messages.Step{}, bg...), c.Background.Steps...)
 			}
 		}
-		for _, sc := range scs {
-			r.scenario(sc, id, bg)
+		for _, c := range rule.Children {
+			if c.Scenario != nil {
+				r.scenario(c.Scenario, covers, ruleBG)
+			}
 		}
 	}
-	return d, nil
 }
 
 // syntaxError turns the parser's errors, which read "(line:col): message",
 // into one *spec.SyntaxError for the first of them.
 func syntaxError(err error, path string) error {
-	lines := strings.Split(err.Error(), "\n")
 	var found []*spec.SyntaxError
-	for _, l := range lines {
+	for _, l := range strings.Split(err.Error(), "\n") {
 		if m := errRe.FindStringSubmatch(strings.TrimSpace(l)); m != nil {
 			line, _ := strconv.Atoi(m[1])
 			col, _ := strconv.Atoi(m[2])
-			found = append(found, &spec.SyntaxError{Path: path, Line: line, Column: col, Message: plain(m[3])})
+			found = append(found, &spec.SyntaxError{Path: path, Line: line, Column: max(col, 1), Message: plain(m[3])})
 		}
 	}
 	if len(found) == 0 {
@@ -169,59 +198,70 @@ var tokenWords = map[string]string{
 	"#TagLine": "a tag", "#TableRow": "a table row", "#DocStringSeparator": "a doc string",
 }
 
-// plain rewrites the parser's "expected: #EOF, #StepLine, ..., got 'x'" in
-// words a person can act on.
+// plain rewrites the parser's "expected: #EOF, #StepLine, ..., got 'x'" and
+// "unexpected end of file, expected: ..." in words a person can act on.
 func plain(msg string) string {
-	want, got, ok := strings.Cut(strings.TrimPrefix(msg, "expected: "), ", got ")
-	if !ok || want == msg {
+	if want, ok := strings.CutPrefix(msg, "unexpected end of file, expected: "); ok {
+		if w := tokens(want); w != "" {
+			return "the file ends too early; expected " + w
+		}
+		return "the file ends too early"
+	}
+	rest, ok := strings.CutPrefix(msg, "expected: ")
+	if !ok {
 		return msg
 	}
+	want, got, ok := strings.Cut(rest, ", got ")
+	if !ok {
+		return msg
+	}
+	got = strings.TrimSpace(strings.Trim(got, "'"))
+	if w := tokens(want); w != "" {
+		return fmt.Sprintf("didn't expect %q here; expected %s", got, w)
+	}
+	return fmt.Sprintf("didn't expect %q here", got)
+}
+
+func tokens(list string) string {
 	var words []string
-	for _, t := range strings.Split(want, ", ") {
+	for _, t := range strings.Split(list, ", ") {
 		if w, ok := tokenWords[t]; ok {
 			words = append(words, w)
 		}
 	}
-	got = strings.TrimSpace(strings.Trim(got, "'"))
-	if len(words) == 0 {
-		return fmt.Sprintf("didn't expect %q here", got)
-	}
-	return fmt.Sprintf("didn't expect %q here; expected %s", got, strings.Join(words, ", "))
+	return strings.Join(words, ", ")
 }
 
 type reader struct {
-	doc  *spec.Doc
-	reqs map[string]bool // ids of the Rules and Features that are requirements
-	next map[string]int  // next free number per id prefix, such as REQ or SC
+	doc     *spec.Doc
+	reqs    map[string]bool // ids of the Rules and Features that are requirements
+	next    map[string]int  // next free number per id prefix, such as REQ or SC
+	seen    map[string]bool // ids already given to a requirement or scenario
+	outline []string        // the Feature's words for Scenario Outline
 }
 
 // collectIDs finds every id in use before any is made up, so a made-up id
-// never takes one that appears later in the file.
+// never takes one that appears later.
 func (r *reader) collectIDs(f *messages.Feature) {
-	note := func(tags []*messages.Tag) {
-		for _, t := range tags {
-			if m := idTagRe.FindStringSubmatch(t.Name); m != nil {
-				r.used(m[1])
-			}
+	mark := func(tags []*messages.Tag, requirement bool) {
+		l := ids(tags)
+		for _, id := range l {
+			r.used(id)
+		}
+		if requirement && len(l) > 0 {
+			r.reqs[l[0]] = true
 		}
 	}
-	reqTag := func(tags []*messages.Tag) {
-		if id := firstID(tags); id != "" {
-			r.reqs[id] = true
-		}
-	}
-	note(f.Tags)
-	reqTag(f.Tags)
+	mark(f.Tags, true)
 	for _, c := range f.Children {
 		if c.Scenario != nil {
-			note(c.Scenario.Tags)
+			mark(c.Scenario.Tags, false)
 		}
 		if c.Rule != nil {
-			note(c.Rule.Tags)
-			reqTag(c.Rule.Tags)
+			mark(c.Rule.Tags, true)
 			for _, rc := range c.Rule.Children {
 				if rc.Scenario != nil {
-					note(rc.Scenario.Tags)
+					mark(rc.Scenario.Tags, false)
 				}
 			}
 		}
@@ -236,22 +276,34 @@ func (r *reader) used(id string) {
 	}
 }
 
-func (r *reader) newID(prefix string) string {
-	if r.next[prefix] == 0 {
-		r.next[prefix] = 1
-	}
-	id := fmt.Sprintf("%s-%d", prefix, r.next[prefix])
-	r.next[prefix]++
+func (r *reader) issue(line int, id, message, fix string) {
+	r.doc.Issues = append(r.doc.Issues, spec.Issue{Line: line, ID: id, Message: message, Fix: fix})
+}
+
+// noID makes up the next free id for something untagged, with an issue
+// saying which tag to add.
+func (r *reader) noID(prefix, kind string, line int) string {
+	n := max(r.next[prefix], 1)
+	r.next[prefix] = n + 1
+	id := fmt.Sprintf("%s-%d", prefix, n)
+	r.issue(line, id, kind+" has no id", fmt.Sprintf("tag it @%s so the id stays the same when the file changes", id))
 	return id
+}
+
+// claim notes that id is taken, with an issue when something already has it.
+func (r *reader) claim(id string, line int) {
+	if r.seen[id] {
+		r.issue(line, id, "id "+id+" is used twice", "give each requirement and scenario its own id")
+	}
+	r.seen[id] = true
 }
 
 // requirement adds a Rule or Feature as a requirement and returns its id.
 func (r *reader) requirement(id, name string, line int, kind string) string {
 	if id == "" {
-		id = r.newID("REQ")
-		r.doc.Issues = append(r.doc.Issues, spec.Issue{Line: line, ID: id, Message: strings.ToLower(kind) + " has no id",
-			Fix: fmt.Sprintf("tag it @%s so the id stays the same when the file changes", id)})
+		id = r.noID("REQ", kind, line)
 	}
+	r.claim(id, line)
 	r.reqs[id] = true
 	req := spec.Requirement{ID: id, Text: strings.TrimSpace(name), Line: line}
 	if shallRe.MatchString(req.Text) {
@@ -267,75 +319,67 @@ func (r *reader) requirement(id, name string, line int, kind string) string {
 }
 
 // scenario adds a Scenario, or one per examples row of a Scenario Outline.
-func (r *reader) scenario(sc *messages.Scenario, covers string, background []*messages.Step) {
+// On top of covers, it covers each requirement its tags name; its first
+// other id tag is its own id.
+func (r *reader) scenario(sc *messages.Scenario, covers []string, background []*messages.Step) {
 	line := int(sc.Location.Line)
 	id := ""
-	var extra []string
-	for _, t := range sc.Tags {
-		m := idTagRe.FindStringSubmatch(t.Name)
+	var cov []string
+	cov = append(cov, covers...)
+	for _, t := range ids(sc.Tags) {
 		switch {
-		case m == nil:
-		case r.reqs[m[1]] || id != "":
-			extra = append(extra, m[1])
-		default:
-			id = m[1]
+		case !r.reqs[t] && id == "":
+			id = t
+		case !slices.Contains(cov, t):
+			cov = append(cov, t)
 		}
 	}
 	if id == "" {
-		id = r.newID("SC")
-		r.doc.Issues = append(r.doc.Issues, spec.Issue{Line: line, ID: id, Message: "scenario has no id",
-			Fix: fmt.Sprintf("tag it @%s so the id stays the same when the file changes", id)})
-	}
-	var cov []string
-	if covers != "" {
-		cov = append(cov, covers)
-	}
-	for _, e := range extra {
-		if e != covers {
-			cov = append(cov, e)
-		}
+		id = r.noID("SC", "scenario", line)
 	}
 	steps := append(append([]*messages.Step{}, background...), sc.Steps...)
 
-	var rows [][2][]string // header and values of each examples row
-	var rowLines []int
+	type row struct {
+		vals  map[string]string
+		pairs []string
+		line  int
+	}
+	var rows []row
 	for _, ex := range sc.Examples {
 		if ex.TableHeader == nil {
 			continue
 		}
 		head := cells(ex.TableHeader)
-		for _, row := range ex.TableBody {
-			rows = append(rows, [2][]string{head, cells(row)})
-			rowLines = append(rowLines, int(row.Location.Line))
+		for _, tr := range ex.TableBody {
+			rw := row{vals: map[string]string{}, line: int(tr.Location.Line)}
+			for j, v := range cells(tr) {
+				if j < len(head) {
+					rw.vals[head[j]] = v
+					rw.pairs = append(rw.pairs, head[j]+"="+v)
+				}
+			}
+			rows = append(rows, rw)
 		}
 	}
 	if len(rows) == 0 {
-		if len(sc.Examples) > 0 || paramRe.MatchString(sc.Name) {
-			r.doc.Issues = append(r.doc.Issues, spec.Issue{Line: line, ID: id, Message: "scenario outline has no example rows, so it was kept as written",
-				Fix: "add an Examples table with one row per case"})
+		if len(sc.Examples) > 0 || slices.Contains(r.outline, sc.Keyword) {
+			r.issue(line, id, "scenario outline has no example rows, so it was kept as written", "add an Examples table with one row per case")
 		}
 		r.add(spec.Scenario{ID: id, Title: sc.Name, Covers: cov, Line: line}, steps, nil)
 		return
 	}
-	for i, row := range rows {
-		vals := map[string]string{}
-		var pairs []string
-		for j, h := range row[0] {
-			if j < len(row[1]) {
-				vals[h] = row[1][j]
-				pairs = append(pairs, h+"="+row[1][j])
-			}
-		}
-		title := fill(sc.Name, vals)
+	for i, rw := range rows {
+		title := fill(sc.Name, rw.vals)
 		if title == sc.Name {
-			title = fmt.Sprintf("%s (%s)", sc.Name, strings.Join(pairs, ", "))
+			title = fmt.Sprintf("%s (%s)", sc.Name, strings.Join(rw.pairs, ", "))
 		}
-		r.add(spec.Scenario{ID: fmt.Sprintf("%s.%d", id, i+1), Title: title, Covers: cov, Line: rowLines[i]}, steps, vals)
+		r.add(spec.Scenario{ID: fmt.Sprintf("%s.%d", id, i+1), Title: title, Covers: cov, Line: rw.line}, steps, rw.vals)
 	}
 }
 
 // add fills a scenario's Given, When and Then from its steps and appends it.
 func (r *reader) add(sc spec.Scenario, steps []*messages.Step, vals map[string]string) {
+	r.claim(sc.ID, sc.Line)
 	var last *[]string
 	for _, st := range steps {
 		text := fill(stepText(st), vals)
@@ -391,34 +435,57 @@ func fill(s string, vals map[string]string) string {
 	})
 }
 
-func firstID(tags []*messages.Tag) string {
+// ids returns the ids among tags, in order. An id tag is a letter, a dash
+// and a number, such as @REQ-1 or @SC-4.1; @smoke and @wip are not ids.
+func ids(tags []*messages.Tag) []string {
+	var out []string
 	for _, t := range tags {
 		if m := idTagRe.FindStringSubmatch(t.Name); m != nil {
-			return m[1]
+			out = append(out, m[1])
 		}
+	}
+	return out
+}
+
+func firstID(tags []*messages.Tag) string {
+	if l := ids(tags); len(l) > 0 {
+		return l[0]
 	}
 	return ""
 }
 
 // Write renders a document as a .feature file that Parse reads back to the
 // same requirements and scenarios. Each requirement becomes a tagged Rule
-// holding the scenarios that cover it first; scenarios that cover none of
-// the requirements sit under the Feature.
+// holding the scenarios whose first cover it is, and other scenarios sit
+// under the Feature. When grouping them that way would change the order of
+// the scenarios, they all sit under the Feature with every cover as a tag,
+// and the Rules follow with no scenarios.
+//
+// Every id must be a Gherkin id tag (a letter, a dash and a number), and a
+// document with scenarios needs a requirement: a Feature holding scenarios
+// and no Rules reads back as a requirement itself.
 func (Format) Write(d *spec.Doc) ([]byte, error) {
-	var b bytes.Buffer
-	title := d.Title
-	if title == "" {
-		title = "Requirements"
+	if len(d.Requirements) == 0 && len(d.Scenarios) > 0 {
+		return nil, errors.New("a .feature file can't hold scenarios with no requirements: they would read back as covering the Feature")
 	}
-	if err := oneLine("title", title); err != nil {
-		return nil, err
-	}
-	fmt.Fprintf(&b, "Feature: %s\n", title)
-
 	reqs := map[string]bool{}
 	for _, r := range d.Requirements {
+		if err := tagID(r.ID); err != nil {
+			return nil, err
+		}
 		reqs[r.ID] = true
 	}
+	for _, sc := range d.Scenarios {
+		for _, id := range append([]string{sc.ID}, sc.Covers...) {
+			if err := tagID(id); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := oneLine("title", d.Title); err != nil {
+		return nil, err
+	}
+
 	under := map[string][]spec.Scenario{}
 	var loose []spec.Scenario
 	for _, sc := range d.Scenarios {
@@ -428,6 +495,16 @@ func (Format) Write(d *spec.Doc) ([]byte, error) {
 			loose = append(loose, sc)
 		}
 	}
+	grouped := loose
+	for _, r := range d.Requirements {
+		grouped = append(grouped[:len(grouped):len(grouped)], under[r.ID]...)
+	}
+	if !slices.EqualFunc(grouped, d.Scenarios, func(a, b spec.Scenario) bool { return a.ID == b.ID }) {
+		loose, under = d.Scenarios, nil
+	}
+
+	var b bytes.Buffer
+	b.WriteString(strings.TrimRight("Feature: "+d.Title, " ") + "\n")
 	for _, sc := range loose {
 		if err := writeScenario(&b, sc, "  ", 0); err != nil {
 			return nil, err
@@ -445,6 +522,13 @@ func (Format) Write(d *spec.Doc) ([]byte, error) {
 		}
 	}
 	return b.Bytes(), nil
+}
+
+func tagID(id string) error {
+	if !idTagRe.MatchString("@" + id) {
+		return fmt.Errorf("%q can't be a Gherkin tag: ids need a letter, a dash and a number, such as REQ-1", id)
+	}
+	return nil
 }
 
 // writeScenario writes one scenario. skip is how many of its covers the
