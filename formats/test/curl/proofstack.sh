@@ -57,7 +57,7 @@ ps_fill() {
 		json=true
 		shift
 	fi
-	jq -rn --arg s "$1" --argjson json "$json" --slurpfile v "$PS_VARS" '$v[0] as $v | $s | gsub("\\{\\{\\s*(?<k>[A-Za-z_][A-Za-z0-9_.-]*)\\s*\\}\\}"; if $v[.k] == null then error("variable \(.k) is not set") else ($v[.k] | tostring | if $json then tojson | .[1:-1] else . end) end)' 2>"$PS_STEP/fill.err"
+	jq -jn --arg s "$1" --argjson json "$json" --slurpfile v "$PS_VARS" '$v[0] as $v | $s | gsub("\\{\\{\\s*(?<k>[A-Za-z_][A-Za-z0-9_.-]*)\\s*\\}\\}"; if $v[.k] == null then error("variable \(.k) is not set") else ($v[.k] | tostring | if $json then tojson | .[1:-1] else . end) end)' 2>"$PS_STEP/fill.err"
 }
 
 ps_fill_failed() { ps_fail "$(sed -e 's/^jq: error[^:]*: //' "$PS_STEP/fill.err" | head -n 1)"; }
@@ -72,7 +72,9 @@ ps_request() {
 	[ "$method" != HEAD ] || how=(--head) # -X HEAD would wait for a body that never comes
 	local args=(-sS "${how[@]}" -D "$PS_STEP/headers" -o "$PS_STEP/body" -w '%{http_code} %{time_total}' --max-time "${PROOFSTACK_TIMEOUT:-30}")
 	while [ $# -gt 1 ]; do
-		if [ "$1" = --json ]; then v="$(ps_fill --json "$2")"; else v="$(ps_fill "$2")"; fi || { ps_fill_failed; return 0; }
+		# The dot keeps a body's last newline, which $(...) would drop.
+		if [ "$1" = --json ]; then v="$(ps_fill --json "$2" && echo .)"; else v="$(ps_fill "$2" && echo .)"; fi || { ps_fill_failed; return 0; }
+		v="${v%.}"
 		case "$1" in
 		--header) args+=(-H "$v") ;;
 		--query) q="$q&$(jq -rn --arg kv "$v" '$kv | capture("^(?<k>[^=]*)=?(?<v>.*)$") | "\(.k | @uri)=\(.v | @uri)"')" ;;
@@ -162,7 +164,10 @@ ps_expect() {
 				elif \$e == \"collection\" then (\$a | type) == \"array\" or (\$a | type) == \"object\"
 				else (\$a | type) == \$e end
 			else false end;
-		actual as \$a | {status: (if ok(\$a) != \$not then \"passed\" else \"failed\" end), actual: \$a}
+		def sized: (type as \$t | [\"string\", \"array\", \"object\"] | index(\$t)) != null;
+		# For count and is_empty the actual value is the size, as Hurl reports it.
+		def shown(\$a): if (\$op == \"count\" or \$op == \"is_empty\") and (\$a | sized) then \$a | length else \$a end;
+		actual as \$a | {status: (if ok(\$a) != \$not then \"passed\" else \"failed\" end), actual: shown(\$a)}
 	" "$PS_STEP/response.json" >>"$PS_STEP/checks" 2>"$PS_STEP/check.err" ||
 		{ echo '{"status":"failed","message":"the check could not run"}' >>"$PS_STEP/checks"; }
 }

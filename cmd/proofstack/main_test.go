@@ -180,6 +180,8 @@ func TestJSONEveryCommand(t *testing.T) {
 		{[]string{"validate", filepath.Join(dir, "spec.md")}, 2},
 		{[]string{"spec", "read", badFeature}, 2},
 		{[]string{"spec", "read", "--from", "rst", badFeature}, 2},
+		{[]string{"conformance"}, 2},
+		{[]string{"conformance", "--format", "playwright"}, 2},
 	}
 	for _, c := range cases {
 		args := append([]string{"--json"}, c.args...)

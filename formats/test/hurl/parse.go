@@ -395,7 +395,12 @@ func parseEntry(lines []string, base int) Step {
 			section = mm[1]
 			continue
 		}
-		if !inResponse && section == "" && len(body) == 0 {
+		// The body comes after the headers and any request sections.
+		if !inResponse && len(body) == 0 {
+			if inner, ok := oneLineString(t); ok {
+				body, st.BodyKind = append(body, inner), "oneline"
+				continue
+			}
 			if strings.HasPrefix(t, "```") {
 				fence = true
 				st.BodyKind = strings.TrimSpace(strings.TrimPrefix(t, "```"))
@@ -694,3 +699,36 @@ func valueKind(v string) string {
 	}
 	return "other"
 }
+
+// oneLineString is the text of a Hurl one-line string body: `text`, with
+// its escapes undone.
+func oneLineString(t string) (string, bool) {
+	if len(t) < 2 || t[0] != '`' || t[len(t)-1] != '`' || strings.HasPrefix(t, "```") {
+		return "", false
+	}
+	var out strings.Builder
+	inner := t[1 : len(t)-1]
+	for i := 0; i < len(inner); i++ {
+		switch c := inner[i]; c {
+		case '`':
+			return "", false
+		case '\\':
+			if i+1 == len(inner) {
+				return "", false
+			}
+			i++
+			e, ok := oneLineEscapes[inner[i]]
+			if !ok {
+				return "", false
+			}
+			out.WriteByte(e)
+		default:
+			out.WriteByte(c)
+		}
+	}
+	return out.String(), true
+}
+
+// oneLineEscapes are the escapes a Hurl one-line string can hold, and what
+// each sends.
+var oneLineEscapes = map[byte]byte{'\\': '\\', '`': '`', '"': '"', '#': '#', 'n': '\n', 'r': '\r', 't': '\t', 'b': '\b', 'f': '\f'}

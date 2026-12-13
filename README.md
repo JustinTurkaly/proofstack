@@ -70,6 +70,9 @@ go run ./cmd/proofstack run --html evidence.html results.xml
 
 # is every requirement tested, and did it pass? exits 1 if anything is uncovered
 go run ./cmd/proofstack coverage --run examples/campaign-sync/.proofstack/run.json examples/campaign-sync
+
+# hold a back end to the conformance suite; exits 1 on any problem
+go run ./cmd/proofstack conformance --format curl
 ```
 
 The evidence page is one HTML file with no scripts and nothing loaded from elsewhere, so it can be attached anywhere. It opens with every failing step, each linked, then shows each scenario with a mark on every step. A failed check reads "expected … Got …" beside the response that came back, a skipped step names the step that stopped it, and secret values show as `••••`.
@@ -132,12 +135,18 @@ POST {{base_url}}/v1/campaign-syncs
 - `# @scenario SC-1 covers=REQ-1` and `# @step SC-1.1 covers=REQ-1` lines set ids and the requirements a scenario or step covers. `proofstack emit` writes them; without them, ids are numbered.
 - `vars.env` (or `.env.test`) holds `name=value` lines passed to Hurl. `base_url` is shown in the header.
 
+### Conformance
+
+Every back end says what it can do in its caps: step kinds, expect subjects, operators, types, captures, and features like `not` and retry. `proofstack conformance --format NAME` holds it to that. It takes a kitchen-sink plan that uses everything a back end might claim and keeps the scenarios the caps cover. It emits them, reads them back and checks the plan comes back the same. Then it runs them against a built-in mock API twice, once where every check should pass and once where every check should fail, and compares each step's status, tries, captures and actual values with the expected results. A claim passes only when a scenario that uses it held up, so a back end that claims more than it does fails and the problem names the claim. Hurl and curl both pass, and CI runs the suite on both.
+
 ## Layout
 
 ```
 cmd/proofstack/          the CLI
 core/spec/ core/plan/ core/run/   the three models and their checks
+core/backend/            the interface every test format implements: caps, emit, read, run
 core/render/             plan pages (embedded templates)
+conformance/             kitchen-sink plan, mock API and expected results every back end must match
 schema/                  JSON Schemas for the models, and the validator
 formats/spec/ears/       EARS front end: Markdown to Spec IR and back
 formats/spec/gherkin/    Gherkin front end: .feature files to Spec IR and back (official Cucumber parser)

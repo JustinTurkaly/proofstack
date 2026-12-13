@@ -1,0 +1,284 @@
+{
+  "pass": {
+    "KS-5.1": {
+      "status": "passed",
+      "captures": {
+        "token": "\u2022\u2022\u2022\u2022",
+        "next": "/next"
+      }
+    },
+    "KS-6.1": {
+      "status": "passed",
+      "captures": {
+        "code": "200",
+        "body": "hello conformance"
+      }
+    },
+    "KS-7.1": {
+      "status": "passed",
+      "tries": 3
+    }
+  },
+  "fail": {
+    "KS-1.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": "zeta"
+        },
+        {
+          "status": "failed",
+          "actual": "zeta"
+        },
+        {
+          "status": "failed",
+          "actual": "zeta"
+        },
+        {
+          "status": "failed",
+          "actual": "zeta"
+        },
+        {
+          "status": "failed",
+          "actual": "zeta"
+        },
+        {
+          "status": "failed",
+          "actual": "zeta"
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": "goodbye"
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "passed"
+        }
+      ]
+    },
+    "KS-2.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": "Bot"
+        },
+        {
+          "status": "failed",
+          "actual": false
+        },
+        {
+          "status": "failed",
+          "actual": 2
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": 9
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": 9
+        },
+        {
+          "status": "failed",
+          "actual": 1
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": 2
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": 1
+        },
+        {
+          "status": "failed",
+          "actual": 1
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": 1
+        },
+        {
+          "status": "failed",
+          "actual": "Bot"
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": "Bot"
+        },
+        {
+          "status": "failed",
+          "actual": "Bot"
+        }
+      ]
+    },
+    "KS-3.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": "x"
+        },
+        {
+          "status": "failed",
+          "actual": []
+        },
+        {
+          "status": "failed",
+          "actual": 0
+        }
+      ]
+    },
+    "KS-4.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": "wrong"
+        },
+        {
+          "status": "failed",
+          "actual": "wrong"
+        },
+        {
+          "status": "failed",
+          "actual": "wrong"
+        },
+        {
+          "status": "failed",
+          "actual": "wrong"
+        }
+      ]
+    },
+    "KS-4.2": {
+      "status": "skipped"
+    },
+    "KS-4.3": {
+      "status": "skipped"
+    },
+    "KS-4.4": {
+      "status": "skipped"
+    },
+    "KS-4.5": {
+      "status": "skipped"
+    },
+    "KS-5.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": "\u2022\u2022\u2022\u2022"
+        }
+      ]
+    },
+    "KS-5.2": {
+      "status": "skipped"
+    },
+    "KS-6.2": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "failed",
+          "actual": "wrong"
+        },
+        {
+          "status": "failed",
+          "actual": "wrong"
+        },
+        {
+          "status": "failed",
+          "actual": "wrong"
+        }
+      ]
+    },
+    "KS-7.1": {
+      "status": "failed",
+      "tries": 4,
+      "expects": [
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": false
+        }
+      ]
+    },
+    "KS-8.2": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "failed",
+          "actual": "pending"
+        }
+      ]
+    },
+    "KS-9.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": 7
+        }
+      ]
+    },
+    "KS-9.2": {
+      "status": "skipped"
+    },
+    "KS-10.1": {
+      "status": "failed"
+    }
+  }
+}

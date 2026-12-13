@@ -21,28 +21,6 @@ const Runtime = "proofstack.sh"
 //go:embed proofstack.sh
 var runtime []byte
 
-// File is one file Emit writes.
-type File struct {
-	Name string
-	Data []byte
-	Exec bool // a script to mark executable
-}
-
-// Gap is something in a plan that the curl back end can't express.
-type Gap struct {
-	Scenario string `json:"scenario"`
-	Step     string `json:"step,omitempty"`
-	Message  string `json:"message"`
-}
-
-func (g Gap) String() string {
-	where := g.Scenario
-	if g.Step != "" {
-		where = g.Step
-	}
-	return where + ": " + g.Message
-}
-
 // Emit turns a plan into one script per scenario, plus the runtime and
 // proofstack.json. A scenario with anything curl can't express gets no
 // script; its gaps say why.

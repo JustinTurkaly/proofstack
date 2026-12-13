@@ -11,27 +11,6 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/plan"
 )
 
-// File is one file Emit writes.
-type File struct {
-	Name string
-	Data []byte
-}
-
-// Gap is something in a plan that Hurl can't express.
-type Gap struct {
-	Scenario string `json:"scenario"`
-	Step     string `json:"step,omitempty"`
-	Message  string `json:"message"`
-}
-
-func (g Gap) String() string {
-	where := g.Scenario
-	if g.Step != "" {
-		where = g.Step
-	}
-	return where + ": " + g.Message
-}
-
 // Emit turns a plan into one .hurl file per scenario, plus proofstack.json.
 // A scenario with anything Hurl can't express gets no file; its gaps say why.
 func Emit(p *plan.Plan) ([]File, []Gap) {
@@ -88,6 +67,10 @@ func metaComment(kind, id string, covers []string) string {
 }
 
 func oneLine(s string) bool { return !strings.ContainsAny(s, "\r\n") }
+
+// oneLineEscaper escapes text for a Hurl one-line string, which reads a
+// backslash as the start of an escape.
+var oneLineEscaper = strings.NewReplacer(`\`, `\\`, "`", "\\`")
 
 func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 	var b bytes.Buffer
@@ -169,10 +152,18 @@ func emitHTTP(b *bytes.Buffer, st plan.Step) []string {
 			b.Write(out.Bytes())
 			b.WriteString("\n")
 		case r.Body.Text != "":
-			if strings.Contains(r.Body.Text, "```") {
-				gaps = append(gaps, "a text body can't contain ```")
+			text := r.Body.Text
+			switch {
+			case oneLine(text):
+				b.WriteString("`" + oneLineEscaper.Replace(text) + "`\n")
+			case strings.HasPrefix(text, "```") || strings.Contains(text, "\n```"):
+				gaps = append(gaps, "a multi-line text body can't have a line that starts with ```")
+			case strings.HasSuffix(text, "\n"):
+				// A multi-line string sends a newline after its last line.
+				b.WriteString("```\n" + strings.TrimSuffix(text, "\n") + "\n```\n")
+			default:
+				gaps = append(gaps, "Hurl ends a multi-line text body with a newline, so this one must end with one too")
 			}
-			b.WriteString("```\n" + r.Body.Text + "\n```\n")
 		}
 	}
 

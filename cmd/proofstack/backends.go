@@ -8,26 +8,31 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 )
 
-// testFormats are the back ends this build can write, read and run.
+// backends are the test formats this build can write, read and run.
+var backends = map[string]backend.Backend{
+	"hurl": hurl.Backend{},
+	"curl": curl.Backend{},
+}
+
+// testFormats is the names of the backends, in the order help shows them.
 var testFormats = []string{"hurl", "curl"}
 
 // errNoTests means a folder holds no tests of any format.
 var errNoTests = errors.New("no tests (.hurl files or curl .sh scripts)")
 
-// testFormat checks a --to or --from value.
-func testFormat(name string) error {
-	for _, f := range testFormats {
-		if name == f {
-			return nil
-		}
+// testFormat checks a --to, --from or --format value.
+func testFormat(name string) (backend.Backend, error) {
+	if b, ok := backends[name]; ok {
+		return b, nil
 	}
-	return badInput("this build knows "+strings.Join(testFormats, " and "), "unknown test format %q", name)
+	return nil, badInput("this build knows "+strings.Join(testFormats, " and "), "unknown test format %q", name)
 }
 
 // folderFormat tells which back end wrote a test folder.
@@ -56,55 +61,11 @@ func readTestPlan(dir, from string) (*plan.Plan, error) {
 			return nil, err
 		}
 	}
-	if from == "curl" {
-		return curl.ReadPlan(dir)
+	b, err := testFormat(from)
+	if err != nil {
+		return nil, err
 	}
-	return hurl.ReadPlan(dir)
-}
-
-// gap is one thing a back end can't express, for emit's output.
-type gap struct {
-	Scenario string `json:"scenario"`
-	Step     string `json:"step,omitempty"`
-	Message  string `json:"message"`
-}
-
-func (g gap) String() string {
-	where := g.Scenario
-	if g.Step != "" {
-		where = g.Step
-	}
-	return where + ": " + g.Message
-}
-
-// outFile is one file emit writes.
-type outFile struct {
-	name string
-	data []byte
-	exec bool
-}
-
-func emitTo(format string, p *plan.Plan) ([]outFile, []gap) {
-	var files []outFile
-	gaps := []gap{}
-	if format == "curl" {
-		fs, gs := curl.Emit(p)
-		for _, f := range fs {
-			files = append(files, outFile{f.Name, f.Data, f.Exec})
-		}
-		for _, g := range gs {
-			gaps = append(gaps, gap(g))
-		}
-		return files, gaps
-	}
-	fs, gs := hurl.Emit(p)
-	for _, f := range fs {
-		files = append(files, outFile{name: f.Name, data: f.Data})
-	}
-	for _, g := range gs {
-		gaps = append(gaps, gap(g))
-	}
-	return files, gaps
+	return b.Read(dir)
 }
 
 // folderRun is a finished run of a test folder, whatever its format.

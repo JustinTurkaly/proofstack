@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core"
+	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/render"
 	"github.com/JustinTurkaly/proofstack/core/run"
@@ -27,7 +28,8 @@ func (a *app) emit(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := testFormat(*to); err != nil {
+	be, err := testFormat(*to)
+	if err != nil {
 		return err
 	}
 	if len(files) != 1 {
@@ -48,24 +50,16 @@ func (a *app) emit(args []string) error {
 	if err := readJSONFile(files[0], plan.Schema, &p); err != nil {
 		return err
 	}
-	written, gaps := emitTo(*to, &p)
-	if err := os.MkdirAll(*out, 0o755); err != nil {
+	written, gaps := be.Emit(&p)
+	if gaps == nil {
+		gaps = []backend.Gap{}
+	}
+	if err := backend.Write(*out, written); err != nil {
 		return err
 	}
 	names := []string{}
 	for _, f := range written {
-		path := filepath.Join(*out, f.name)
-		mode := os.FileMode(0o644)
-		if f.exec {
-			mode = 0o755
-		}
-		if err := os.WriteFile(path, f.data, mode); err != nil {
-			return err
-		}
-		if err := os.Chmod(path, mode); err != nil { // WriteFile keeps an existing file's mode
-			return err
-		}
-		names = append(names, path)
+		names = append(names, filepath.Join(*out, f.Name))
 	}
 	err = a.result(map[string]any{"dir": *out, "files": names, "gaps": gaps}, func(w io.Writer) {
 		for _, n := range names {
@@ -89,7 +83,7 @@ func (a *app) read(args []string) error {
 		return err
 	}
 	if *from != "" {
-		if err := testFormat(*from); err != nil {
+		if _, err := testFormat(*from); err != nil {
 			return err
 		}
 	}

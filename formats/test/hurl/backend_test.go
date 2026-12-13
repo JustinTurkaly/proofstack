@@ -95,7 +95,7 @@ func TestEmitReadRoundTrip(t *testing.T) {
 					},
 					Capture: []plan.Capture{{Name: "first", Subject: "json", Path: "$.items[0].id"}}},
 				{ID: "SC-1.2", Kind: plan.KindHTTP, Name: "Post text",
-					Request: &plan.Request{Method: "POST", URL: "{{base_url}}/notes", Body: &plan.Body{Text: "hello\nworld"}},
+					Request: &plan.Request{Method: "POST", URL: "{{base_url}}/notes", Body: &plan.Body{Text: "hello\nworld\n"}},
 					Expect:  []plan.Expect{{Subject: "status", Op: "equals", Value: rawJSON("201")}}},
 				{ID: "SC-1.3", Kind: plan.KindNative, Name: "Something only Hurl says",
 					Native: &plan.Native{Format: "hurl", Code: "GET {{base_url}}/raw\n[Cookies]\nsession: abc\nHTTP 200\n[Asserts]\nbytes count > 0"}},
