@@ -11,8 +11,11 @@
 # Optional repo variables:
 #   CLOUDFLARE_PROJECT     the Pages project name (default: proofstack); the
 #                          workflow creates the project if it doesn't exist
-#   PROOFSTACK_SITE_URL    the site's address, if you use a custom domain
-#                          (default: https://PROJECT.pages.dev)
+#   PROOFSTACK_SITE_URL    the site's address (default: https://PROJECT.pages.dev);
+#                          set it if Cloudflare gave the project another
+#                          address, or you use a custom domain
+# The secrets are given only to the steps that talk to Cloudflare, so the
+# example's tests never see them.
 #
 # As written, it builds the site from the campaign-sync example, like
 # pages.yml. In your own repo, replace the "Build the site" step with your
@@ -38,10 +41,11 @@ jobs:
       HURL_VERSION: 8.0.1
       WRANGLER_VERSION: 4
       PROJECT: ${{ vars.CLOUDFLARE_PROJECT || 'proofstack' }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - name: Check the Cloudflare secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           missing=""
           [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
@@ -88,7 +92,7 @@ jobs:
       - name: Build the site
         id: site
         env:
-          BASE_URL: ${{ vars.PROOFSTACK_SITE_URL || format('https://{0}.pages.dev', vars.CLOUDFLARE_PROJECT || 'proofstack') }}
+          BASE_URL: ${{ vars.PROOFSTACK_SITE_URL || format('https://{0}.pages.dev', env.PROJECT) }}
         run: |
           mkdir -p out
           proofstack plan -o out/plan.html examples/campaign-sync
@@ -104,6 +108,9 @@ jobs:
           key: cloudflare-site-${{ github.run_id }}
 
       - name: Create the Pages project if it doesn't exist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if out=$(npx --yes "wrangler@${WRANGLER_VERSION}" pages project create "$PROJECT" --production-branch main 2>&1); then
             echo "Created Pages project $PROJECT."
@@ -114,7 +121,10 @@ jobs:
           fi
 
       - name: Deploy
-        run: npx --yes "wrangler@${WRANGLER_VERSION}" pages deploy _site --project-name "$PROJECT" --branch main --commit-hash "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes "wrangler@${WRANGLER_VERSION}" pages deploy _site --project-name "$PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
 
       - name: Fail if the run failed
         if: steps.site.outputs.code != '0'

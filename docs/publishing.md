@@ -82,5 +82,11 @@ site is public unless you put Cloudflare Access in front of it (free for up to
    default `proofstack`) and `PROOFSTACK_SITE_URL` (only for a custom domain;
    the default is `https://PROJECT.pages.dev`).
 4. Run the workflow. It creates the Pages project the first time, publishes
-   into `_site` restored from the Actions cache, and deploys it.
+   into `_site` restored from the Actions cache, and deploys it to the
+   project's `main` branch, which is production.
+5. After the first run, check the project's address in Cloudflare. A
+   `*.pages.dev` name is shared across all of Cloudflare, so if `proofstack`
+   is taken you get one with a suffix; set `PROOFSTACK_SITE_URL` to it so the
+   links in the pages are right. If you made the project yourself with
+   another production branch, deploys to `main` show up as previews.
 
