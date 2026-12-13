@@ -125,6 +125,9 @@ jobs:
           proofstack run -o out/run.json --html out/evidence.html --commit "$COMMIT" examples/campaign-sync || code=$?
           # The JSON names each page's path in the site, for the links.
           proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html | tee out/published.json
+          # every spec format by every test format, at /formats/
+          rm -rf _site/formats
+          PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - name: Save the site folder
@@ -179,6 +182,7 @@ jobs:
             echo
             jq -r --arg site "$SITE" '.pages[] | "- **\((.kind[0:1] | ascii_upcase) + .kind[1:])**: \($site)/\(.url)"' out/published.json
             echo "- **Ticket index**: $SITE/$(jq -r .index out/published.json)"
+            echo "- **Every spec format by every test format**: $SITE/formats/"
             echo
             if [ "${{ steps.site.outputs.code }}" = 0 ]; then echo "The run passed."; else echo "The run failed; the evidence page shows where."; fi
             echo "Built from ${COMMIT:0:7}."

@@ -209,6 +209,13 @@ jobs:
           cmp out/plan.html out/site/DEMO-142/plan.html
           grep -q 'href="DEMO-142/index.html"' out/site/index.html
 
+      - name: Build the docs site, every spec format by every test format
+        run: |
+          export PATH="$PATH:$PWD/examples/plugins/pyhttp"
+          go run ./tools/docsite -proofstack "$(command -v proofstack)" -o out/docs-site
+          for p in ears-hurl ears-curl ears-pyhttp gherkin-hurl gherkin-curl gherkin-pyhttp; do test -s "out/docs-site/pairs/$p.html"; done
+          grep -q 'Both spec formats read to the same Spec IR' out/docs-site/index.html
+
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
