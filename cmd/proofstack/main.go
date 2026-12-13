@@ -258,7 +258,7 @@ func asCLIError(err error) *cliError {
 	case errors.Is(err, curl.ErrNoTools):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install bash, curl and jq and make sure they are on PATH"}
 	case errors.Is(err, backend.ErrToolMissing):
-		return &cliError{Code: 3, Message: err.Error(), Fix: "install what the plugin needs; its error above says what"}
+		return &cliError{Code: 3, Message: err.Error(), Fix: "install what the plugin needs; the message says what"}
 	case errors.As(err, &pluginErr):
 		return &cliError{Code: 2, Message: err.Error(),
 			Fix: fmt.Sprintf("run %s%s %s yourself to see what it does; docs/plugins.md is the protocol", plugin.Prefix, pluginErr.Plugin, pluginErr.Command)}

@@ -9,12 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
@@ -26,6 +28,15 @@ const Protocol = 1
 
 // Prefix starts every plugin's file name.
 const Prefix = "proofstack-"
+
+// FormatFile is the file emit writes beside a plugin's files, holding the
+// format's name, so later commands know which plugin reads and runs the
+// folder. A plugin may not write a file by this name itself.
+const FormatFile = ".proofstack-format"
+
+// capsTimeout bounds the caps call, so one stuck plugin on PATH can't hang
+// proofstack formats.
+const capsTimeout = 10 * time.Second
 
 // reName is what a format name may be.
 var reName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
@@ -59,6 +70,8 @@ func Load(ctx context.Context, name, path string) (*Plugin, error) {
 		Protocol int       `json:"protocol"`
 		Caps     plan.Caps `json:"caps"`
 	}
+	ctx, cancel := context.WithTimeout(ctx, capsTimeout)
+	defer cancel()
 	if err := p.call(ctx, "caps", nil, nil, &out); err != nil {
 		return nil, err
 	}
@@ -76,11 +89,15 @@ type Found struct {
 }
 
 // List finds every proofstack-NAME executable on PATH, first one per name,
-// sorted by name.
+// sorted by name. Relative PATH entries such as "." are skipped, as
+// exec.LookPath does, so a plugin in the current folder never runs.
 func List() []Found {
 	seen := map[string]bool{}
 	var out []Found
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue
@@ -118,73 +135,78 @@ type emitted struct {
 
 // Emit sends the plan on stdin and takes back files and gaps. A plugin
 // that fails gives every scenario the same gap, so nothing is dropped
-// without a word.
+// without a word; EmitPlan returns the failure instead.
 func (p *Plugin) Emit(pl *plan.Plan) ([]backend.File, []backend.Gap) {
-	var out emitted
-	err := p.call(context.Background(), "emit", nil, pl, &out)
-	if err == nil {
-		err = checkNames(p, &out)
-	}
+	files, gaps, err := p.EmitPlan(pl)
 	if err != nil {
-		var gaps []backend.Gap
+		gaps = nil
 		for _, sc := range pl.Scenarios {
 			gaps = append(gaps, backend.Gap{Scenario: sc.ID, Message: err.Error()})
 		}
-		return nil, gaps
+	}
+	return files, gaps
+}
+
+// EmitPlan is Emit with the plugin's failure, such as a missing tool, kept
+// as an error.
+func (p *Plugin) EmitPlan(pl *plan.Plan) ([]backend.File, []backend.Gap, error) {
+	var out emitted
+	if err := p.call(context.Background(), "emit", nil, pl, &out); err != nil {
+		return nil, nil, err
 	}
 	files := make([]backend.File, 0, len(out.Files))
 	for _, f := range out.Files {
+		if !plainName(f.Name) {
+			return nil, nil, p.fail("emit", fmt.Sprintf("file name %q is not a plain file name", f.Name), nil)
+		}
 		files = append(files, backend.File{Name: f.Name, Data: []byte(f.Content), Exec: f.Exec})
 	}
-	return files, out.Gaps
+	return files, out.Gaps, nil
 }
 
-// checkNames keeps a plugin's files inside the folder they are written to.
-func checkNames(p *Plugin, out *emitted) error {
-	for _, f := range out.Files {
-		if f.Name == "" || f.Name != filepath.Base(f.Name) || f.Name == "." || f.Name == ".." || strings.ContainsAny(f.Name, `/\`) {
-			return p.fail("emit", fmt.Sprintf("file name %q is not a plain file name", f.Name), nil)
-		}
-	}
-	return nil
+// plainName keeps a plugin's files inside the folder they are written to,
+// and off the name Proofstack keeps for itself.
+func plainName(n string) bool {
+	return filepath.IsLocal(n) && n == filepath.Base(n) && !strings.Contains(n, `\`) && n != FormatFile
 }
 
 // Read asks the plugin to parse a folder back into Plan IR.
 func (p *Plugin) Read(dir string) (*plan.Plan, error) {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return nil, err
-	}
 	var out plan.Plan
-	if err := p.call(context.Background(), "parse", []string{abs}, nil, &out); err != nil {
+	if err := p.callDir(context.Background(), "parse", dir, nil, &out, &out.Schema, plan.Schema); err != nil {
 		return nil, err
-	}
-	if out.Schema != plan.Schema {
-		return nil, p.fail("parse", fmt.Sprintf("answered with schema %q, not %q", out.Schema, plan.Schema), nil)
 	}
 	return &out, nil
 }
 
 // Run asks the plugin to run a folder with vars set.
 func (p *Plugin) Run(ctx context.Context, dir string, vars map[string]string) (*run.Report, error) {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return nil, err
-	}
 	if vars == nil {
 		vars = map[string]string{}
 	}
 	var out run.Report
-	if err := p.call(ctx, "run", []string{abs}, map[string]any{"vars": vars}, &out); err != nil {
+	if err := p.callDir(ctx, "run", dir, map[string]any{"vars": vars}, &out, &out.Schema, run.Schema); err != nil {
 		return nil, err
-	}
-	if out.Schema != run.Schema {
-		return nil, p.fail("run", fmt.Sprintf("answered with schema %q, not %q", out.Schema, run.Schema), nil)
 	}
 	if errs := run.Check(&out); len(errs) > 0 {
 		return nil, p.fail("run", fmt.Sprintf("answered with Run IR that doesn't add up: %s: %s", errs[0].Path, errs[0].Message), nil)
 	}
 	return &out, nil
+}
+
+// callDir runs a subcommand on a folder and checks the schema it answered with.
+func (p *Plugin) callDir(ctx context.Context, cmd, dir string, in, out any, schema *string, want string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if err := p.call(ctx, cmd, []string{abs}, in, out); err != nil {
+		return err
+	}
+	if *schema != want {
+		return p.fail(cmd, fmt.Sprintf("answered with schema %q, not %q", *schema, want), nil)
+	}
+	return nil
 }
 
 // Error is a plugin that failed or answered with something that isn't the
@@ -233,7 +255,7 @@ func (p *Plugin) call(ctx context.Context, cmd string, args []string, in, out an
 	if err := dec.Decode(out); err != nil {
 		return p.fail(cmd, "answered with invalid JSON: "+err.Error(), stderr.Bytes())
 	}
-	if dec.More() {
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		return p.fail(cmd, "answered with more than one JSON document", stderr.Bytes())
 	}
 	return nil

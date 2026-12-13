@@ -29,20 +29,12 @@ CAPS = {
     "kinds": ["http"],
     "subjects": ["header", "json", "status", "text"],
     "ops": ["contains", "equals", "exists"],
-    "types": [],
-    "captures": [],
-    "features": [],
 }
 
 
 def fail(message, code=2):
     print("proofstack-pyhttp: " + message, file=sys.stderr)
     sys.exit(code)
-
-
-def py(value):
-    """A Python literal for a JSON value."""
-    return repr(value)
 
 
 def step_gaps(step):
@@ -65,45 +57,49 @@ def step_gaps(step):
 
 def write_scenario(sc):
     """The script for one scenario. parse writes it again to spot edits."""
+    # The plan line is written with sorted keys, so the code must be too,
+    # or parse would read a fresh file as edited.
+    sc = json.loads(json.dumps(sc, sort_keys=True))
     lines = [
         "#!/usr/bin/env python3",
-        "# %s: %s" % (sc["id"], sc["title"].replace("\n", " ")),
+        # json.dumps keeps the title on one line whatever it holds
+        "# %s: %s" % (json.dumps(sc["id"]), json.dumps(sc["title"])),
         "# Written by proofstack-pyhttp from Plan IR. Run it with python3; set vars in PROOFSTACK_VARS.",
         "# plan: " + json.dumps(sc, sort_keys=True, ensure_ascii=True),
         "import os, sys",
         "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))",
         "from pyhttp_runtime import Scenario",
         "",
-        "s = Scenario(%s, %s)" % (py(sc["id"]), py(sc["title"])),
+        "s = Scenario(%s, %s)" % (repr(sc["id"]), repr(sc["title"])),
     ]
     for st in sc["steps"]:
         req = st["request"]
-        args = [py(st["id"]), py(st["name"]), py(req["method"]), py(req["url"])]
+        args = [repr(st["id"]), repr(st["name"]), repr(req["method"]), repr(req["url"])]
         if req.get("headers"):
-            args.append("headers=%s" % py([(h["name"], h["value"]) for h in req["headers"]]))
+            args.append("headers=%s" % repr([(h["name"], h["value"]) for h in req["headers"]]))
         if req.get("query"):
-            args.append("query=%s" % py([(q["name"], q["value"]) for q in req["query"]]))
+            args.append("query=%s" % repr([(q["name"], q["value"]) for q in req["query"]]))
         body = req.get("body") or {}
         if "json" in body:
-            args.append("json_body=%s" % py(body["json"]))
+            args.append("json_body=%s" % repr(body["json"]))
         elif body.get("text"):
-            args.append("text_body=%s" % py(body["text"]))
+            args.append("text_body=%s" % repr(body["text"]))
         lines.append("")
         lines.append("s.step(%s)" % ", ".join(args))
         for exp in st.get("expect", []):
-            eargs = [py(exp["subject"]), py(exp["op"])]
+            eargs = [repr(exp["subject"]), repr(exp["op"])]
             if "value" in exp:
-                eargs.append(py(exp["value"]))
+                eargs.append(repr(exp["value"]))
             for key in ("name", "path"):
                 if exp.get(key):
-                    eargs.append("%s=%s" % (key, py(exp[key])))
+                    eargs.append("%s=%s" % (key, repr(exp[key])))
             lines.append("s.expect(%s)" % ", ".join(eargs))
     lines += ["", "s.done()", ""]
     return "\n".join(lines)
 
 
 def file_name(index, sc):
-    return "%02d-%s.py" % (index + 1, re.sub(r"[^a-z0-9]+", "-", sc["id"].lower()).strip("-"))
+    return "%03d-%s.py" % (index + 1, re.sub(r"[^a-z0-9]+", "-", sc["id"].lower()).strip("-"))
 
 
 def emit():
@@ -116,6 +112,9 @@ def emit():
             continue
         files.append({"name": file_name(len(files), sc), "content": write_scenario(sc), "exec": True})
     meta = {k: v for k, v in plan.items() if k != "scenarios"}
+    # Secret values never go into a file.
+    if "vars" in meta:
+        meta["vars"] = [dict(v, value="") if v.get("secret") else v for v in meta["vars"]]
     files.append({"name": META, "content": json.dumps(meta, indent=2) + "\n"})
     with open(os.path.join(HERE, RUNTIME)) as f:
         files.append({"name": RUNTIME, "content": f.read()})

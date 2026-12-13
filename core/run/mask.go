@@ -81,3 +81,18 @@ func (m *Masker) Errors(r *Report) {
 		}
 	}
 }
+
+// Report masks secrets anywhere in a report another program wrote, such as
+// a plugin, which may not know which values are secret.
+func (m *Masker) Report(r *Report) error {
+	b, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	var out Report
+	if err := json.Unmarshal([]byte(m.Text(string(b))), &out); err != nil {
+		return err
+	}
+	*r = out
+	return nil
+}

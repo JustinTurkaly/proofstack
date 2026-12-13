@@ -110,3 +110,41 @@ func TestListAndNotFound(t *testing.T) {
 		t.Errorf("a name with a path got %v, want ErrNotFound", err)
 	}
 }
+
+func TestTrailingDataAndReservedName(t *testing.T) {
+	fake(t, "trailing", `echo '{"schema":"proofstack.plan/v1"}}'`)
+	if _, err := find(t, "trailing").Read(t.TempDir()); err == nil || !strings.Contains(err.Error(), "more than one") {
+		t.Errorf("got %v, want trailing data refused", err)
+	}
+	fake(t, "marker", `cat >/dev/null; echo '{"files":[{"name":"`+plugin.FormatFile+`","content":"hurl"}],"gaps":[]}'`)
+	if _, _, err := find(t, "marker").EmitPlan(&plan.Plan{}); err == nil {
+		t.Error("a plugin wrote the format file")
+	}
+}
+
+// A failing emit is an error from EmitPlan, so a missing tool keeps exit 3.
+func TestEmitPlanKeepsTheError(t *testing.T) {
+	fake(t, "needy", `echo "needs node" >&2; exit 3`)
+	if _, _, err := find(t, "needy").EmitPlan(&plan.Plan{}); !errors.Is(err, backend.ErrToolMissing) {
+		t.Errorf("got %v, want a missing tool error", err)
+	}
+}
+
+func TestListSkipsRelativePath(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "proofstack-here"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chdir(wd) })
+	t.Setenv("PATH", ".")
+	if got := plugin.List(); len(got) != 0 {
+		t.Errorf("List ran a plugin from a relative PATH entry: %+v", got)
+	}
+}

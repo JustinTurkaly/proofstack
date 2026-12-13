@@ -26,7 +26,7 @@ var backends = map[string]backend.Backend{
 var testFormats = []string{"hurl", "curl"}
 
 // errNoTests means a folder holds no tests of any format.
-var errNoTests = errors.New("no tests (.hurl files or curl .sh scripts)")
+var errNoTests = errors.New("no tests (.hurl files, curl .sh scripts or a plugin's files)")
 
 // testFormat checks a --to, --from or --format value: a built-in back end,
 // or else a plugin named proofstack-NAME on PATH.
@@ -43,11 +43,15 @@ func testFormat(name string) (backend.Backend, error) {
 	return p, err
 }
 
-// folderFormat tells which back end wrote a test folder.
+// folderFormat tells which back end wrote a test folder. A plugin's
+// folder names its format in plugin.FormatFile.
 func folderFormat(dir string) (string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", err
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, plugin.FormatFile)); err == nil {
+		return strings.TrimSpace(string(b)), nil
 	}
 	for _, e := range entries {
 		if !e.IsDir() && filepath.Ext(e.Name()) == ".hurl" {
@@ -88,23 +92,12 @@ func runFolder(dir, varsFile, commit string) (*folderRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	if format == "curl" {
-		res, err := curl.Run(context.Background(), dir, curl.RunOptions{VarsFile: varsFile, Commit: commit})
-		if err != nil {
-			return nil, err
-		}
-		out := &folderRun{report: res.Report, plan: res.Plan}
-		// The scripts exit 0 when every step passed and 1 when one did not;
-		// 3 means a tool is missing, anything else is a broken script.
-		switch res.Exit {
-		case 0, 1:
-		case 3:
-			out.err = &cliError{Code: 3, Message: firstNonEmpty(res.Stderr), Fix: "install bash, curl and jq and make sure they are on PATH"}
-		default:
-			out.err = &cliError{Code: 2, Message: fmt.Sprintf("a curl test script exited %d: %s", res.Exit, firstNonEmpty(res.Stderr)),
-				Fix: "emit the scripts again from the plan, then run again"}
-		}
-		return out, nil
+	switch format {
+	case "hurl":
+	case "curl":
+		return runCurl(dir, varsFile, commit)
+	default:
+		return runPlugin(dir, format, varsFile, commit)
 	}
 	res, err := hurl.Run(context.Background(), dir, hurl.RunOptions{VarsFile: varsFile, Commit: commit})
 	if err != nil {
@@ -122,8 +115,67 @@ func runFolder(dir, varsFile, commit string) (*folderRun, error) {
 	return out, nil
 }
 
+func runCurl(dir, varsFile, commit string) (*folderRun, error) {
+	res, err := curl.Run(context.Background(), dir, curl.RunOptions{VarsFile: varsFile, Commit: commit})
+	if err != nil {
+		return nil, err
+	}
+	out := &folderRun{report: res.Report, plan: res.Plan}
+	// The scripts exit 0 when every step passed and 1 when one did not;
+	// 3 means a tool is missing, anything else is a broken script.
+	switch res.Exit {
+	case 0, 1:
+	case 3:
+		out.err = &cliError{Code: 3, Message: firstNonEmpty(res.Stderr), Fix: "install bash, curl and jq and make sure they are on PATH"}
+	default:
+		out.err = &cliError{Code: 2, Message: fmt.Sprintf("a curl test script exited %d: %s", res.Exit, firstNonEmpty(res.Stderr)),
+			Fix: "emit the scripts again from the plan, then run again"}
+	}
+	return out, nil
+}
+
+// runPlugin runs a plugin's folder. Proofstack resolves the variables the
+// same way as for the built-ins, and masks the secret ones in the report,
+// since the plugin is not told which are secret.
+func runPlugin(dir, format, varsFile, commit string) (*folderRun, error) {
+	b, err := testFormat(format)
+	if err != nil {
+		return nil, err
+	}
+	p, err := b.Read(dir)
+	if err != nil {
+		return nil, err
+	}
+	if varsFile == "" {
+		varsFile = plan.VarsFile(dir)
+	}
+	vars, err := plan.ResolveVars(p, varsFile, nil, run.SecretName)
+	if err != nil {
+		return nil, err
+	}
+	values := map[string]string{}
+	var secrets []string
+	for _, v := range vars {
+		values[v.Name] = v.Value
+		if v.Secret {
+			secrets = append(secrets, v.Value)
+		}
+	}
+	r, err := b.Run(context.Background(), dir, values)
+	if err != nil {
+		return nil, err
+	}
+	if err := run.NewMasker(secrets).Report(r); err != nil {
+		return nil, err
+	}
+	if commit != "" {
+		r.Commit = commit
+	}
+	return &folderRun{report: r, plan: p}, nil
+}
+
 // reviewPlan loads the plan page's model for a test folder. The page draws
-// each request the same way whatever runs it, so a curl folder is shown
+// each request the same way whatever runs it, so a curl or plugin folder is shown
 // through its Plan IR written out as Hurl in a temporary folder.
 func reviewPlan(dir string) (*hurl.Plan, error) {
 	format, err := folderFormat(dir)
@@ -133,7 +185,7 @@ func reviewPlan(dir string) (*hurl.Plan, error) {
 	if format == "hurl" {
 		return hurl.LoadPlan(dir)
 	}
-	ir, err := curl.ReadPlan(dir)
+	ir, err := readTestPlan(dir, format)
 	if err != nil {
 		return nil, err
 	}

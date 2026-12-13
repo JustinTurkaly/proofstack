@@ -18,6 +18,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 	"github.com/JustinTurkaly/proofstack/formats/test/junit"
+	"github.com/JustinTurkaly/proofstack/formats/test/plugin"
 )
 
 func (a *app) emit(args []string) error {
@@ -50,7 +51,18 @@ func (a *app) emit(args []string) error {
 	if err := readJSONFile(files[0], plan.Schema, &p); err != nil {
 		return err
 	}
-	written, gaps := be.Emit(&p)
+	var written []backend.File
+	var gaps []backend.Gap
+	if pl, ok := be.(*plugin.Plugin); ok {
+		// A plugin's failure is an error, not a gap on every scenario, and
+		// the folder records which plugin wrote it.
+		if written, gaps, err = pl.EmitPlan(&p); err != nil {
+			return err
+		}
+		written = append(written, backend.File{Name: plugin.FormatFile, Data: []byte(pl.Name() + "\n")})
+	} else {
+		written, gaps = be.Emit(&p)
+	}
 	if gaps == nil {
 		gaps = []backend.Gap{}
 	}

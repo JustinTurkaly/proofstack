@@ -698,3 +698,63 @@ func TestFormatsAndPlugins(t *testing.T) {
 		t.Errorf("an unknown format exited %d: %s", code, errOut)
 	}
 }
+
+// HONEY-117: a folder written by a plugin works with read, run, status,
+// plan and json like a built-in folder, and secrets are masked in its report.
+func TestPluginFolder(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("the example plugin needs python3")
+	}
+	pluginDir, err := filepath.Abs("../../examples/plugins/pyhttp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", pluginDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const secret = "s3cret-value-123"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		// Echo the token back, so masking has something to hide.
+		fmt.Fprintf(w, `{"zeta":1,"alpha":%q,"state":"COMPLETED"}`, r.Header.Get("X-Key"))
+	}))
+	defer srv.Close()
+	tmp := t.TempDir()
+	planJSON := filepath.Join(tmp, "plan.json")
+	// The body's keys are not sorted, which once made parse read a fresh
+	// file as edited by hand.
+	plan := fmt.Sprintf(`{"schema":"proofstack.plan/v1","title":"Job","vars":[{"name":"base_url","value":%q},{"name":"key","secret":true}],
+"scenarios":[{"id":"SC-1","title":"Check the job","steps":[
+ {"id":"SC-1.1","kind":"http","name":"Job is done","request":{"method":"POST","url":"{{base_url}}/job","headers":[{"name":"X-Key","value":"{{key}}"}],"body":{"json":{"zeta":1,"alpha":"b"}}},
+  "expect":[{"subject":"json","path":"$.state","op":"equals","value":"COMPLETED"},{"subject":"json","path":"$.alpha","op":"equals","value":"nope"}]}]}]}`, srv.URL)
+	if err := os.WriteFile(planJSON, []byte(plan), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(tmp, "py")
+	if code, out, errOut := call("--json", "emit", "--to", "pyhttp", "-o", dir, planJSON); code != 0 {
+		t.Fatalf("emit exited %d:\n%s%s", code, out, errOut)
+	}
+	if code, out, errOut := call("read", dir); code != 0 || !strings.Contains(out, `"SC-1.1"`) {
+		t.Fatalf("read without --from: exit %d\n%s%s", code, out, errOut)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "vars.env"), []byte("key="+secret+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := call("--json", "run", dir)
+	if code != 1 {
+		t.Fatalf("run exited %d, want 1 (one check fails):\n%s%s", code, out, errOut)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ".proofstack", "run.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), secret) || strings.Contains(out, secret) {
+		t.Errorf("the secret was not masked in the plugin's report")
+	}
+	if !strings.Contains(string(b), `"format":"pyhttp"`) && !strings.Contains(string(b), `"format": "pyhttp"`) {
+		t.Errorf("the saved report is not the plugin's:\n%s", b)
+	}
+	for _, args := range [][]string{{"--json", "status", dir}, {"--json", "plan", "-o", filepath.Join(tmp, "plan.html"), dir}, {"--json", "json", dir}} {
+		if code, out, errOut := call(args...); code != 0 {
+			t.Errorf("%v: exit %d\n%s%s", args, code, out, errOut)
+		}
+	}
+}

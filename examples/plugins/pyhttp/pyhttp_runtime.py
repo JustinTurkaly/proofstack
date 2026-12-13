@@ -2,10 +2,11 @@
 
 Each script builds one scenario with step() and expect() calls and ends
 with done(), which prints the scenario's result as one JSON line. Vars come
-from PROOFSTACK_VARS (a JSON object) or PROOFSTACK_VAR_<name>. Standard
-library only.
+from PROOFSTACK_VARS (a JSON object), which proofstack-pyhttp run sets from
+the vars Proofstack passes. Standard library only.
 """
 
+import http.client
 import json
 import os
 import re
@@ -20,11 +21,20 @@ _PATH = re.compile(r"\.([A-Za-z_][A-Za-z0-9_]*)|\[(\d+)\]")
 
 
 def _vars():
-    found = json.loads(os.environ.get("PROOFSTACK_VARS") or "{}")
-    for key, value in os.environ.items():
-        if key.startswith("PROOFSTACK_VAR_"):
-            found[key[len("PROOFSTACK_VAR_"):]] = value
-    return found
+    return json.loads(os.environ.get("PROOFSTACK_VARS") or "{}")
+
+
+def _same(a, b):
+    """JSON equality: types must match, so true is not 1, but 1.0 equals 1."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return type(a) is type(b) and a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a == b
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    return type(a) is type(b) and a == b
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -126,11 +136,11 @@ class Scenario:
         if op == "exists":
             return True, actual
         if op == "equals":
-            return actual == want and type(actual) is type(want), actual
+            return _same(actual, want), actual
         # contains: a substring of a string, or an item of an array
         if isinstance(actual, str):
             return isinstance(want, str) and want in actual, actual
-        return isinstance(actual, list) and want in actual, actual
+        return isinstance(actual, list) and any(_same(item, want) for item in actual), actual
 
     def done(self):
         stopped = False
@@ -148,7 +158,7 @@ class Scenario:
                 res["status"], res["error"] = "errored", "no value for var %s" % err.args[0]
                 stopped = True
                 continue
-            except (OSError, ValueError) as err:
+            except (OSError, ValueError, http.client.HTTPException) as err:
                 res["status"], res["error"] = "errored", str(err)
                 stopped = True
                 continue
