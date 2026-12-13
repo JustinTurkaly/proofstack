@@ -20,6 +20,36 @@
     }
   },
   "fail": {
+    "KS-0.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": "zeta"
+        },
+        {
+          "status": "failed",
+          "actual": "zeta"
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed",
+          "actual": "goodbye"
+        },
+        {
+          "status": "failed",
+          "actual": "goodbye"
+        }
+      ]
+    },
+    "KS-0.2": {
+      "status": "skipped"
+    },
     "KS-1.1": {
       "status": "failed",
       "expects": [
