@@ -384,8 +384,8 @@ func TestCoverage(t *testing.T) {
 		t.Fatalf("full coverage exited %d: %s", code, out)
 	}
 	doc := oneJSON(t, out)
-	if doc["complete"] != true {
-		t.Errorf("complete = %v", doc["complete"])
+	if c := doc["coverage"].(map[string]any); c["complete"] != true {
+		t.Errorf("complete = %v", c["complete"])
 	}
 	reqs := doc["coverage"].(map[string]any)["requirements"].([]any)
 	results := map[string]string{}
@@ -408,7 +408,7 @@ func TestCoverage(t *testing.T) {
 	if first["id"] != "REQ-4" || first["covered"] != false {
 		t.Errorf("first requirement = %v", first)
 	}
-	if gaps := fmt.Sprint(doc["gaps"]); !strings.Contains(gaps, "REQ-4 is not covered by any scenario") {
+	if gaps := fmt.Sprint(doc["coverage"].(map[string]any)["gaps"]); !strings.Contains(gaps, "REQ-4 is not covered by any scenario") {
 		t.Errorf("gaps = %s", gaps)
 	}
 	if _, text, _ := call("coverage", dir); !strings.HasPrefix(text, "3 of 4 requirements covered\n\nGaps:\n  REQ-4 is not covered") {
@@ -431,21 +431,31 @@ func TestCoverage(t *testing.T) {
 	}
 }
 
-// A copied test folder uses the spec beside its tests, not the one the
-// copied proofstack.json names relative to the repo.
-func TestFindSpecPrefersFolder(t *testing.T) {
+// findSpec takes the path proofstack.json names, as given or relative to the
+// folder, before falling back to a spec inside the folder.
+func TestFindSpec(t *testing.T) {
 	dir := t.TempDir()
-	other := filepath.Join(dir, "elsewhere", "spec.md")
-	os.MkdirAll(filepath.Dir(other), 0o755)
-	os.WriteFile(other, []byte("x"), 0o644)
-	tests := filepath.Join(dir, "copy")
+	named := filepath.Join(dir, "specs", "sync-v2.md")
+	tests := filepath.Join(dir, "tests")
+	os.MkdirAll(filepath.Dir(named), 0o755)
 	os.MkdirAll(tests, 0o755)
-	if got := findSpec(tests, other); got != other {
-		t.Errorf("absolute path: got %s", got)
+	os.WriteFile(named, []byte("x"), 0o644)
+	old := filepath.Join(tests, "spec.md")
+	os.WriteFile(old, []byte("x"), 0o644)
+	wd, _ := os.Getwd()
+	rel, err := filepath.Rel(wd, named)
+	if err != nil {
+		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(tests, "spec.md"), []byte("x"), 0o644)
-	rel, _ := filepath.Rel(".", other)
-	if got, want := findSpec(tests, rel), filepath.Join(tests, "spec.md"); got != want {
-		t.Errorf("relative path with a spec beside the tests: got %s, want %s", got, want)
+	for _, c := range []struct{ named, want string }{
+		{named, named},                 // absolute
+		{rel, named},                   // relative to where proofstack runs, even with spec.md beside the tests
+		{"../specs/sync-v2.md", named}, // relative to the folder
+		{"gone/spec.md", old},          // named file missing: same name in the folder
+		{"", old},
+	} {
+		if got, _ := filepath.Abs(findSpec(tests, c.named)); got != c.want {
+			t.Errorf("findSpec(%q) = %s, want %s", c.named, got, c.want)
+		}
 	}
 }

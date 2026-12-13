@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -56,14 +55,14 @@ func (a *app) coverage(args []string) error {
 		}
 	}
 	c := coverage.Build(s, p, r)
-	doc := map[string]any{"spec": *specPath, "plan": dir, "complete": c.Complete(), "gaps": c.Gaps(), "coverage": c}
+	doc := map[string]any{"spec": *specPath, "plan": dir, "coverage": c}
 	if *runPath != "" {
 		doc["run"] = *runPath
 	}
 	if err := a.result(doc, func(w io.Writer) { printCoverage(w, c) }); err != nil {
 		return err
 	}
-	if !c.Complete() {
+	if !c.Complete {
 		return done(1)
 	}
 	return nil
@@ -76,9 +75,9 @@ func printCoverage(w io.Writer, c *coverage.Report) {
 		fmt.Fprintf(w, "; %d passed, %d failed, %d not run", sum.Passed, sum.Failed, sum.NotRun)
 	}
 	fmt.Fprintln(w)
-	if gaps := c.Gaps(); len(gaps) > 0 {
+	if len(c.Gaps) > 0 {
 		fmt.Fprintln(w, "\nGaps:")
-		for _, g := range gaps {
+		for _, g := range c.Gaps {
 			fmt.Fprintf(w, "  %s\n", g)
 		}
 	}
@@ -129,12 +128,5 @@ func gapsFor(dir string, p *plan.Plan) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p == nil {
-		if p, err = hurl.ReadPlan(dir); errors.Is(err, hurl.ErrNoTests) {
-			return nil, nil
-		} else if err != nil {
-			return nil, err
-		}
-	}
-	return coverage.Build(s, p, nil).Gaps(), nil
+	return coverage.Build(s, p, nil).Gaps, nil
 }

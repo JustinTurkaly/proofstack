@@ -217,7 +217,11 @@ func (a *app) run(args []string) error {
 	failing := failingSteps(r)
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
 	if *htmlOut != "" {
-		gaps, _ := gapsFor(dir, res.Plan) // best effort: a page without gaps is still worth writing
+		gaps, err := gapsFor(dir, res.Plan)
+		if err != nil {
+			// Still write the page, but don't let a missing gaps box read as full coverage.
+			fmt.Fprintf(os.Stderr, "proofstack: could not check coverage for the evidence page: %v\n", err)
+		}
 		if err := writeEvidence(*htmlOut, r, res.Plan, gaps); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
 			fmt.Fprintf(os.Stderr, "proofstack: could not write the evidence page: %v\n", err)
@@ -260,7 +264,11 @@ func (a *app) run(args []string) error {
 // planPage renders the plan page, with the coverage gaps against the
 // folder's spec at the top when it has one.
 func planPage(dir string, p *hurl.Plan, live bool) ([]byte, error) {
-	gaps, err := gapsFor(dir, nil)
+	ir, err := hurl.ReadPlan(dir)
+	if err != nil {
+		return nil, err
+	}
+	gaps, err := gapsFor(dir, ir)
 	if err != nil {
 		return nil, err
 	}

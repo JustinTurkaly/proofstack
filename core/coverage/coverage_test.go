@@ -38,7 +38,7 @@ func TestBuildNoRun(t *testing.T) {
 	if got, want := ids(c.Requirements), []string{"REQ-3", "REQ-4", "REQ-1", "REQ-2"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("order = %v, want %v", got, want)
 	}
-	if c.Complete() {
+	if c.Complete {
 		t.Error("coverage with gaps reads as complete")
 	}
 	if got := c.Requirements[2].By; len(got) != 2 || got[0].ID != "SC-1" || got[1].ID != "SC-2.1" {
@@ -60,7 +60,7 @@ func TestBuildNoRun(t *testing.T) {
 		"SC-3 (Not written yet) has no steps",
 		"SC-2 covers REQ-9, which isn't in the spec",
 	}
-	if got := c.Gaps(); !reflect.DeepEqual(got, want) {
+	if got := c.Gaps; !reflect.DeepEqual(got, want) {
 		t.Errorf("gaps = %q", got)
 	}
 	if s := c.Summary; s.Requirements != 4 || s.Covered != 2 {
@@ -104,7 +104,12 @@ func TestComplete(t *testing.T) {
 	s := &spec.Doc{Requirements: []spec.Requirement{{ID: "REQ-1"}}}
 	p := &plan.Plan{Scenarios: []plan.Scenario{{ID: "SC-1", Covers: []string{"REQ-1"}, Steps: []plan.Step{{ID: "SC-1.1"}}}}}
 	c := Build(s, p, nil)
-	if !c.Complete() || len(c.Gaps()) != 0 {
-		t.Errorf("full coverage reads as gaps: %q", c.Gaps())
+	if !c.Complete || len(c.Gaps) != 0 {
+		t.Errorf("full coverage reads as gaps: %q", c.Gaps)
+	}
+	// R4: an id the spec doesn't have is a gap, likely a typo.
+	p.Scenarios[0].Steps[0].Covers = []string{"REQ-11"}
+	if c := Build(s, p, nil); c.Complete || len(c.Unknown) != 1 {
+		t.Errorf("unknown id: complete %v, unknown %v", c.Complete, c.Unknown)
 	}
 }

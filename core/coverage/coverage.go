@@ -25,6 +25,11 @@ type Report struct {
 	Unknown        []Unknown     `json:"unknown,omitempty"`         // covered ids the spec doesn't have
 	Summary        Summary       `json:"summary"`
 	HasRun         bool          `json:"has_run"`
+	// Complete is true when every requirement is covered, every scenario has
+	// steps and every covered id is in the spec.
+	Complete bool `json:"complete"`
+	// Gaps says, one line each, what Complete found missing.
+	Gaps []string `json:"gaps,omitempty"`
 }
 
 // Requirement is one requirement and what tests it.
@@ -57,30 +62,6 @@ type Summary struct {
 	NotRun       int `json:"not_run"`
 }
 
-// Complete reports whether every requirement is covered and every scenario
-// has steps.
-func (r *Report) Complete() bool {
-	return r.Summary.Covered == r.Summary.Requirements && len(r.EmptyScenarios) == 0
-}
-
-// Gaps says, one line each, what is missing: uncovered requirements, empty
-// scenarios and unknown ids.
-func (r *Report) Gaps() []string {
-	var out []string
-	for _, q := range r.Requirements {
-		if !q.Covered {
-			out = append(out, q.ID+" is not covered by any scenario")
-		}
-	}
-	for _, s := range r.EmptyScenarios {
-		out = append(out, fmt.Sprintf("%s (%s) has no steps", s.ID, s.Title))
-	}
-	for _, u := range r.Unknown {
-		out = append(out, fmt.Sprintf("%s covers %s, which isn't in the spec", u.In.ID, u.ID))
-	}
-	return out
-}
-
 // Build works out coverage. r may be nil when there is no run.
 func Build(s *spec.Doc, p *plan.Plan, r *run.Report) *Report {
 	rep := &Report{HasRun: r != nil}
@@ -89,30 +70,26 @@ func Build(s *spec.Doc, p *plan.Plan, r *run.Report) *Report {
 		known[q.ID] = true
 	}
 	by := map[string][]Ref{}
-	note := func(ids []string, at Ref) {
+	// note records what at covers. Ids the spec doesn't have are reported;
+	// a scenario with no steps tests nothing, so it covers nothing.
+	note := func(ids []string, at Ref, tests bool) {
 		for _, id := range ids {
-			if known[id] {
-				by[id] = append(by[id], at)
-			} else {
+			switch {
+			case !known[id]:
 				rep.Unknown = append(rep.Unknown, Unknown{ID: id, In: at})
+			case tests:
+				by[id] = append(by[id], at)
 			}
 		}
 	}
 	for _, sc := range p.Scenarios {
 		ref := Ref{ID: sc.ID, Title: sc.Title}
 		if len(sc.Steps) == 0 {
-			// A scenario with no steps tests nothing, so it covers nothing.
 			rep.EmptyScenarios = append(rep.EmptyScenarios, ref)
-			for _, id := range sc.Covers {
-				if !known[id] {
-					rep.Unknown = append(rep.Unknown, Unknown{ID: id, In: ref})
-				}
-			}
-			continue
 		}
-		note(sc.Covers, ref)
+		note(sc.Covers, ref, len(sc.Steps) > 0)
 		for _, st := range sc.Steps {
-			note(st.Covers, Ref{ID: st.ID, Title: st.Name})
+			note(st.Covers, Ref{ID: st.ID, Title: st.Name}, true)
 		}
 	}
 	results := runResults(r)
@@ -139,6 +116,16 @@ func Build(s *spec.Doc, p *plan.Plan, r *run.Report) *Report {
 		}
 	}
 	rep.Requirements = append(gaps, rest...)
+	for _, q := range gaps {
+		rep.Gaps = append(rep.Gaps, q.ID+" is not covered by any scenario")
+	}
+	for _, s := range rep.EmptyScenarios {
+		rep.Gaps = append(rep.Gaps, fmt.Sprintf("%s (%s) has no steps", s.ID, s.Title))
+	}
+	for _, u := range rep.Unknown {
+		rep.Gaps = append(rep.Gaps, fmt.Sprintf("%s covers %s, which isn't in the spec", u.In.ID, u.ID))
+	}
+	rep.Complete = len(rep.Gaps) == 0
 	return rep
 }
 

@@ -58,11 +58,7 @@ func loadLoop(dir, runPath string) (*loop, error) {
 	}
 	l.specPath = findSpec(dir, l.meta.Spec)
 	if l.specPath != "" {
-		f, err := specFormat("ears")
-		if err != nil {
-			return nil, err
-		}
-		if l.spec, err = f.Read([]string{l.specPath}); err != nil {
+		if l.spec, err = readSpec(l.specPath); err != nil {
 			return nil, err
 		}
 	}
@@ -90,20 +86,13 @@ func loadLoop(dir, runPath string) (*loop, error) {
 	return l, nil
 }
 
-// findSpec looks for the spec the folder's proofstack.json names. A spec
-// inside the folder wins (by that path, by its file name, or as spec.md), so a
-// copied folder uses its own spec; then the named path as given, relative to
-// where proofstack runs.
+// findSpec finds the spec for a test folder: the path proofstack.json names
+// (as given, then relative to the folder), then a file of that name in the
+// folder, then spec.md in the folder.
 func findSpec(dir, named string) string {
-	var tries []string
-	if filepath.IsAbs(named) {
-		tries = append(tries, named)
-	} else if named != "" {
-		tries = append(tries, filepath.Join(dir, named), filepath.Join(dir, filepath.Base(named)))
-	}
-	tries = append(tries, filepath.Join(dir, "spec.md"))
-	if named != "" && !filepath.IsAbs(named) {
-		tries = append(tries, named)
+	tries := []string{filepath.Join(dir, "spec.md")}
+	if named != "" {
+		tries = []string{named, filepath.Join(dir, named), filepath.Join(dir, filepath.Base(named)), tries[0]}
 	}
 	for _, p := range tries {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
