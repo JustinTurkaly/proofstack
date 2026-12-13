@@ -187,6 +187,7 @@ func (a *app) run(args []string) error {
 	out := fs.String("o", "", "file to save the Run IR to (default DIR/.proofstack/run.json)")
 	vars := fs.String("vars", "", "variables file (default: vars.env in the folder)")
 	commit := fs.String("commit", "", "commit under test, saved with the run")
+	htmlOut := fs.String("html", "", "also write the evidence page to this file")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -215,9 +216,21 @@ func (a *app) run(args []string) error {
 	r := res.Report
 	failing := failingSteps(r)
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
+	if *htmlOut != "" {
+		if err := writeEvidence(*htmlOut, r, res.Plan); err != nil {
+			// The run itself is saved; keep its exit code and say what went wrong.
+			fmt.Fprintf(os.Stderr, "proofstack: could not write the evidence page: %v\n", err)
+			*htmlOut = ""
+		} else {
+			doc["html"] = *htmlOut
+		}
+	}
 	err = a.result(doc, func(w io.Writer) {
 		fmt.Fprintf(w, "%s: %d passed, %d failed, %d skipped, %d errored. Saved %s\n",
 			r.Status, r.Summary.Passed, r.Summary.Failed, r.Summary.Skipped, r.Summary.Errored, *out)
+		if *htmlOut != "" {
+			fmt.Fprintf(w, "Wrote the evidence page to %s\n", *htmlOut)
+		}
 		for _, f := range failing {
 			fmt.Fprintf(w, "  %s %s %s\n", f.Status, f.ID, f.Name)
 			for _, e := range f.Expects {
@@ -241,6 +254,50 @@ func (a *app) run(args []string) error {
 	}
 	return &cliError{Code: 2, Message: fmt.Sprintf("hurl exited %d: %s", res.HurlExit, firstNonEmpty(res.Stderr)),
 		Fix: "check the .hurl files with hurl --test FILE, then run again"}
+}
+
+func writeEvidence(path string, r *run.Report, p *plan.Plan) error {
+	html, err := render.EvidencePage(r, p)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, html, 0o644)
+}
+
+// evidence renders a saved run as one HTML page.
+func (a *app) evidence(args []string) error {
+	fs := newFlags("evidence")
+	out := fs.String("o", "", "file to write (default evidence.html beside the run file)")
+	planDir := fs.String("plan", "", "test folder, so steps also show the request they sent")
+	pos, err := a.flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return badInput("give one Run IR file, such as DIR/.proofstack/run.json", "give one run file")
+	}
+	var r run.Report
+	if err := readJSONFile(pos[0], run.Schema, &r); err != nil {
+		return err
+	}
+	var p *plan.Plan
+	if *planDir != "" {
+		if p, err = hurl.ReadPlan(*planDir); err != nil {
+			return err
+		}
+	}
+	if *out == "" {
+		*out = filepath.Join(filepath.Dir(pos[0]), "evidence.html")
+	}
+	if err := writeEvidence(*out, &r, p); err != nil {
+		return err
+	}
+	return a.result(map[string]any{"file": *out, "status": r.Status, "summary": r.Summary}, func(w io.Writer) {
+		fmt.Fprintf(w, "wrote %s (%s)\n", *out, r.Status)
+	})
 }
 
 func firstNonEmpty(s string) string {

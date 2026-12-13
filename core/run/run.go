@@ -81,6 +81,9 @@ type ExpectResult struct {
 	Message  string          `json:"message,omitempty"`
 }
 
+// Masked is what a secret value is replaced with, in a run and on its pages.
+const Masked = "••••"
+
 // Captured is a value a step saved. Secret values are masked.
 type Captured struct {
 	Name   string `json:"name"`

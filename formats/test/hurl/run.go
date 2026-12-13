@@ -35,6 +35,7 @@ type RunOptions struct {
 // FolderRun is a finished run: the Run IR, and Hurl's own exit code.
 type FolderRun struct {
 	Report   *run.Report
+	Plan     *plan.Plan // the plan the run was read from
 	HurlExit int
 	Stderr   string // masked
 }
@@ -138,7 +139,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 		r.Scenarios = append(r.Scenarios, conv.scenario(sc, lines, byFile[sc.Source.File]))
 	}
 	r.Status, r.Summary = rollUp(r.Scenarios)
-	return &FolderRun{Report: r, HurlExit: code, Stderr: conv.stderr}, nil
+	return &FolderRun{Report: r, Plan: p, HurlExit: code, Stderr: conv.stderr}, nil
 }
 
 type runVar struct {

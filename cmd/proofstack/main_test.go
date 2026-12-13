@@ -152,7 +152,9 @@ func TestJSONEveryCommand(t *testing.T) {
 		{[]string{"json", dir}, 0},
 		{[]string{"validate", planJSON}, 0},
 		{[]string{"schema", "plan"}, 0},
+		{[]string{"evidence", "-o", filepath.Join(tmp, "evidence.html"), "--plan", dir, runFile(dir)}, 0},
 		// errors
+		{[]string{"evidence", planJSON}, 2},
 		{[]string{}, 2},
 		{[]string{"nope"}, 2},
 		{[]string{"show", "REQ-99", dir}, 2},
@@ -327,7 +329,8 @@ jsonpath "$.state" == "DONE"
 	os.WriteFile(filepath.Join(dir, "01-job.hurl"), []byte(hurlFile), 0o644)
 	os.WriteFile(filepath.Join(dir, hurl.MetaFile), []byte(`{"title":"Job","status":"Approved"}`), 0o644)
 
-	code, out, _ := call("--json", "run", dir)
+	page := filepath.Join(t.TempDir(), "evidence.html")
+	code, out, _ := call("--json", "run", "--html", page, dir)
 	if code != 1 {
 		t.Fatalf("run exited %d, want 1:\n%s", code, out)
 	}
@@ -343,6 +346,9 @@ jsonpath "$.state" == "DONE"
 	}
 	if _, err := os.Stat(runFile(dir)); err != nil {
 		t.Errorf("run did not save %s", runFile(dir))
+	}
+	if b, err := os.ReadFile(page); err != nil || !strings.Contains(string(b), `href="#SC-1.2"`) {
+		t.Errorf("run --html did not write an evidence page listing the failure (%v)", err)
 	}
 	code, out, _ = call("--json", "status", dir)
 	if s := oneJSON(t, out)["stage"]; code != 0 || s != stageFailing {

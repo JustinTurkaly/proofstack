@@ -185,7 +185,7 @@ With ids flowing through all three models, `proofstack coverage` answers the rev
 | `proofstack plan DIR [-o plan.html]` | Parse native tests (format detected), render the plan page. |
 | `proofstack read DIR [--from hurl]` | Parse native tests back into Plan IR. |
 | `proofstack run DIR [-o FILE] [--html evidence.html]` | Run with the right runner, save Run IR, optionally render evidence. Exit 0 passed, 1 tests failed or errored, 2 bad input, 3 runner missing. |
-| `proofstack evidence RUN.json` | Render evidence from saved Run IR. |
+| `proofstack evidence RUN.json [--plan DIR] [-o FILE]` | Render evidence from saved Run IR as one HTML file with no scripts or outside files. `--plan` adds the request each step sent. |
 | `proofstack coverage --spec S --plan DIR [--run R]` | Requirement coverage table. |
 | `proofstack serve DIR` | Local page with Run buttons. |
 | `proofstack publish --site DIR --ticket KEY FILES` | Copy pages to stable paths, update the ticket's index page. |

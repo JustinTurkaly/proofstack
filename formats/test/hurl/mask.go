@@ -4,10 +4,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-)
 
-// Masked is what a secret value is replaced with.
-const Masked = "••••"
+	"github.com/JustinTurkaly/proofstack/core/run"
+)
 
 // masker hides secrets in anything a run saves: the values of secret
 // variables, auth headers, bearer tokens and JSON fields named like secrets.
@@ -43,16 +42,16 @@ func (m *masker) add(values ...string) {
 // text masks secrets anywhere in s.
 func (m *masker) text(s string) string {
 	for _, v := range m.values {
-		s = strings.ReplaceAll(s, v, Masked)
+		s = strings.ReplaceAll(s, v, run.Masked)
 	}
-	s = reBearer.ReplaceAllString(s, "$1 "+Masked)
-	return reSecretJSON.ReplaceAllString(s, `$1"`+Masked+`"`)
+	s = reBearer.ReplaceAllString(s, "$1 "+run.Masked)
+	return reSecretJSON.ReplaceAllString(s, `$1"`+run.Masked+`"`)
 }
 
 // header masks a header's value when its name says it carries a secret.
 func (m *masker) header(name, value string) string {
 	if secretName(name) {
-		return Masked
+		return run.Masked
 	}
 	return m.text(value)
 }
@@ -60,7 +59,7 @@ func (m *masker) header(name, value string) string {
 // value masks a captured value: all of it when its name looks secret.
 func (m *masker) value(name, value string) (string, bool) {
 	if secretName(name) {
-		return Masked, true
+		return run.Masked, true
 	}
 	out := m.text(value)
 	return out, out != value

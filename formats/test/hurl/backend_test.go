@@ -205,7 +205,7 @@ func TestMasker(t *testing.T) {
 	if got := m.header("Content-Type", "application/json"); got != "application/json" {
 		t.Errorf("plain header changed: %s", got)
 	}
-	if got, masked := m.value("session_id", "zzz"); !masked || got != Masked {
+	if got, masked := m.value("session_id", "zzz"); !masked || got != run.Masked {
 		t.Errorf("secret-named capture: %q %v", got, masked)
 	}
 	if got, masked := m.value("campaign_id", "cmp_1"); masked || got != "cmp_1" {
@@ -291,7 +291,7 @@ HTTP 200
 		t.Errorf("header: %+v target %s", r.Plan, r.Target)
 	}
 	login, me := r.Scenarios[0].Steps[0], r.Scenarios[0].Steps[1]
-	if len(login.Captures) != 1 || !login.Captures[0].Masked || login.Captures[0].Value != Masked {
+	if len(login.Captures) != 1 || !login.Captures[0].Masked || login.Captures[0].Value != run.Masked {
 		t.Errorf("token capture not masked: %+v", login.Captures)
 	}
 	if me.Status != run.Failed || len(me.Expects) != 3 {
