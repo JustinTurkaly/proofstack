@@ -34,15 +34,15 @@ While the repo is private, `go install` needs `GOPRIVATE=github.com/JustinTurkal
 
 ## Quick start
 
-From the repo root, with Hurl installed:
+From the repo root, with Hurl installed (everything lands in `out/`, which git ignores):
 
 ```sh
-go run ./examples/mockapi &                                    # the fake API the example tests hit (port 8099)
-proofstack spec read examples/campaign-sync/spec.md            # requirements as Spec IR
-proofstack emit -o tests examples/campaign-sync/ir/plan.json   # the plan as Hurl files
-proofstack plan -o plan.html tests                             # a plan page to review
-proofstack run --vars examples/campaign-sync/vars.env --html evidence.html tests   # evidence for the ticket
-proofstack publish --site site plan.html evidence.html         # a static site with stable links
+go run ./examples/mockapi &                                          # the fake API the example tests hit (port 8099)
+proofstack spec read examples/campaign-sync/spec.md                  # requirements as Spec IR
+proofstack emit -o out/tests examples/campaign-sync/ir/plan.json     # the plan as Hurl files
+proofstack plan -o out/plan.html out/tests                           # a plan page to review
+proofstack run --vars examples/campaign-sync/vars.env --html out/evidence.html out/tests   # evidence for the ticket
+proofstack publish --site out/site out/plan.html out/evidence.html   # a static site with stable links
 ```
 
 Every command is in [docs/cli.md](docs/cli.md).

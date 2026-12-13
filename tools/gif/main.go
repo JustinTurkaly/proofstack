@@ -54,6 +54,7 @@ var (
 type line struct {
 	text string
 	cmd  bool
+	more bool // a command's wrapped continuation: no prompt
 }
 
 type recorder struct {
@@ -61,6 +62,9 @@ type recorder struct {
 	prev   *image.Paletted
 	screen []line
 }
+
+// maxDelay is the longest delay a GIF frame can hold, in hundredths of a second.
+const maxDelay = 65535
 
 func main() {
 	in := flag.String("i", "demo.cast", "the cast to draw")
@@ -86,16 +90,19 @@ func run(in, out string) error {
 		switch {
 		case strings.HasPrefix(l, "#pause "):
 			n, err := strconv.Atoi(strings.TrimPrefix(l, "#pause "))
-			if err != nil {
-				return fmt.Errorf("bad pause %q", l)
+			if err != nil || n < 0 || n > maxDelay {
+				return fmt.Errorf("bad pause %q: want 0 to %d hundredths of a second", l, maxDelay)
 			}
 			r.frame(n)
 		case strings.HasPrefix(l, "$ "):
-			cmd := strings.TrimPrefix(l, "$ ")
-			r.screen = append(r.screen, line{cmd: true})
-			for i := 0; i < len(cmd); i += 3 {
-				r.screen[len(r.screen)-1].text = cmd[:min(i+3, len(cmd))]
-				r.frame(4)
+			// Type the command 3 characters a frame, wrapping like output.
+			for j, w := range wrap(strings.TrimPrefix(l, "$ "), cols-2) {
+				r.screen = append(r.screen, line{cmd: true, more: j > 0})
+				cmd := []rune(w)
+				for i := 0; i < len(cmd); i += 3 {
+					r.screen[len(r.screen)-1].text = string(cmd[:min(i+3, len(cmd))])
+					r.frame(4)
+				}
 			}
 			r.frame(35)
 		default:
@@ -127,7 +134,8 @@ func (r *recorder) frame(delay int) {
 	if r.prev != nil {
 		bounds = changed(r.prev, img)
 		if bounds.Empty() {
-			r.out.Delay[len(r.out.Delay)-1] += delay
+			last := &r.out.Delay[len(r.out.Delay)-1]
+			*last = min(*last+delay, maxDelay)
 			return
 		}
 	}
@@ -156,7 +164,9 @@ func (r *recorder) draw() *image.Paletted {
 	for i, l := range r.screen[start:] {
 		x, y := w.Min.X+pad, w.Min.Y+barH+pad+i*lineH+12
 		if l.cmd {
-			say(img, x, y, "$", green)
+			if !l.more {
+				say(img, x, y, "$", green)
+			}
 			say(img, x+2*cellW, y, l.text, text)
 			continue
 		}
@@ -213,16 +223,30 @@ func changed(a, b *image.Paletted) image.Rectangle {
 	return r
 }
 
-// wrap breaks a line at spaces so it fits n columns, indenting the rest.
+// wrapIndent starts each continuation line of a wrapped line.
+const wrapIndent = "             "
+
+// wrap breaks a line at spaces so it fits n columns, indenting the rest. A
+// word too long for a line is cut where the line ends.
 func wrap(s string, n int) []string {
 	var out []string
-	for len(s) > n {
-		cut := strings.LastIndex(s[:n], " ")
-		if cut <= 0 {
-			cut = n
+	rs := []rune(s)
+	first := true
+	for len(rs) > n {
+		start := 0 // a space inside the indent is no place to break
+		if !first {
+			start = len(wrapIndent)
 		}
-		out = append(out, s[:cut])
-		s = "             " + strings.TrimLeft(s[cut:], " ")
+		cut := n
+		for i := n - 1; i > start; i-- {
+			if rs[i] == ' ' {
+				cut = i
+				break
+			}
+		}
+		out = append(out, string(rs[:cut]))
+		rs = append([]rune(wrapIndent), []rune(strings.TrimLeft(string(rs[cut:]), " "))...)
+		first = false
 	}
-	return append(out, s)
+	return append(out, string(rs))
 }

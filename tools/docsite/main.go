@@ -198,10 +198,16 @@ func runTest(bin, plan, vars, dir string) (testResult, error) {
 		return r, err
 	}
 	var emitted struct {
-		Gaps []gap `json:"gaps"`
+		Gaps  []gap `json:"gaps"`
+		Error *struct {
+			Message, Fix string
+		} `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &emitted); err != nil {
 		return r, err
+	}
+	if e := emitted.Error; e != nil { // exit 2 is also bad input
+		return r, fmt.Errorf("emit --to %s: %s (%s)", filepath.Base(dir), e.Message, e.Fix)
 	}
 	r.Gaps = emitted.Gaps
 	if r.Files, err = readFiles(tests); err != nil {

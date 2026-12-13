@@ -26,4 +26,4 @@ echo "# 3. a plan page to review" >> "$cast"
 step proofstack plan -o plan.html tests
 echo "# 4. run it: evidence for the ticket" >> "$cast"
 step proofstack run --vars vars.env --html evidence.html tests
-step proofstack publish --site site --base-url https://proofstack.pages.dev plan.html evidence.html
+step proofstack publish --site site --base-url https://proofstack-ba2.pages.dev plan.html evidence.html

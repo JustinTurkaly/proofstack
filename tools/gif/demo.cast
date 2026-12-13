@@ -21,10 +21,10 @@ $ proofstack run --vars vars.env --html evidence.html tests
 passed: 7 passed, 0 failed, 0 skipped, 0 errored. Saved tests/.proofstack/run.json
 Wrote the evidence page to evidence.html
 #pause 140
-$ proofstack publish --site site --base-url https://proofstack.pages.dev plan.html evidence.html
-published plan.html: https://proofstack.pages.dev/DEMO-142/plan-4adb2ac15cd3.html
-  latest plan: https://proofstack.pages.dev/DEMO-142/plan.html
-published evidence.html: https://proofstack.pages.dev/DEMO-142/evidence-282da864def8.html
-  latest evidence: https://proofstack.pages.dev/DEMO-142/evidence.html
-index for DEMO-142: https://proofstack.pages.dev/DEMO-142/index.html
+$ proofstack publish --site site --base-url https://proofstack-ba2.pages.dev plan.html evidence.html
+published plan.html: https://proofstack-ba2.pages.dev/DEMO-142/plan-4adb2ac15cd3.html
+  latest plan: https://proofstack-ba2.pages.dev/DEMO-142/plan.html
+published evidence.html: https://proofstack-ba2.pages.dev/DEMO-142/evidence-61456b344089.html
+  latest evidence: https://proofstack-ba2.pages.dev/DEMO-142/evidence.html
+index for DEMO-142: https://proofstack-ba2.pages.dev/DEMO-142/index.html
 #pause 140
