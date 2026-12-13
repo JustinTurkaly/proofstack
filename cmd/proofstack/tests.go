@@ -246,7 +246,7 @@ func (a *app) run(args []string) error {
 			// Still write the page, but don't let a missing gaps box read as full coverage.
 			fmt.Fprintf(os.Stderr, "proofstack: could not check coverage for the evidence page: %v\n", err)
 		}
-		if err := writeEvidence(*htmlOut, r, res.plan, gaps); err != nil {
+		if err := writeEvidence(*htmlOut, r, res.plan, gaps, dir); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
 			fmt.Fprintf(os.Stderr, "proofstack: could not write the evidence page: %v\n", err)
 			*htmlOut = ""
@@ -300,8 +300,10 @@ func planPage(dir string, p *hurl.Plan, live bool) ([]byte, error) {
 	return render.PlanPage(p.Title, data, live)
 }
 
-func writeEvidence(path string, r *run.Report, p *plan.Plan, gaps []string) error {
-	html, err := render.EvidencePage(r, p, gaps)
+// writeEvidence writes the evidence page. dir is the test folder that the
+// run's attachment paths are relative to.
+func writeEvidence(path string, r *run.Report, p *plan.Plan, gaps []string, dir string) error {
+	html, err := render.EvidencePage(r, p, gaps, dir)
 	if err != nil {
 		return err
 	}
@@ -340,7 +342,16 @@ func (a *app) evidence(args []string) error {
 	if *out == "" {
 		*out = filepath.Join(filepath.Dir(pos[0]), "evidence.html")
 	}
-	if err := writeEvidence(*out, &r, p, gaps); err != nil {
+	// Attachment paths are relative to the test folder: the --plan folder,
+	// else the folder that holds .proofstack/run.json.
+	dir := *planDir
+	if dir == "" {
+		dir = filepath.Dir(pos[0])
+		if filepath.Base(dir) == ".proofstack" {
+			dir = filepath.Dir(dir)
+		}
+	}
+	if err := writeEvidence(*out, &r, p, gaps, dir); err != nil {
 		return err
 	}
 	return a.result(map[string]any{"file": *out, "status": r.Status, "summary": r.Summary}, func(w io.Writer) {

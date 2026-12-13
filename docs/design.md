@@ -149,6 +149,8 @@ Outside adapters use the protoc pattern: an executable on PATH named `proofstack
 
 As built (HONEY-117): `formats/test/plugin` speaks protocol 1, documented in [plugins.md](plugins.md). Every subcommand's answer is decoded strictly (unknown fields and extra documents are refused), a run's report must pass `run.Check`, file names must be plain, and exit 3 means a tool is missing. A built-in wins over a plugin of the same name, and `proofstack formats` lists both and says which is used. `examples/plugins/pyhttp` passes the conformance suite with 8 claims.
 
+As built (HONEY-118): `adapters/playwright` is the Playwright back end, a TypeScript plugin. It writes one spec per scenario and one `test.step` per plan step, named `ID: name`, with soft checks so a step reports every check before it fails. It reads specs back with a line parser that types only the lines it writes; anything else is kept as native code, so an edit is never lost. A small Playwright reporter records each step and its checks, and the run maps them back to plan steps by id, with the actual value each failed matcher saw and the failure screenshot attached to the step that stopped. The kitchen sink gained KS-13, a browser form on the mock, and the plan and evidence pages show `ui` steps as actions in words (`plan.UI.Describe`, `plan.DescribeElementCheck`). The plan page draws any scenario Hurl can't hold straight from the Plan IR. The evidence page puts a step's screenshot into the page, reading only pictures inside the test folder.
+
 ### Native files are the source of truth after generation
 
 The flow is: the plan skill writes Plan IR → `proofstack emit` writes native files → from then on, people and agents edit the native files. Review pages are always built by **parsing the native files back** into the Plan IR, never from the JSON that produced them. That way the page shows what will actually run.
@@ -280,7 +282,7 @@ The examples folder holds one feature (campaign sync) written as EARS and as Ghe
 | M1 | Core models | Spec, Plan and Run IR with schemas; Hurl back end (emit, parse, run); EARS front end; restructure; CI. |
 | M2 | Evidence + coverage | Evidence page from Run IR, failing runs, masking, coverage table. |
 | M3 | Second pair | Gherkin front end; curl back end; JUnit fallback; conformance suite runs on both back ends. Proves the middle holds. |
-| M4 | Plugins + Playwright | stdin/stdout plugin protocol; Playwright adapter in TypeScript; `ui` steps on the pages. |
+| M4 | Plugins + Playwright | stdin/stdout plugin protocol; Playwright adapter in TypeScript; `ui` steps on the pages. **Done.** |
 | M5 | Publish + skills | Pages publishing, scope/plan/verify skills, tried end to end. |
 | M6 | v0.1.0 | Release pipeline, side-by-side docs, release video, repo public. |
 

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tea shop order form</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;max-width:420px;margin:40px auto;color:#1f2328}
+label,select,button{display:block;margin:10px 0}
+#out{font-weight:600}
+</style>
+</head>
+<body>
+<!-- A made-up shop page for the browser example. Nothing here is real. -->
+<h1>Order form</h1>
+<ul>
+  <li class="item">Tea</li>
+  <li class="item">Cake</li>
+</ul>
+<form onsubmit="document.getElementById('out').textContent = 'Hello ' + this.name.value + ' (' + this.size.value + ')'; return false">
+  <label>Name <input name="name"></label>
+  <select name="size" data-testid="size"><option>Small</option><option>Large</option></select>
+</form>
+<p id="out" data-testid="out"></p>
+<button onclick="document.getElementById('out').textContent = 'Cleared'">Reset</button>
+</body>
+</html>

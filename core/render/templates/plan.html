@@ -50,6 +50,8 @@ body{margin:0;background:#0B0D11;color:#E6E8EB;font:13px/1.45 Inter,system-ui,-a
 .run{background:#2F81F7;color:#fff}.run:hover{background:#4C93F9}.run[disabled]{opacity:.6;cursor:wait}
 .icon{all:unset;cursor:pointer;width:26px;height:26px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;color:#9AA3AF}.icon:hover{background:#232A34;color:#E6E8EB}
 .sect{padding:10px 8px 14px 14px;display:flex;flex-direction:column;gap:6px}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:12px}
+.dl dt{color:#9AA3AF}.dl dd{margin:0;color:#C9D1D9;word-break:break-word}
 .sect-h{display:flex;align-items:center;justify-content:space-between;min-height:26px}
 .code{font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.65;margin:0;white-space:pre;color:#C9D1D9;overflow-x:auto}
 .ln{display:inline-block;width:28px;text-align:right;padding-right:14px;color:#4A5361;user-select:none}
@@ -222,12 +224,30 @@ function renderStep(sc, st) {
       <span class="n">${st.n}</span>
       <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
         <span class="what">${esc(st.what)}</span>
-        <span class="line2">${badge(st.method)}<span class="mono" style="color:#C9D1D9">${vars(urlPath(st.url))}</span><span>→</span><span style="color:#C9D1D9">${esc(expects(st))}</span></span>
+        <span class="line2">${st.action ? `${badge('UI')}<span style="color:#C9D1D9">${vars(st.action)}</span>` : `${badge(st.method)}<span class="mono" style="color:#C9D1D9">${vars(urlPath(st.url))}</span>`}${expects(st) ? `<span>→</span><span style="color:#C9D1D9">${esc(expects(st))}</span>` : ''}</span>
       </span>
       ${caps.length ? `<span class="mono flow">saves ${esc(caps.join(', '))}</span>` : ''}
       ${CHEV}
     </button>`;
-  if (open) {
+  if (open && st.action) {
+    // A step that isn't a request, such as a browser step: what it does,
+    // its parts, and any code. It runs with the whole plan, not from here.
+    const rows = (st.details || []).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${vars(v)}</dd>`).join('');
+    html += `<div class="panel">
+      <div class="pane" style="display:flex;flex-direction:column">
+        <div class="reqbar">${badge('UI')}
+          <span class="url">${vars(st.action)}</span>
+          <button class="btn ghost" data-act="copyreq" data-key="${key}" aria-label="Copy this step as Plan IR">${ICON_COPY}${state.copied === 'req' + key ? 'Copied' : 'Copy'}</button>
+        </div>
+        <div class="sect">
+          ${rows ? `<dl class="dl">${rows}</dl>` : ''}
+          ${st.body ? `<div class="sect-h"><span class="lbl">Code · ${esc(st.bodyKind)}</span></div>${codeBlock(st.body, true)}` : ''}
+          ${!rows && !st.body ? '<span class="muted" style="font-size:12px">Nothing more to show for this step</span>' : ''}
+        </div>
+      </div>
+      <div class="right">${renderChecks(st, null)}</div>
+    </div>`;
+  } else if (open) {
     const base = urlBase(st.url);
     const body = st.body ? (st.bodyKind === 'json' ? codeBlock(st.body) : codeBlock(st.body, true)) : '<span class="muted" style="font-size:12px;color:#6B7482">No body for this request</span>';
     html += `<div class="panel">

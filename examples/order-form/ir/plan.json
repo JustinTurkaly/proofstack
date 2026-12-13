@@ -1,0 +1,63 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Tea shop order form",
+  "ticket": "DEMO-7",
+  "target": { "base_url": "http://localhost:8097" },
+  "vars": [{ "name": "base_url", "value": "http://localhost:8097" }],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Place an order",
+      "summary": "A shopper picks a size, sends the form and sees their order.",
+      "steps": [
+        {
+          "id": "SC-1.1", "kind": "ui", "name": "Open the order form",
+          "ui": { "action": "goto", "url": "{{base_url}}/form.html" },
+          "expect": [
+            { "subject": "element", "path": "h1", "op": "equals", "value": "Order form" },
+            { "subject": "element", "path": "li.item", "op": "count", "value": 2 },
+            { "subject": "element", "path": ".error", "op": "exists", "not": true }
+          ]
+        },
+        {
+          "id": "SC-1.2", "kind": "ui", "name": "Type a name",
+          "ui": { "action": "fill", "target": { "role": "textbox", "name": "Name" }, "value": "Ada" }
+        },
+        {
+          "id": "SC-1.3", "kind": "ui", "name": "Pick the large size",
+          "ui": { "action": "select", "target": { "test_id": "size" }, "value": "Large" }
+        },
+        {
+          "id": "SC-1.4", "kind": "ui", "name": "Send the order",
+          "ui": { "action": "press", "target": { "role": "textbox", "name": "Name" }, "value": "Enter" },
+          "expect": [
+            { "subject": "element", "path": "[data-testid=\"out\"]", "op": "equals", "value": "Hello Ada (Large)" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Clear the order",
+      "summary": "Reset empties what the page shows.",
+      "steps": [
+        {
+          "id": "SC-2.1", "kind": "ui", "name": "Open the order form",
+          "ui": { "action": "goto", "url": "{{base_url}}/form.html" }
+        },
+        {
+          "id": "SC-2.2", "kind": "ui", "name": "Type a name",
+          "ui": { "action": "fill", "target": { "role": "textbox", "name": "Name" }, "value": "Grace" }
+        },
+        {
+          "id": "SC-2.3", "kind": "ui", "name": "Press Reset",
+          "ui": { "action": "click", "target": { "text": "Reset" } },
+          "expect": [
+            { "subject": "element", "path": "[data-testid=\"out\"]", "op": "equals", "value": "Cleared" },
+            { "subject": "element", "path": "button", "op": "count", "value": 1 }
+          ]
+        }
+      ]
+    }
+  ]
+}

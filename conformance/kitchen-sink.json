@@ -899,6 +899,141 @@
           ]
         }
       ]
+    },
+    {
+      "id": "KS-13",
+      "title": "Browser form",
+      "summary": "Fill in a form and check what the page shows.",
+      "steps": [
+        {
+          "id": "KS-13.1",
+          "kind": "ui",
+          "name": "Open the form",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/form"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "h1",
+              "op": "equals",
+              "value": "Order form"
+            },
+            {
+              "subject": "element",
+              "path": "h1",
+              "op": "contains",
+              "value": "form"
+            },
+            {
+              "subject": "element",
+              "path": "li.item",
+              "op": "count",
+              "value": 2
+            },
+            {
+              "subject": "element",
+              "path": ".error",
+              "op": "exists",
+              "not": true
+            }
+          ]
+        },
+        {
+          "id": "KS-13.2",
+          "kind": "ui",
+          "name": "Type a name",
+          "ui": {
+            "action": "fill",
+            "target": {
+              "role": "textbox",
+              "name": "Name"
+            },
+            "value": "Ada"
+          }
+        },
+        {
+          "id": "KS-13.3",
+          "kind": "ui",
+          "name": "Pick a size",
+          "ui": {
+            "action": "select",
+            "target": {
+              "test_id": "size"
+            },
+            "value": "Large"
+          }
+        },
+        {
+          "id": "KS-13.4",
+          "kind": "ui",
+          "name": "Send the form",
+          "ui": {
+            "action": "press",
+            "target": {
+              "role": "textbox",
+              "name": "Name"
+            },
+            "value": "Enter"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-testid=\"out\"]",
+              "op": "equals",
+              "value": "Hello Ada (Large)"
+            },
+            {
+              "subject": "element",
+              "path": "[data-testid=\"out\"]",
+              "op": "contains",
+              "value": "Ada"
+            },
+            {
+              "subject": "element",
+              "path": "[data-testid=\"out\"]",
+              "op": "equals",
+              "value": "Goodbye",
+              "not": true
+            }
+          ]
+        },
+        {
+          "id": "KS-13.5",
+          "kind": "ui",
+          "name": "Press Reset",
+          "ui": {
+            "action": "click",
+            "target": {
+              "text": "Reset"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-testid=\"out\"]",
+              "op": "equals",
+              "value": "Cleared"
+            },
+            {
+              "subject": "element",
+              "path": "button",
+              "op": "count",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "KS-13.6",
+          "kind": "ui",
+          "name": "Leave the page focus",
+          "ui": {
+            "action": "press",
+            "value": "Tab"
+          }
+        }
+      ]
     }
   ]
 }
