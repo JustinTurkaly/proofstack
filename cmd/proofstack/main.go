@@ -5,11 +5,15 @@
 //	proofstack json  DIR                      print the parsed plan as JSON
 //	proofstack validate [--json] FILE...      check Spec, Plan or Run IR files against their schemas
 //	proofstack schema NAME                    print a schema: spec, plan or run
+//	proofstack emit [--to hurl] [-o DIR] PLAN.json      write Plan IR out as native test files
+//	proofstack read [--from hurl] DIR                   read native test files back into Plan IR
+//	proofstack run [-o run.json] [--vars FILE] DIR      run the tests and save Run IR
 //	proofstack spec read [--json] [--strict] FILE...   read EARS Markdown into Spec IR
 //	proofstack spec write [-o FILE] SPEC.json          write Spec IR back out as EARS Markdown
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -19,8 +23,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core"
+	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/render"
 	"github.com/JustinTurkaly/proofstack/core/spec"
 	"github.com/JustinTurkaly/proofstack/formats/spec/ears"
@@ -47,12 +53,22 @@ func main() {
 		err = schemaCmd(args)
 	case "spec":
 		err = specCmd(args)
+	case "emit":
+		err = emitCmd(args)
+	case "read":
+		err = readCmd(args)
+	case "run":
+		err = runCmd(args)
 	default:
 		usage()
 	}
 	var bad badInput
 	if errors.As(err, &bad) {
 		os.Exit(2)
+	}
+	var ex exitCode
+	if errors.As(err, &ex) {
+		os.Exit(int(ex))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "proofstack:", err)
@@ -65,6 +81,11 @@ type badInput struct{}
 
 func (badInput) Error() string { return "bad input" }
 
+// exitCode ends the command with that code, after its output is written.
+type exitCode int
+
+func (e exitCode) Error() string { return fmt.Sprintf("exit %d", int(e)) }
+
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   proofstack plan  [-o plan.html] DIR   write the plan as one self-contained HTML file
@@ -72,6 +93,9 @@ func usage() {
   proofstack json  DIR                  print the parsed plan as JSON
   proofstack validate [--json] FILE...  check Spec, Plan or Run IR files against their schemas
   proofstack schema NAME                print a schema: spec, plan or run
+  proofstack emit [--to hurl] [-o DIR] PLAN.json   write Plan IR out as native test files
+  proofstack read [--from hurl] DIR                read native test files back into Plan IR
+  proofstack run [-o run.json] [--vars FILE] DIR   run the tests and save Run IR
   proofstack spec read [--json] [--strict] FILE...  read EARS Markdown into Spec IR
   proofstack spec write [-o FILE] SPEC.json         write Spec IR back out as EARS Markdown`)
 	os.Exit(2)
@@ -359,4 +383,139 @@ func specWriteCmd(args []string) error {
 		return err
 	}
 	return os.WriteFile(*out, md, 0o644)
+}
+
+func emitCmd(args []string) error {
+	fs := flag.NewFlagSet("emit", flag.ExitOnError)
+	to := fs.String("to", "hurl", "test format to write")
+	out := fs.String("o", ".", "folder to write the files to")
+	fs.Parse(args)
+	if fs.NArg() != 1 {
+		return errors.New("give exactly one Plan IR file")
+	}
+	if *to != "hurl" {
+		return fmt.Errorf("unknown test format %q: this build knows hurl", *to)
+	}
+	b, err := os.ReadFile(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	if errs, err := core.Validate(b); err != nil || len(errs) > 0 {
+		for _, e := range errs {
+			fmt.Fprintf(os.Stderr, "%s: %s: %s\n  fix: %s\n", fs.Arg(0), e.Path, e.Message, e.Fix)
+		}
+		if err != nil {
+			return err
+		}
+		return badInput{}
+	}
+	var p plan.Plan
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	if p.Schema != plan.Schema {
+		fmt.Fprintf(os.Stderr, "%s is not Plan IR (schema %q)\n  fix: give a file with schema %q, such as the output of proofstack read\n", fs.Arg(0), p.Schema, plan.Schema)
+		return badInput{}
+	}
+	files, gaps := hurl.Emit(&p)
+	if err := os.MkdirAll(*out, 0o755); err != nil {
+		return err
+	}
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(*out, f.Name), f.Data, 0o644); err != nil {
+			return err
+		}
+		fmt.Printf("wrote %s\n", filepath.Join(*out, f.Name))
+	}
+	for _, g := range gaps {
+		fmt.Fprintf(os.Stderr, "skipped %s\n", g)
+	}
+	if len(gaps) > 0 {
+		return badInput{}
+	}
+	return nil
+}
+
+func readCmd(args []string) error {
+	fs := flag.NewFlagSet("read", flag.ExitOnError)
+	from := fs.String("from", "hurl", "test format of the files")
+	fs.Parse(args)
+	if *from != "hurl" {
+		return fmt.Errorf("unknown test format %q: this build knows hurl", *from)
+	}
+	dir, err := oneDir(fs)
+	if err != nil {
+		return err
+	}
+	p, err := hurl.ReadPlan(dir)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(p)
+}
+
+func runCmd(args []string) error {
+	fs := flag.NewFlagSet("run", flag.ExitOnError)
+	out := fs.String("o", "run.json", "file to save the Run IR to")
+	vars := fs.String("vars", "", "variables file (default: vars.env in the folder)")
+	commit := fs.String("commit", "", "commit under test, saved with the run")
+	fs.Parse(args)
+	dir, err := oneDir(fs)
+	if err != nil {
+		return err
+	}
+	res, err := hurl.Run(context.Background(), dir, hurl.RunOptions{VarsFile: *vars, Commit: *commit})
+	if errors.Is(err, hurl.ErrNoHurl) {
+		fmt.Fprintln(os.Stderr, "proofstack:", err)
+		return exitCode(3)
+	}
+	if err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(res.Report, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	r := res.Report
+	fmt.Printf("%s: %d passed, %d failed, %d skipped, %d errored. Saved %s\n",
+		r.Status, r.Summary.Passed, r.Summary.Failed, r.Summary.Skipped, r.Summary.Errored, *out)
+	for _, sc := range r.Scenarios {
+		for _, st := range sc.Steps {
+			if st.Status == "failed" || st.Status == "errored" {
+				fmt.Printf("  %s %s %s\n", st.Status, st.ID, st.Name)
+				for _, e := range st.Expects {
+					if e.Status == "failed" {
+						fmt.Printf("    expected %s %s %s, got %s\n", subjectOf(e.Subject, e.Name, e.Path), e.Op, string(e.Expected), string(e.Actual))
+					}
+				}
+				if st.Error != "" {
+					fmt.Printf("    %s\n", strings.ReplaceAll(st.Error, "\n", "\n    "))
+				}
+			}
+		}
+	}
+	// Hurl exits 0 when every check passed, 3 on a runtime error and 4 when
+	// a check failed. Proofstack's own codes: 0 passed, 1 tests failed or errored.
+	if res.HurlExit != 0 {
+		if res.HurlExit == 3 || res.HurlExit == 4 {
+			return exitCode(1)
+		}
+		return exitCode(2)
+	}
+	return nil
+}
+
+func subjectOf(subject, name, path string) string {
+	switch {
+	case name != "":
+		return subject + " " + name
+	case path != "":
+		return path
+	}
+	return subject
 }

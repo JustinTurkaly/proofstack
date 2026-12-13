@@ -2,7 +2,6 @@ package hurl
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -70,13 +69,6 @@ type Capture struct {
 	Raw  string `json:"raw"`
 }
 
-type planMeta struct {
-	Title  string `json:"title"`
-	Ticket string `json:"ticket"`
-	Status string `json:"status"`
-	Note   string `json:"note"`
-}
-
 var (
 	reRequest  = regexp.MustCompile(`^([A-Z]+)\s+(\S.*)$`)
 	reResponse = regexp.MustCompile(`^HTTP(?:/[0-9.]+)?\s+(\S+)\s*$`)
@@ -85,7 +77,7 @@ var (
 	reOrder    = regexp.MustCompile(`^\d+[-_ ]+`)
 )
 
-// LoadPlan reads every .hurl file in dir, plus plan.json and vars.env if present.
+// LoadPlan reads every .hurl file in dir, plus proofstack.json and vars.env if present.
 func LoadPlan(dir string) (*Plan, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -103,11 +95,9 @@ func LoadPlan(dir string) (*Plan, error) {
 	}
 
 	p := &Plan{Dir: filepath.ToSlash(dir)}
-	var meta planMeta
-	if b, err := os.ReadFile(filepath.Join(dir, "plan.json")); err == nil {
-		if err := json.Unmarshal(b, &meta); err != nil {
-			return nil, fmt.Errorf("plan.json: %w", err)
-		}
+	meta, err := readMeta(dir)
+	if err != nil {
+		return nil, err
 	}
 	p.Title, p.Ticket, p.Status, p.Note = meta.Title, meta.Ticket, meta.Status, meta.Note
 	if p.Title == "" {
@@ -183,6 +173,11 @@ func ParseFile(path string) (*Scenario, error) {
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
+	}
+	for i, l := range lines {
+		if reMetaLine.MatchString(strings.TrimSpace(l)) {
+			lines[i] = "#" // ids and covers are for tools, not the page; keep line numbers
+		}
 	}
 	s := parseLines(lines)
 	s.File = filepath.Base(path)

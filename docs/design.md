@@ -183,7 +183,8 @@ With ids flowing through all three models, `proofstack coverage` answers the rev
 | `proofstack spec read FILES --json` | Parse requirements in any spec format into Spec IR. |
 | `proofstack emit PLAN.json --to hurl [-o DIR]` | Validate against the format's caps, write native test files. |
 | `proofstack plan DIR [-o plan.html]` | Parse native tests (format detected), render the plan page. |
-| `proofstack run DIR [-o run.json] [--html evidence.html]` | Run with the right runner, save Run IR, optionally render evidence. Exit code matches the runner's. |
+| `proofstack read DIR [--from hurl]` | Parse native tests back into Plan IR. |
+| `proofstack run DIR [-o run.json] [--html evidence.html]` | Run with the right runner, save Run IR, optionally render evidence. Exit 0 passed, 1 tests failed or errored, 2 bad input, 3 runner missing. |
 | `proofstack evidence RUN.json` | Render evidence from saved Run IR. |
 | `proofstack coverage --spec S --plan DIR [--run R]` | Requirement coverage table. |
 | `proofstack serve DIR` | Local page with Run buttons. |
