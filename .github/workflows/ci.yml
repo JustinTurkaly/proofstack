@@ -178,6 +178,18 @@ jobs:
           mkdir -p out
           proofstack plan -o out/plan.html examples/campaign-sync
 
+      - name: Publish the pages to a site folder, twice
+        run: |
+          proofstack publish --site out/site out/evidence-failing.html
+          proofstack --json publish --site out/site --base-url https://pages.example/proofstack out/plan.html out/evidence.html | tee out/publish.json
+          test "$(jq -r .index out/publish.json)" = https://pages.example/proofstack/DEMO-142/index.html
+          proofstack --json publish --site out/site out/plan.html out/evidence.html out/evidence-failing.html > out/publish-again.json
+          test "$(jq '[.pages[] | select(.new)] | length' out/publish-again.json)" = 0
+          test "$(jq '.pages | length' out/site/DEMO-142/pages.json)" = 3
+          cmp out/evidence.html out/site/DEMO-142/evidence.html
+          cmp out/plan.html out/site/DEMO-142/plan.html
+          grep -q 'href="DEMO-142/index.html"' out/site/index.html
+
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4

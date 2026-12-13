@@ -1,0 +1,82 @@
+# Deploys a Proofstack site folder to GitHub Pages.
+#
+# It runs only when started by hand (Actions > Publish pages > Run workflow),
+# because GitHub Pages sites are public unless the repo's plan says otherwise.
+# Before the first run, turn on Pages in the repo's settings with
+# "GitHub Actions" as the source.
+#
+# As written, it builds the site from the campaign-sync example: it runs the
+# plan against the example's mock API and publishes the plan and evidence
+# pages. In your own repo, replace the "Build the site" steps with the runs
+# your project does, then publish their pages into the same folder.
+name: Publish pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HURL_VERSION: 8.0.1
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: Build the CLI
+        run: |
+          mkdir -p /tmp/bin
+          go build -o /tmp/bin/proofstack ./cmd/proofstack
+          echo /tmp/bin >> "$GITHUB_PATH"
+
+      - name: Install Hurl
+        run: |
+          curl -fsSL -o /tmp/hurl.deb "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/hurl_${HURL_VERSION}_amd64.deb"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq /tmp/hurl.deb
+
+      - name: Start the example's mock API
+        run: |
+          go build -o /tmp/mockapi ./examples/mockapi
+          /tmp/mockapi > /tmp/mockapi.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8099/ && exit 0
+            sleep 1
+          done
+          echo "mock API did not start"; cat /tmp/mockapi.log; exit 1
+
+      - name: Build the site
+        run: |
+          mkdir -p out
+          proofstack plan -o out/plan.html examples/campaign-sync
+          proofstack run -o out/run.json --html out/evidence.html --commit "$GITHUB_SHA" examples/campaign-sync
+          proofstack publish --site _site --base-url "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}" out/plan.html out/evidence.html
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -182,6 +182,10 @@ A universal fallback reads **JUnit XML**, which nearly every runner can produce.
 
 With ids flowing through all three models, `proofstack coverage` answers the reviewer's real question: is every requirement tested, and did those tests pass? Requirements with no scenario, scenarios with no steps, and covered ids the spec doesn't have are listed first, make the command exit 1, and show at the top of the plan and evidence pages. Failed requirements show on the evidence page's own failure list.
 
+### Publishing
+
+As built (HONEY-119): `proofstack publish` lays pages out as a static site in `core/publish`. Each page names itself in `<meta name="proofstack-*">` tags (kind, title, ticket, status, summary, commit), so publish never parses a page body. A ticket folder holds one file per page version, named by a hash of its content, copies of the newest plan and evidence at fixed names, a `pages.json` record in publish order, and an index page; the site root gets an index of tickets. Publishing the same bytes again finds the hash and changes nothing. Hosting stays outside the tool: `.github/workflows/pages.yml` deploys a site folder to GitHub Pages when run by hand, and docs/publishing.md covers other static hosts.
+
 ## CLI
 
 | Command | Does |

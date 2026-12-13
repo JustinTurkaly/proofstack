@@ -6,7 +6,7 @@ import (
 )
 
 func TestPlanPageEscapesScript(t *testing.T) {
-	out, err := PlanPage("t", map[string]string{"x": "</script><b>&"}, false)
+	out, err := PlanPage(Meta{Title: "t"}, map[string]string{"x": "</script><b>&"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

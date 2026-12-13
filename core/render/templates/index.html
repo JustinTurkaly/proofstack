@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Proofstack</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0B0D11;color:#E6E8EB;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:32px}
+.mono,code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.muted{color:#9AA3AF}
+a{color:#79C0FF;text-decoration:none}a:hover{text-decoration:underline}
+.win{max-width:980px;margin:0 auto;border-radius:12px;background:#161A21;border:1px solid #2A313C;box-shadow:0 30px 80px rgba(0,0,0,.55);overflow:hidden}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#1C2129;border-bottom:1px solid #2A313C}
+.dot{width:12px;height:12px;border-radius:50%}.r{background:#FF5F57}.y{background:#FEBC2E}.g{background:#28C840}
+.bar .t{flex:1;text-align:center;color:#9AA3AF;font-size:12px}
+.body{padding:22px 24px}
+h1{margin:0 0 2px;font-size:20px;font-weight:600}
+.up{font-size:12px}
+.latest{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0 6px}
+.latest a{display:block;padding:10px 14px;border:1px solid #2A313C;border-radius:8px;background:#1C2129;min-width:220px}
+.latest a b{display:block;color:#E6E8EB;font-weight:600}
+.latest a span{color:#9AA3AF;font-size:12px}
+table{width:100%;border-collapse:collapse;margin-top:16px}
+th{text-align:left;font-weight:500;color:#9AA3AF;font-size:12px;padding:8px 10px;border-bottom:1px solid #2A313C}
+td{padding:9px 10px;border-bottom:1px solid #20262F;vertical-align:top}
+.k{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;text-transform:capitalize;background:#2A313C;color:#C9D1D9}
+.k-plan{background:rgba(121,192,255,.14);color:#79C0FF}
+.k-evidence{background:rgba(210,168,255,.14);color:#D2A8FF}
+.s-passed{color:#56D364}.s-failed,.s-errored{color:#FF7B72}
+.empty{padding:24px 0;color:#9AA3AF}
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">{{.Title}}</span></div>
+  <div class="body">
+    {{if .Up}}<div class="up"><a href="{{.Up}}">All tickets</a></div>{{end}}
+    <h1>{{.Heading}}</h1>
+    <div class="muted">{{.Sub}}</div>
+    {{if .Latest}}<div class="latest">{{range .Latest}}<a href="{{.Href}}"><b>{{.Label}}</b><span>{{.Note}}</span></a>{{end}}</div>{{end}}
+    {{if .Rows}}
+    <table>
+      <tr><th>Page</th><th>Title</th><th>Result</th><th>Published</th></tr>
+      {{range .Rows}}<tr>
+        <td><span class="k k-{{.Kind}}">{{.Kind}}</span></td>
+        <td><a href="{{.Href}}">{{.Title}}</a>{{if .Commit}} <span class="muted mono">{{.Commit}}</span>{{end}}</td>
+        <td>{{if .Status}}<span class="s-{{.Status}}">{{.Status}}</span>{{if .Summary}} · {{end}}{{end}}<span class="muted">{{.Summary}}</span></td>
+        <td class="muted">{{.When}}</td>
+      </tr>{{end}}
+    </table>
+    {{else}}<div class="empty">Nothing published yet.</div>{{end}}
+  </div>
+</div>
+</body>
+</html>

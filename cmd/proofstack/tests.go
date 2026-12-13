@@ -297,7 +297,11 @@ func planPage(dir string, p *hurl.Plan, live bool) ([]byte, error) {
 		*hurl.Plan
 		Gaps []string `json:"gaps,omitempty"`
 	}{p, gaps}
-	return render.PlanPage(p.Title, data, live)
+	meta := render.Meta{
+		Title: p.Title, Ticket: p.Ticket, Status: p.Status,
+		Summary: plural(len(p.Scenarios), "scenario") + ", " + plural(p.Steps, "step"),
+	}
+	return render.PlanPage(meta, data, live)
 }
 
 // writeEvidence writes the evidence page. dir is the test folder that the
