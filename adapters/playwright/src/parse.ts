@@ -161,10 +161,9 @@ export function readSpec(file: string, text: string): Scenario {
   for (; i < lines.length; i++) {
     const line = lines[i];
     if (line === '});') {
-      for (const rest of lines.slice(i + 1)) {
-        if (rest.trim() && !rest.trim().startsWith('//')) {
-          throw new BadInput(`${where(lines.indexOf(rest, i + 1))}: code after the test; proofstack reads one test per file`);
-        }
+      for (let j = i + 1; j < lines.length; j++) {
+        const rest = lines[j].trim();
+        if (rest && !rest.startsWith('//')) throw new BadInput(`${where(j)}: code after the test; proofstack reads one test per file`);
       }
       return sc;
     }

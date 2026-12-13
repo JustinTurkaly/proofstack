@@ -195,13 +195,14 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: adapters/playwright/package-lock.json
 
       - name: Build the CLI
+        id: build
         run: |
           mkdir -p /tmp/bin out
           go build -o /tmp/bin/proofstack ./cmd/proofstack
@@ -231,6 +232,7 @@ jobs:
           proofstack emit --to playwright -o out/playwright examples/order-form/ir/plan.json
           diff -ru examples/order-form/playwright out/playwright
           proofstack read examples/order-form/playwright > out/plan-read.json
+          diff <(jq -S 'del(.. | .source?)' out/plan-read.json) <(jq -S 'del(.. | .source?)' examples/order-form/ir/plan.json)
 
       - name: Start the example site
         run: |
@@ -261,7 +263,7 @@ jobs:
           grep -q 'Click the text &#34;Reset&#34;' out/evidence-failing.html
 
       - name: Render the plan page
-        if: always()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           proofstack plan -o out/plan.html examples/order-form/playwright
           grep -q 'Type \\"Ada\\" into the Name field' out/plan.html

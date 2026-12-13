@@ -3,7 +3,7 @@
 // inside each, and the test's screenshots and errors.
 import * as fs from 'fs';
 import { CheckOut, Results, clean } from './results';
-import type { FullResult, Reporter, TestCase, TestError, TestResult, TestStep } from '@playwright/test/reporter';
+import type { Reporter, TestCase, TestError, TestResult, TestStep } from '@playwright/test/reporter';
 
 const message = (e: TestError | undefined): string | undefined => (e ? clean(e.message ?? e.value ?? 'unknown error') : undefined);
 
@@ -11,14 +11,14 @@ const message = (e: TestError | undefined): string | undefined => (e ? clean(e.m
 function checks(step: TestStep): CheckOut[] {
   const out: CheckOut[] = [];
   for (const s of step.steps) {
-    if (s.category === 'expect') out.push({ title: s.title, error: message(s.error) });
+    if (s.category === 'expect') out.push({ error: message(s.error) });
     else if (s.category !== 'test.step') out.push(...checks(s));
   }
   return out;
 }
 
 export default class ProofstackReporter implements Reporter {
-  private results: Results = { tests: [], errors: [], status: '' };
+  private results: Results = { tests: [], errors: [] };
 
   constructor(private options: { outputFile: string }) {}
 
@@ -29,7 +29,6 @@ export default class ProofstackReporter implements Reporter {
   onTestEnd(test: TestCase, result: TestResult): void {
     this.results.tests.push({
       file: test.location.file,
-      title: test.title,
       status: result.status,
       duration: result.duration,
       errors: result.errors.map((e) => message(e)!),
@@ -44,8 +43,7 @@ export default class ProofstackReporter implements Reporter {
     this.results.errors.push(message(error)!);
   }
 
-  onEnd(result: FullResult): void {
-    this.results.status = result.status;
+  onEnd(): void {
     fs.writeFileSync(this.options.outputFile, JSON.stringify(this.results, null, 2));
   }
 }

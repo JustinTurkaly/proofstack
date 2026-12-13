@@ -19,7 +19,7 @@ const ERRORED = 'errored';
 /** A step whose checks failed throws this, from step() in the runtime. */
 const checksFailed = /^(?:Error: )?proofstack: \d+ checks? failed in /;
 
-const missingBrowser = /Executable doesn't exist|browserType\.launch|Please run the following command to download new browsers/;
+const missingBrowser = /Executable doesn't exist|Please run the following command to download new browsers/;
 
 /** firstLines keeps an error short enough to read on a page. */
 function firstLines(s: string, n = 6): string {
@@ -63,10 +63,10 @@ function scenarioStatus(steps: RunStep[]): string {
 }
 
 /** screenshot copies a test's failure screenshot into the folder. */
-function screenshot(dir: string, sc: Scenario, st: Step, t: TestOut): RunStep['attachments'] {
+function screenshot(dir: string, sc: Scenario, stepId: string, t: TestOut): RunStep['attachments'] {
   const shot = t.attachments.find((a) => a.name === 'screenshot' && a.path && fs.existsSync(a.path));
   if (!shot) return undefined;
-  const name = `${sc.id}-${st.id}`.toLowerCase().replace(/[^a-z0-9.]+/g, '-') + '.png';
+  const name = `${sc.id}-${stepId}`.toLowerCase().replace(/[^a-z0-9.]+/g, '-') + '.png';
   const rel = path.join(ARTIFACTS, name);
   fs.copyFileSync(shot.path!, path.join(dir, rel));
   return [{ name: 'Screenshot when the step stopped', path: rel.split(path.sep).join('/'), type: shot.contentType }];
@@ -76,25 +76,41 @@ function screenshot(dir: string, sc: Scenario, st: Step, t: TestOut): RunStep['a
 export function scenarioResult(dir: string, sc: Scenario, t: TestOut | undefined): RunScenario {
   const byId = new Map<string, StepOut>();
   for (const s of t?.steps ?? []) byId.set(s.title.split(': ')[0], s);
+  // Code a person put between steps runs outside every test.step, so it has
+  // no result of its own: it ran if a step after it did.
+  let lastRan = -1;
+  sc.steps.forEach((st, i) => {
+    if (byId.has(st.id)) lastRan = i;
+  });
   const steps: RunStep[] = [];
   let stopped = false;
-  for (const st of sc.steps) {
+  sc.steps.forEach((st, i) => {
     const got = byId.get(st.id);
     const out: RunStep = { id: st.id, name: st.name, status: SKIPPED, duration_ms: 0 };
     steps.push(out);
-    if (!got || stopped) continue;
+    if (stopped) return;
+    if (!got) {
+      if (i < lastRan) out.status = PASSED;
+      return;
+    }
     out.duration_ms = Math.round(got.duration);
+    // A step edited into code has checks the plan doesn't type: report
+    // them as native checks.
     const plan = st.expect ?? [];
-    const results = plan.slice(0, got.checks.length).map((e, i) => checkResult(e, got.checks[i].error));
+    const results = got.checks.map((c, j) => checkResult(plan[j] ?? { subject: 'native', op: 'native' }, c.error));
     if (results.length) out.expects = results;
     if (!got.error) {
       out.status = PASSED;
-      continue;
+      return;
     }
     stopped = true;
-    out.status = checksFailed.test(clean(got.error)) ? FAILED : ERRORED;
+    // Soft checks end the step with our own error; a plain expect() throws
+    // the check's own message.
+    const err = clean(got.error);
+    const byCheck = checksFailed.test(err) || got.checks.some((c) => c.error && clean(c.error) === err);
+    out.status = byCheck ? FAILED : ERRORED;
     if (out.status === ERRORED) out.error = firstLines(got.error);
-  }
+  });
   // An error outside every step, such as a fixture that failed, stops the
   // first step that did not pass.
   if (t && !stopped && t.status !== PASSED && t.status !== SKIPPED) {
@@ -102,16 +118,12 @@ export function scenarioResult(dir: string, sc: Scenario, t: TestOut | undefined
     if (first) {
       first.status = ERRORED;
       first.error = firstLines(t.errors[0] ?? `the test ended ${t.status}`);
-      stopped = true;
     }
   }
-  if (t) {
-    const bad = steps.find((s) => s.status === FAILED || s.status === ERRORED);
-    const st = bad && sc.steps.find((s) => s.id === bad.id);
-    if (bad && st) {
-      const a = screenshot(dir, sc, st, t);
-      if (a) bad.attachments = a;
-    }
+  const bad = steps.find((s) => s.status === FAILED || s.status === ERRORED);
+  if (t && bad) {
+    const a = screenshot(dir, sc, bad.id, t);
+    if (a) bad.attachments = a;
   }
   return {
     id: sc.id,
@@ -177,7 +189,8 @@ module.exports = {
 export function run(dir: string, vars: Record<string, string>): Report {
   const plan = parse(dir);
   const values: Record<string, string> = {};
-  for (const v of plan.vars ?? []) values[v.name] = v.value ?? '';
+  // A secret's value is never in the files, so it must come from vars.
+  for (const v of plan.vars ?? []) if (v.value) values[v.name] = v.value;
   Object.assign(values, vars);
   fs.rmSync(path.join(dir, ARTIFACTS), { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, ARTIFACTS), { recursive: true });

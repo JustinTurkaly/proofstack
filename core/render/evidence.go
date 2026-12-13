@@ -125,9 +125,8 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 			if s.Name == "" {
 				s.Name = st.ID // never an empty, unclickable link
 			}
-			ps, inPlan := steps[st.ID]
+			ps := steps[st.ID]
 			switch {
-			case !inPlan:
 			case ps.Request != nil:
 				s.Method, s.URL = ps.Request.Method, ps.Request.URL
 			case ps.UI != nil:
@@ -148,12 +147,13 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 				// Results come in the plan's order; check that this one lines up.
 				if i < len(ps.Expect) && ps.Expect[i].Subject == e.Subject && ps.Expect[i].Op == e.Op {
 					pe := ps.Expect[i]
-					c.Not = pe.Not
 					switch pe.Subject {
 					case "element":
-						c.What, c.Expected, c.Not = plan.DescribeElementCheck(pe), "", false
+						c.What, c.Expected = plan.DescribeElementCheck(pe), ""
 					case "native":
 						c.What = "Code check"
+					default:
+						c.Not = pe.Not
 					}
 				}
 				s.Checks = append(s.Checks, c)
@@ -288,6 +288,9 @@ func embedImage(dir, path string) (template.URL, bool) {
 	}
 	if rel, err := filepath.Rel(root, full); err != nil || !filepath.IsLocal(rel) {
 		return "", false
+	}
+	if fi, err := os.Stat(full); err != nil || !fi.Mode().IsRegular() {
+		return "", false // a pipe or device would block the read
 	}
 	f, err := os.Open(full)
 	if err != nil {

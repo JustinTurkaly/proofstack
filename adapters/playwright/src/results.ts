@@ -1,7 +1,6 @@
 // What the reporter writes for proofstack-playwright to read.
 
 export interface CheckOut {
-  title: string;
   error?: string;
 }
 
@@ -14,7 +13,6 @@ export interface StepOut {
 
 export interface TestOut {
   file: string;
-  title: string;
   status: string;
   duration: number;
   errors: string[];
@@ -25,7 +23,6 @@ export interface TestOut {
 export interface Results {
   tests: TestOut[];
   errors: string[];
-  status: string;
 }
 
 // eslint-disable-next-line no-control-regex

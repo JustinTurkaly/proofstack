@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 )
@@ -825,5 +826,27 @@ func TestPlanPageBrowserSteps(t *testing.T) {
 	}
 	if code, out, errOut := call("--json", "plan", "-o", filepath.Join(tmp, "plan.html"), dir); code != 0 {
 		t.Errorf("plan: exit %d\n%s%s", code, out, errOut)
+	}
+}
+
+func TestLoadAsHurlKeepsPlanOrder(t *testing.T) {
+	ir := &plan.Plan{Title: "Many"}
+	for i := 1; i <= 101; i++ {
+		ir.Scenarios = append(ir.Scenarios, plan.Scenario{
+			ID: fmt.Sprintf("SC-%d", i), Title: fmt.Sprintf("Scenario %d", i),
+			Steps: []plan.Step{{ID: fmt.Sprintf("SC-%d.1", i), Kind: "http", Name: "Get", Request: &plan.Request{Method: "GET", URL: "http://x/"}}},
+		})
+	}
+	p, err := loadAsHurl(t.TempDir(), ir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Scenarios) != 101 {
+		t.Fatalf("got %d scenarios", len(p.Scenarios))
+	}
+	for i, sc := range p.Scenarios {
+		if want := fmt.Sprintf("Scenario %d", i+1); sc.Title != want || sc.N != i+1 {
+			t.Fatalf("scenario %d is %q (N=%d), want %q", i, sc.Title, sc.N, want)
+		}
 	}
 }

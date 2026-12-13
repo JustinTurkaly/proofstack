@@ -117,13 +117,13 @@ const shotDir = (): string => {
 };
 
 function out(over: Partial<TestOut>): TestOut {
-  return { file: '/x/001-ui-1.spec.ts', title: 'UI-1: Order form', status: 'passed', duration: 12, errors: [], steps: [], attachments: [], ...over };
+  return { file: '/x/001-ui-1.spec.ts', status: 'passed', duration: 12, errors: [], steps: [], attachments: [], ...over };
 }
 
 const sc: Scenario = plan.scenarios[0];
 
 test('a test that passed gives passed steps and checks', () => {
-  const steps = sc.steps.map((st) => ({ title: `${st.id}: ${st.name}`, duration: 3, checks: (st.expect ?? []).map(() => ({ title: 'expect' })) }));
+  const steps = sc.steps.map((st) => ({ title: `${st.id}: ${st.name}`, duration: 3, checks: (st.expect ?? []).map(() => ({})) }));
   const r = scenarioResult(shotDir(), sc, out({ steps }));
   assert.equal(r.status, 'passed');
   assert.deepEqual(r.steps.map((s) => s.status), ['passed', 'passed', 'passed', 'passed', 'passed']);
@@ -139,9 +139,9 @@ test('failed checks give the values Playwright saw, a screenshot, and skip the r
     steps: [{
       title: 'UI-1.1: Open the form', duration: 9, error: 'Error: proofstack: 2 checks failed in UI-1.1',
       checks: [
-        { title: 'toHaveText', error: 'Error: expect(locator).toHaveText(expected) failed\n\nLocator: locator(\'h1\').first()\nExpected string: "Order form"\nReceived string: "Order"\nTimeout: 5000ms' },
-        { title: 'toHaveCount', error: 'Error: expect(locator).toHaveCount(expected) failed\n\nExpected: 2\nReceived: 3' },
-        { title: 'toBeAttached' },
+        { error: 'Error: expect(locator).toHaveText(expected) failed\n\nLocator: locator(\'h1\').first()\nExpected string: "Order form"\nReceived string: "Order"\nTimeout: 5000ms' },
+        { error: 'Error: expect(locator).toHaveCount(expected) failed\n\nExpected: 2\nReceived: 3' },
+        {},
       ],
     }],
     attachments: [{ name: 'screenshot', path: png, contentType: 'image/png' }],
@@ -177,7 +177,7 @@ test('an error outside every step errors the first step that did not pass', () =
 });
 
 test('a scenario with no test result is skipped, and the report adds up', () => {
-  const r = report(shotDir(), plan, { tests: [], errors: [], status: 'passed' }, new Date(0), 5, 'http://localhost:9');
+  const r = report(shotDir(), plan, { tests: [], errors: [] }, new Date(0), 5, 'http://localhost:9');
   assert.equal(r.status, 'skipped');
   assert.deepEqual(r.summary, { passed: 0, failed: 0, skipped: 5, errored: 0 });
   assert.equal(r.plan.ticket, 'DEMO-1');
@@ -189,4 +189,35 @@ test('received reads what a matcher saw', () => {
   assert.deepEqual(received('Received: 3'), { actual: 3 });
   assert.deepEqual(received('Received: <element(s) not found>'), { message: 'no element matches the selector' });
   assert.deepEqual(received('Timeout'), {});
+});
+
+const native: Scenario = {
+  id: 'UI-9', title: 'Edited', steps: [
+    { id: 'UI-9.1', kind: 'ui', name: 'Open', ui: { action: 'goto', url: '/' } },
+    { id: 'UI-9.code1', kind: 'native', name: 'Code between steps', native: { format: 'playwright', code: 'await page.waitForTimeout(1);' } },
+    { id: 'UI-9.2', kind: 'native', name: 'Check by hand', native: { format: 'playwright', code: '' } },
+  ],
+};
+
+test('code between steps passes when a later step ran', () => {
+  const t = out({ steps: [{ title: 'UI-9.1: Open', duration: 1, checks: [] }, { title: 'UI-9.2: Check by hand', duration: 1, checks: [] }] });
+  const r = scenarioResult(shotDir(), native, t);
+  assert.deepEqual(r.steps.map((s) => s.status), ['passed', 'passed', 'passed']);
+});
+
+test('checks in a hand-written step are reported, and a plain expect fails it', () => {
+  const err = 'Error: expect(locator).toHaveText(expected) failed\n\nExpected string: "a"\nReceived string: "b"';
+  const t = out({
+    status: 'failed',
+    steps: [
+      { title: 'UI-9.1: Open', duration: 1, checks: [] },
+      { title: 'UI-9.2: Check by hand', duration: 1, error: err, checks: [{ error: err }] },
+    ],
+  });
+  const r = scenarioResult(shotDir(), native, t);
+  const st = r.steps[2];
+  assert.equal(st.status, 'failed');
+  assert.equal(st.error, undefined);
+  assert.deepEqual(st.expects?.map((e) => [e.subject, e.status]), [['native', 'failed']]);
+  assert.match(st.expects?.[0].message ?? '', /toHaveText/);
 });

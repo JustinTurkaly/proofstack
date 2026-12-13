@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
@@ -29,14 +30,15 @@ func reviewPlan(dir string) (*hurl.Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	asHurl := make([]bool, len(ir.Scenarios))
+	_, gaps := hurl.Emit(ir)
+	notHurl := map[string]bool{}
+	for _, g := range gaps {
+		notHurl[g.Scenario] = true
+	}
 	sub := *ir
 	sub.Scenarios = nil
-	for i, sc := range ir.Scenarios {
-		one := *ir
-		one.Scenarios = []plan.Scenario{sc}
-		if _, gaps := hurl.Emit(&one); len(gaps) == 0 {
-			asHurl[i] = true
+	for _, sc := range ir.Scenarios {
+		if !notHurl[sc.ID] {
 			sub.Scenarios = append(sub.Scenarios, sc)
 		}
 	}
@@ -55,7 +57,7 @@ func reviewPlan(dir string) (*hurl.Plan, error) {
 	next := 0
 	for i, sc := range ir.Scenarios {
 		var hs hurl.Scenario
-		if asHurl[i] {
+		if !notHurl[sc.ID] {
 			hs = drawn.Scenarios[next]
 			next++
 		} else {
@@ -78,11 +80,13 @@ func loadAsHurl(dir string, ir *plan.Plan) (*hurl.Plan, error) {
 	}
 	defer os.RemoveAll(tmp)
 	scripts := map[string]string{} // emitted .hurl name -> the folder's file
+	order := map[string]int{}      // emitted .hurl name -> the scenario's place in the plan
 	for i, f := range files {
 		if err := os.WriteFile(filepath.Join(tmp, f.Name), f.Data, 0o600); err != nil {
 			return nil, err
 		}
 		if i < len(ir.Scenarios) {
+			order[f.Name] = i
 			if src := ir.Scenarios[i].Source; src != nil {
 				scripts[f.Name] = filepath.Base(src.File)
 			}
@@ -99,7 +103,13 @@ func loadAsHurl(dir string, ir *plan.Plan) (*hurl.Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Files load in name order, which isn't the plan's order once numbers
+	// pass two digits; put the scenarios back in the plan's order.
+	sort.SliceStable(p.Scenarios, func(a, b int) bool {
+		return order[p.Scenarios[a].File] < order[p.Scenarios[b].File]
+	})
 	for i := range p.Scenarios {
+		p.Scenarios[i].N = i + 1
 		if s, ok := scripts[p.Scenarios[i].File]; ok {
 			p.Scenarios[i].File = s
 		}
