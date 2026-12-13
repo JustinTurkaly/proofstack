@@ -1,5 +1,7 @@
+# @scenario SC-2 covers=REQ-2
 # Bad input is rejected
 
+# @step SC-2.1
 # Send a negative budget
 POST {{base_url}}/v1/campaign-syncs
 Authorization: Bearer {{api_token}}

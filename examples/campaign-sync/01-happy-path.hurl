@@ -1,7 +1,9 @@
+# @scenario SC-1 covers=REQ-1
 # Happy path: create, sync and check the partner
 #
 # A new campaign is pushed to the partner and shows up there as ACTIVE.
 
+# @step SC-1.1
 # Create a sync job
 POST {{base_url}}/v1/campaign-syncs
 Authorization: Bearer {{api_token}}
@@ -22,6 +24,7 @@ job_id: jsonpath "$.job_id"
 jsonpath "$.state" == "QUEUED"
 header "Location" exists
 
+# @step SC-1.2
 # Wait for the job to complete
 GET {{base_url}}/v1/campaign-syncs/{{job_id}}
 Authorization: Bearer {{api_token}}
@@ -34,11 +37,12 @@ external_id: jsonpath "$.external_id"
 [Asserts]
 jsonpath "$.state" == "COMPLETED"
 
+# @step SC-1.3
 # Check the campaign on the partner side
 GET {{base_url}}/v1/partner-campaigns/{{external_id}}
 Authorization: Bearer {{api_token}}
 HTTP 200
 [Asserts]
 jsonpath "$.name" == "Holiday Promo"
-jsonpath "$.daily_budget" == 500.00
+jsonpath "$.daily_budget" == 500.0
 jsonpath "$.status" == "ACTIVE"

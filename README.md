@@ -34,9 +34,18 @@ go run ./cmd/proofstack spec read examples/campaign-sync/spec.md
 go run ./cmd/proofstack spec read --json examples/campaign-sync/spec.md
 # and write Spec IR back out as EARS Markdown
 go run ./cmd/proofstack spec write examples/campaign-sync/ir/spec.json
+
+# read the .hurl files into Plan IR, and write Plan IR back out as .hurl files
+go run ./cmd/proofstack read examples/campaign-sync > plan.json
+go run ./cmd/proofstack emit -o out plan.json
+
+# run the tests and save the evidence as Run IR (secrets masked)
+go run ./cmd/proofstack run -o run.json examples/campaign-sync
 ```
 
 Run needs [Hurl](https://hurl.dev) on your `PATH`. Rendering and browsing don't.
+
+`run` exits 0 when everything passed, 1 when a test failed or couldn't reach the API, 2 on bad input and 3 when Hurl isn't installed. Variables come from `vars.env` (or `--vars FILE`), then the values in `proofstack.json`, then `PROOFSTACK_VAR_<name>` environment variables for the variables it lists, which is how CI passes secrets. Variables marked secret in `proofstack.json`, or named like a secret (`token`, `password`, `api_key` and so on), are passed with Hurl's `--secret` and replaced with `••••` everywhere in the report, as are tokens the tests capture.
 
 ### What the plan page shows
 
@@ -64,7 +73,8 @@ POST {{base_url}}/v1/campaign-syncs
 
 - The first comment block in a file is the scenario title, and an optional summary after a blank `#`.
 - The comment right above a request is the step's name.
-- `plan.json` next to the files sets the page title, ticket, status and a note.
+- `proofstack.json` next to the files sets the page title, ticket, status and a note, and lists the variables (`plan.json` still works).
+- `# @scenario SC-1 covers=REQ-1` and `# @step SC-1.1 covers=REQ-1` lines set ids and the requirements a scenario or step covers. `proofstack emit` writes them; without them, ids are numbered.
 - `vars.env` (or `.env.test`) holds `name=value` lines passed to Hurl. `base_url` is shown in the header.
 
 ## Layout

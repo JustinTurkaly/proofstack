@@ -83,11 +83,19 @@ jobs:
       - name: Run the example plan
         run: |
           mkdir -p out
-          hurl --test \
-            --variables-file examples/campaign-sync/vars.env \
-            --report-html out/hurl-report \
-            --report-json out/hurl-json \
-            examples/campaign-sync/*.hurl
+          go run ./cmd/proofstack run -o out/run.json --commit "$GITHUB_SHA" examples/campaign-sync
+
+      - name: Check the Run IR
+        if: always()
+        run: go run ./cmd/proofstack validate out/run.json
+
+      - name: Write the plan back out and compare
+        run: |
+          go run ./cmd/proofstack read examples/campaign-sync > out/plan.json
+          go run ./cmd/proofstack emit -o out/emitted out/plan.json
+          for f in examples/campaign-sync/*.hurl; do
+            diff -u "$f" "out/emitted/$(basename "$f")"
+          done
 
       - name: Render the plan page
         if: always()
