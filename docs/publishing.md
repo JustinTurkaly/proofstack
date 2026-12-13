@@ -69,9 +69,13 @@ public unless your GitHub plan offers private Pages.
 
 `.github/workflows/cloudflare.yml` builds the same site and deploys it to
 Cloudflare Pages, which works on Cloudflare's free plan and with a private
-repo. Like the GitHub Pages workflow, it only runs when started by hand. The
-site is public unless you put Cloudflare Access in front of it (free for up to
-50 people), which lets you limit it to your team's email addresses.
+repo. It runs by itself: every push to main publishes into the site and
+deploys it to production, and every pull request gets a preview of its own
+plan and evidence pages at `https://pr-N.PROJECT.pages.dev`, with the links
+posted as one comment on the PR that each push updates. You can also start it
+by hand. The site and its previews are public unless you put Cloudflare Access
+in front of them (free for up to 50 people), which lets you limit them to your
+team's email addresses.
 
 1. In Cloudflare, create an API token with the **Account > Cloudflare Pages >
    Edit** permission, and copy your account id from the dashboard.
@@ -81,9 +85,11 @@ site is public unless you put Cloudflare Access in front of it (free for up to
 3. Optionally add the variables `CLOUDFLARE_PROJECT` (the Pages project name,
    default `proofstack`) and `PROOFSTACK_SITE_URL` (only for a custom domain;
    the default is `https://PROJECT.pages.dev`).
-4. Run the workflow. It creates the Pages project the first time, publishes
-   into `_site` restored from the Actions cache, and deploys it to the
-   project's `main` branch, which is production.
+4. Merge to main, or open a PR. The first run creates the Pages project.
+   Production publishes into `_site` restored from the Actions cache, so every
+   version stays, and deploys it to the project's `main` branch. A preview
+   starts from an empty site. PRs from forks get no secrets, so they get no
+   preview.
 5. After the first run, check the project's address in Cloudflare. A
    `*.pages.dev` name is shared across all of Cloudflare, so if `proofstack`
    is taken you get one with a suffix; set `PROOFSTACK_SITE_URL` to it so the
