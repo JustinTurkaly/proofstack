@@ -30,10 +30,13 @@ var evidenceTmpl = template.Must(template.New("evidence").Funcs(template.FuncMap
 
 // EvidencePage renders a run as one self-contained HTML page: no scripts, no
 // fonts or files from elsewhere. p is optional; with it, steps also show the
-// request they sent.
-func EvidencePage(r *run.Report, p *plan.Plan) ([]byte, error) {
+// request they sent. gaps, if any, are listed at the top: requirements the
+// plan doesn't cover.
+func EvidencePage(r *run.Report, p *plan.Plan, gaps []string) ([]byte, error) {
+	v := evidenceModel(r, p)
+	v.Gaps = gaps
 	var buf bytes.Buffer
-	if err := evidenceTmpl.Execute(&buf, evidenceModel(r, p)); err != nil {
+	if err := evidenceTmpl.Execute(&buf, v); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -44,6 +47,7 @@ type evView struct {
 	Status                                        string
 	Verdict                                       string
 	Passed, Failed, Skipped, Errored, Total       int
+	Gaps                                          []string // coverage gaps against the spec
 	Failures                                      []evFailure
 	Scenarios                                     []evScenario
 }

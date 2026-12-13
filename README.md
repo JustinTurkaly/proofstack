@@ -54,9 +54,14 @@ go run ./cmd/proofstack run --html evidence.html examples/campaign-sync
 # or write the evidence page later from a saved run
 # (--plan adds the request each step sent)
 go run ./cmd/proofstack evidence --plan examples/campaign-sync examples/campaign-sync/.proofstack/run.json
+
+# is every requirement tested, and did it pass? exits 1 if anything is uncovered
+go run ./cmd/proofstack coverage --run examples/campaign-sync/.proofstack/run.json examples/campaign-sync
 ```
 
 The evidence page is one HTML file with no scripts and nothing loaded from elsewhere, so it can be attached anywhere. It opens with every failing step, each linked, then shows each scenario with a mark on every step. A failed check reads "expected … Got …" beside the response that came back, a skipped step names the step that stopped it, and secret values show as `••••`.
+
+Coverage joins the spec, the tests and the run by requirement id. It lists requirements that no scenario covers first, along with scenarios that have no steps and covered ids the spec doesn't have. The plan and evidence pages show the same gaps at the top whenever the folder has a spec.
 
 Run needs [Hurl](https://hurl.dev) on your `PATH`. Rendering and browsing don't.
 

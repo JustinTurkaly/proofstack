@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/JustinTurkaly/proofstack/core/coverage"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/spec"
@@ -57,11 +58,7 @@ func loadLoop(dir, runPath string) (*loop, error) {
 	}
 	l.specPath = findSpec(dir, l.meta.Spec)
 	if l.specPath != "" {
-		f, err := specFormat("ears")
-		if err != nil {
-			return nil, err
-		}
-		if l.spec, err = f.Read([]string{l.specPath}); err != nil {
+		if l.spec, err = readSpec(l.specPath); err != nil {
 			return nil, err
 		}
 	}
@@ -89,14 +86,14 @@ func loadLoop(dir, runPath string) (*loop, error) {
 	return l, nil
 }
 
-// findSpec looks for the spec the folder's proofstack.json names (relative to
-// where proofstack runs, or to the folder), then for spec.md in the folder.
+// findSpec finds the spec for a test folder: the path proofstack.json names
+// (as given, then relative to the folder), then a file of that name in the
+// folder, then spec.md in the folder.
 func findSpec(dir, named string) string {
-	var tries []string
+	tries := []string{filepath.Join(dir, "spec.md")}
 	if named != "" {
-		tries = append(tries, named, filepath.Join(dir, named), filepath.Join(dir, filepath.Base(named)))
+		tries = []string{named, filepath.Join(dir, named), filepath.Join(dir, filepath.Base(named)), tries[0]}
 	}
-	tries = append(tries, filepath.Join(dir, "spec.md"))
 	for _, p := range tries {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return filepath.Clean(p)
@@ -217,21 +214,10 @@ func (l *loop) uncovered() []string {
 	if l.spec == nil || l.plan == nil {
 		return nil
 	}
-	covered := map[string]bool{}
-	for _, sc := range l.plan.Scenarios {
-		for _, c := range sc.Covers {
-			covered[c] = true
-		}
-		for _, st := range sc.Steps {
-			for _, c := range st.Covers {
-				covered[c] = true
-			}
-		}
-	}
 	var out []string
-	for _, r := range l.spec.Requirements {
-		if !covered[r.ID] {
-			out = append(out, r.ID)
+	for _, q := range coverage.Build(l.spec, l.plan, nil).Requirements {
+		if !q.Covered {
+			out = append(out, q.ID)
 		}
 	}
 	return out

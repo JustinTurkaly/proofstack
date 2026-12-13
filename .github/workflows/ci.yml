@@ -107,6 +107,23 @@ jobs:
           grep -q 'href="#SC-1.2"' out/evidence-failing.html
           grep -q 'failed first' out/evidence-failing.html
 
+      - name: Check requirement coverage, then with a gap left on purpose
+        run: |
+          proofstack coverage --run out/run.json examples/campaign-sync | tee out/coverage.txt
+          proofstack --json coverage --run out/run.json examples/campaign-sync > out/coverage.json
+          test "$(jq -r .coverage.complete out/coverage.json)" = true
+          cp -r examples/campaign-sync /tmp/gap
+          # the copy's proofstack.json still names the original spec
+          jq '.spec = "/tmp/gap/spec.md"' /tmp/gap/proofstack.json > /tmp/meta.json && mv /tmp/meta.json /tmp/gap/proofstack.json
+          sed -i 's/^## Scenarios$/- **REQ-4** When a campaign is paused, the API shall pause it at the partner.\n\n## Scenarios/' /tmp/gap/spec.md
+          code=0
+          proofstack coverage /tmp/gap > out/coverage-gap.txt || code=$?
+          cat out/coverage-gap.txt
+          test "$code" = 1
+          grep -q 'REQ-4 is not covered by any scenario' out/coverage-gap.txt
+          proofstack plan -o out/plan-gap.html /tmp/gap
+          grep -q '"gaps":\["REQ-4 is not covered by any scenario"\]' out/plan-gap.html
+
       - name: Ask where the loop stands, as an agent would
         run: |
           proofstack --json status --run out/run.json examples/campaign-sync | tee out/status.json

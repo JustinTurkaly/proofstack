@@ -153,6 +153,10 @@ func TestJSONEveryCommand(t *testing.T) {
 		{[]string{"validate", planJSON}, 0},
 		{[]string{"schema", "plan"}, 0},
 		{[]string{"evidence", "-o", filepath.Join(tmp, "evidence.html"), "--plan", dir, runFile(dir)}, 0},
+		{[]string{"coverage", "--run", runFile(dir), dir}, 0},
+		{[]string{"coverage", "--spec", filepath.Join(dir, "spec.md"), "--plan", dir}, 0},
+		{[]string{"coverage", "--plan", dir, dir}, 2},
+		{[]string{"coverage", "--spec", filepath.Join(tmp, "missing.md"), dir}, 2},
 		// errors
 		{[]string{"evidence", planJSON}, 2},
 		{[]string{}, 2},
@@ -353,5 +357,105 @@ jsonpath "$.state" == "DONE"
 	code, out, _ = call("--json", "status", dir)
 	if s := oneJSON(t, out)["stage"]; code != 0 || s != stageFailing {
 		t.Errorf("status after run: %v", s)
+	}
+}
+
+// addUncovered adds a requirement no scenario covers to the folder's spec.
+func addUncovered(t *testing.T, dir string) {
+	t.Helper()
+	p := filepath.Join(dir, "spec.md")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const req = "- **REQ-4** When a campaign is paused, the API shall pause it at the partner.\n"
+	b = []byte(strings.Replace(string(b), "\n## Scenarios", req+"\n## Scenarios", 1))
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// HONEY-113: coverage lists every requirement, what covers it and its result.
+func TestCoverage(t *testing.T) {
+	dir := copyExample(t)
+	writeRun(t, dir, "", "SC-2.1")
+	code, out, _ := call("--json", "coverage", "--run", runFile(dir), dir)
+	if code != 0 {
+		t.Fatalf("full coverage exited %d: %s", code, out)
+	}
+	doc := oneJSON(t, out)
+	if c := doc["coverage"].(map[string]any); c["complete"] != true {
+		t.Errorf("complete = %v", c["complete"])
+	}
+	reqs := doc["coverage"].(map[string]any)["requirements"].([]any)
+	results := map[string]string{}
+	for _, r := range reqs {
+		q := r.(map[string]any)
+		results[q["id"].(string)] = q["result"].(string)
+	}
+	if want := map[string]string{"REQ-1": "passed", "REQ-2": "failed", "REQ-3": "passed"}; fmt.Sprint(results) != fmt.Sprint(want) {
+		t.Errorf("results = %v, want %v", results, want)
+	}
+
+	// R3: an uncovered requirement comes first and the exit code is 1.
+	addUncovered(t, dir)
+	code, out, _ = call("--json", "coverage", dir)
+	if code != 1 {
+		t.Fatalf("coverage with a gap exited %d, want 1", code)
+	}
+	doc = oneJSON(t, out)
+	first := doc["coverage"].(map[string]any)["requirements"].([]any)[0].(map[string]any)
+	if first["id"] != "REQ-4" || first["covered"] != false {
+		t.Errorf("first requirement = %v", first)
+	}
+	if gaps := fmt.Sprint(doc["coverage"].(map[string]any)["gaps"]); !strings.Contains(gaps, "REQ-4 is not covered by any scenario") {
+		t.Errorf("gaps = %s", gaps)
+	}
+	if _, text, _ := call("coverage", dir); !strings.HasPrefix(text, "3 of 4 requirements covered\n\nGaps:\n  REQ-4 is not covered") {
+		t.Errorf("text output:\n%s", text)
+	}
+
+	// R5: both pages show the gap at the top.
+	tmp := t.TempDir()
+	if code, out, _ := call("plan", "-o", filepath.Join(tmp, "plan.html"), dir); code != 0 {
+		t.Fatalf("plan exited %d: %s", code, out)
+	}
+	if code, out, _ := call("evidence", "-o", filepath.Join(tmp, "evidence.html"), "--plan", dir, runFile(dir)); code != 0 {
+		t.Fatalf("evidence exited %d: %s", code, out)
+	}
+	for _, page := range []string{"plan.html", "evidence.html"} {
+		b, _ := os.ReadFile(filepath.Join(tmp, page))
+		if !strings.Contains(string(b), "REQ-4 is not covered by any scenario") {
+			t.Errorf("%s does not show the coverage gap", page)
+		}
+	}
+}
+
+// findSpec takes the path proofstack.json names, as given or relative to the
+// folder, before falling back to a spec inside the folder.
+func TestFindSpec(t *testing.T) {
+	dir := t.TempDir()
+	named := filepath.Join(dir, "specs", "sync-v2.md")
+	tests := filepath.Join(dir, "tests")
+	os.MkdirAll(filepath.Dir(named), 0o755)
+	os.MkdirAll(tests, 0o755)
+	os.WriteFile(named, []byte("x"), 0o644)
+	old := filepath.Join(tests, "spec.md")
+	os.WriteFile(old, []byte("x"), 0o644)
+	wd, _ := os.Getwd()
+	rel, err := filepath.Rel(wd, named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ named, want string }{
+		{named, named},                 // absolute
+		{rel, named},                   // relative to where proofstack runs, even with spec.md beside the tests
+		{"../specs/sync-v2.md", named}, // relative to the folder
+		{"gone/spec.md", old},          // named file missing: same name in the folder
+		{"", old},
+	} {
+		if got, _ := filepath.Abs(findSpec(tests, c.named)); got != c.want {
+			t.Errorf("findSpec(%q) = %s, want %s", c.named, got, c.want)
+		}
 	}
 }
