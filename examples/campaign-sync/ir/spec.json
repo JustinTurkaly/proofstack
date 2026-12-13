@@ -9,11 +9,11 @@
     {
       "id": "REQ-1",
       "pattern": "event",
-      "text": "When a sync is requested for a valid campaign, the API shall push it to the partner, where it shall show as ACTIVE.",
+      "text": "When a sync is requested for a valid campaign, the API shall push it to the partner as an ACTIVE campaign.",
       "parts": {
         "trigger": "a sync is requested for a valid campaign",
         "system": "the API",
-        "response": "push it to the partner, where it shall show as ACTIVE"
+        "response": "push it to the partner as an ACTIVE campaign"
       }
     },
     {

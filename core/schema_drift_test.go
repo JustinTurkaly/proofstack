@@ -25,6 +25,7 @@ var shapes = []struct {
 	{spec.Schema, "requirement", spec.Requirement{}},
 	{spec.Schema, "parts", spec.Parts{}},
 	{spec.Schema, "scenario", spec.Scenario{}},
+	{spec.Schema, "issue", spec.Issue{}},
 
 	{plan.Schema, "", plan.Plan{}},
 	{plan.Schema, "target", plan.Target{}},

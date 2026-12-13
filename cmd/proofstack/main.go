@@ -5,6 +5,8 @@
 //	proofstack json  DIR                      print the parsed plan as JSON
 //	proofstack validate [--json] FILE...      check Spec, Plan or Run IR files against their schemas
 //	proofstack schema NAME                    print a schema: spec, plan or run
+//	proofstack spec read [--json] [--strict] FILE...   read EARS Markdown into Spec IR
+//	proofstack spec write [-o FILE] SPEC.json          write Spec IR back out as EARS Markdown
 package main
 
 import (
@@ -20,6 +22,8 @@ import (
 
 	"github.com/JustinTurkaly/proofstack/core"
 	"github.com/JustinTurkaly/proofstack/core/render"
+	"github.com/JustinTurkaly/proofstack/core/spec"
+	"github.com/JustinTurkaly/proofstack/formats/spec/ears"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 	"github.com/JustinTurkaly/proofstack/schema"
 )
@@ -41,6 +45,8 @@ func main() {
 		err = validateCmd(args)
 	case "schema":
 		err = schemaCmd(args)
+	case "spec":
+		err = specCmd(args)
 	default:
 		usage()
 	}
@@ -65,7 +71,9 @@ func usage() {
   proofstack serve [-addr :8088] DIR    browse the plan and run single steps
   proofstack json  DIR                  print the parsed plan as JSON
   proofstack validate [--json] FILE...  check Spec, Plan or Run IR files against their schemas
-  proofstack schema NAME                print a schema: spec, plan or run`)
+  proofstack schema NAME                print a schema: spec, plan or run
+  proofstack spec read [--json] [--strict] FILE...  read EARS Markdown into Spec IR
+  proofstack spec write [-o FILE] SPEC.json         write Spec IR back out as EARS Markdown`)
 	os.Exit(2)
 }
 
@@ -246,4 +254,109 @@ func schemaCmd(args []string) error {
 	}
 	_, err = os.Stdout.Write(b)
 	return err
+}
+
+// specFormats are the spec readers and writers this build knows. v0.1 has EARS only.
+var specFormats = []spec.Format{ears.Format{}}
+
+func specFormat(name string) (spec.Format, error) {
+	for _, f := range specFormats {
+		if f.Name() == name {
+			return f, nil
+		}
+	}
+	return nil, fmt.Errorf("unknown spec format %q: this build knows ears", name)
+}
+
+func specCmd(args []string) error {
+	if len(args) == 0 {
+		return errors.New("give a spec subcommand: read or write")
+	}
+	switch args[0] {
+	case "read":
+		return specReadCmd(args[1:])
+	case "write":
+		return specWriteCmd(args[1:])
+	}
+	return fmt.Errorf("unknown spec subcommand %q: use read or write", args[0])
+}
+
+func specReadCmd(args []string) error {
+	fs := flag.NewFlagSet("spec read", flag.ExitOnError)
+	from := fs.String("from", "ears", "spec format of the files")
+	asJSON := fs.Bool("json", false, "print the Spec IR as JSON")
+	strict := fs.Bool("strict", false, "exit 2 if any line is not clean EARS")
+	fs.Parse(args)
+	if fs.NArg() == 0 {
+		return errors.New("give one or more spec files")
+	}
+	f, err := specFormat(*from)
+	if err != nil {
+		return err
+	}
+	d, err := f.Read(fs.Args())
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(d); err != nil {
+			return err
+		}
+	} else {
+		fmt.Printf("%s: %d requirements, %d scenarios\n", d.Title, len(d.Requirements), len(d.Scenarios))
+		for _, r := range d.Requirements {
+			p := r.Pattern
+			if p == "" {
+				p = "not EARS"
+			}
+			fmt.Printf("  %-8s %-11s %s\n", r.ID, p, r.Text)
+		}
+		for _, is := range d.Issues {
+			where := d.Source.Path
+			if is.Line > 0 {
+				where = fmt.Sprintf("%s:%d", where, is.Line)
+			}
+			fmt.Printf("issue %s %s: %s\n      fix: %s\n", where, is.ID, is.Message, is.Fix)
+		}
+	}
+	if *strict && len(d.Issues) > 0 {
+		return badInput{}
+	}
+	return nil
+}
+
+func specWriteCmd(args []string) error {
+	fs := flag.NewFlagSet("spec write", flag.ExitOnError)
+	to := fs.String("to", "ears", "spec format to write")
+	out := fs.String("o", "", "file to write (default: stdout)")
+	fs.Parse(args)
+	if fs.NArg() != 1 {
+		return errors.New("give exactly one Spec IR file")
+	}
+	b, err := os.ReadFile(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	var d spec.Doc
+	if err := json.Unmarshal(b, &d); err != nil {
+		return err
+	}
+	if d.Schema != spec.Schema {
+		return fmt.Errorf("%s is not Spec IR (schema %q)", fs.Arg(0), d.Schema)
+	}
+	f, err := specFormat(*to)
+	if err != nil {
+		return err
+	}
+	md, err := f.Write(&d)
+	if err != nil {
+		return err
+	}
+	if *out == "" {
+		_, err = os.Stdout.Write(md)
+		return err
+	}
+	return os.WriteFile(*out, md, 0o644)
 }
