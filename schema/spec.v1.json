@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JustinTurkaly/proofstack/schema/spec.v1.json",
+  "title": "Proofstack Spec IR",
+  "description": "What should be true, still in words.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "proofstack.spec/v1"
+    },
+    "source": {
+      "$ref": "#/$defs/source"
+    },
+    "title": {
+      "type": "string"
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/requirement"
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scenario"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "source"
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+      "x-fix": "use letters, digits, '.', '_' or '-', starting with a letter, like SC-2.1"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "format"
+      ]
+    },
+    "requirement": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "pattern": {
+          "type": "string",
+          "enum": [
+            "ubiquitous",
+            "event",
+            "state",
+            "unwanted",
+            "optional",
+            "complex"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parts": {
+          "$ref": "#/$defs/parts"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text"
+      ]
+    },
+    "parts": {
+      "type": "object",
+      "properties": {
+        "precondition": {
+          "type": "string"
+        },
+        "trigger": {
+          "type": "string"
+        },
+        "condition": {
+          "type": "string"
+        },
+        "feature": {
+          "type": "string"
+        },
+        "system": {
+          "type": "string"
+        },
+        "response": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "scenario": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "covers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "given": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "when": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "then": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title"
+      ]
+    }
+  }
+}

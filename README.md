@@ -23,6 +23,10 @@ go run ./cmd/proofstack serve examples/campaign-sync      # http://127.0.0.1:808
 
 # print the parsed plan as JSON
 go run ./cmd/proofstack json examples/campaign-sync
+
+# check Spec, Plan or Run IR files against their schemas (exit 2 on problems)
+go run ./cmd/proofstack validate examples/campaign-sync/ir/*.json
+go run ./cmd/proofstack schema plan
 ```
 
 Run needs [Hurl](https://hurl.dev) on your `PATH`. Rendering and browsing don't.
@@ -60,7 +64,9 @@ POST {{base_url}}/v1/campaign-syncs
 
 ```
 cmd/proofstack/          the CLI
+core/spec/ core/plan/ core/run/   the three models and their checks
 core/render/             plan pages (embedded templates)
+schema/                  JSON Schemas for the models, and the validator
 formats/test/hurl/       Hurl back end: parse and run single steps
 examples/campaign-sync/  sample plan: 3 scenarios, 7 steps
 examples/mockapi/        fake API the sample plan runs against

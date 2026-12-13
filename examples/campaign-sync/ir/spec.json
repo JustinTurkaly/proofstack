@@ -1,0 +1,88 @@
+{
+  "schema": "proofstack.spec/v1",
+  "source": {
+    "format": "ears",
+    "path": "examples/campaign-sync/spec.md"
+  },
+  "title": "Sync campaigns to a partner ad API",
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "pattern": "event",
+      "text": "When a sync is requested for a valid campaign, the API shall push it to the partner, where it shall show as ACTIVE.",
+      "parts": {
+        "trigger": "a sync is requested for a valid campaign",
+        "system": "the API",
+        "response": "push it to the partner, where it shall show as ACTIVE"
+      }
+    },
+    {
+      "id": "REQ-2",
+      "pattern": "unwanted",
+      "text": "If a sync is requested with a daily budget of zero or less, then the API shall reject it with 422 and name the field.",
+      "parts": {
+        "condition": "a sync is requested with a daily budget of zero or less",
+        "system": "the API",
+        "response": "reject it with 422 and name the field"
+      }
+    },
+    {
+      "id": "REQ-3",
+      "pattern": "unwanted",
+      "text": "If the partner answers 429, then the API shall retry until the push succeeds.",
+      "parts": {
+        "condition": "the partner answers 429",
+        "system": "the API",
+        "response": "retry until the push succeeds"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Happy path: create, sync and check the partner",
+      "covers": [
+        "REQ-1"
+      ],
+      "given": [
+        "an advertiser exists"
+      ],
+      "when": [
+        "I request a sync for a new campaign"
+      ],
+      "then": [
+        "the job completes",
+        "the partner shows the campaign as ACTIVE"
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Bad input is rejected",
+      "covers": [
+        "REQ-2"
+      ],
+      "when": [
+        "I request a sync with a negative budget"
+      ],
+      "then": [
+        "I get 422 naming daily_budget_cents"
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Partner rate-limits us, then recovers",
+      "covers": [
+        "REQ-3"
+      ],
+      "given": [
+        "the partner will answer 429 twice"
+      ],
+      "when": [
+        "I request a sync"
+      ],
+      "then": [
+        "the job completes after 3 partner attempts"
+      ]
+    }
+  ]
+}

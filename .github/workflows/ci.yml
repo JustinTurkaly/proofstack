@@ -44,6 +44,9 @@ jobs:
       - name: Test (race detector)
         run: go test -race -count=1 ./...
 
+      - name: Validate example models against the schemas
+        run: go run ./cmd/proofstack validate examples/*/ir/*.json
+
   e2e:
     name: Example plan (Hurl)
     # Hurl's .deb depends on libxml2, which newer Ubuntu images renamed.
