@@ -35,7 +35,10 @@ func TestReleaseNotesNameTheSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	header := string(b)[strings.Index(string(b), "header: |"):]
+	_, header, ok := strings.Cut(string(b), "header: |")
+	if !ok {
+		t.Fatal(".goreleaser.yaml has no release header")
+	}
 	var inNotes, inCode []string
 	for _, m := range regexp.MustCompile("`(proofstack\\.[a-z]+/v[0-9]+)`").FindAllStringSubmatch(header, -1) {
 		inNotes = append(inNotes, m[1])

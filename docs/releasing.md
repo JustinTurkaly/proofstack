@@ -29,7 +29,7 @@ goreleaser release --snapshot --clean   # writes dist/, publishes nothing
 
 ## Versions
 
-- The CLI follows semantic versioning. `proofstack version` prints the build's version and commit; `--json version` adds the schema versions.
+- The CLI follows semantic versioning. `proofstack version` prints the build's version, commit and schema versions (`--json version` for the same as JSON). Release builds and `go install …@v0.1.0` both print `v0.1.0`.
 - The schemas (`proofstack.spec/v1`, `proofstack.plan/v1`, `proofstack.run/v1`) are versioned on their own and change only in a major release. A plugin names the schema in every plan and run it returns, and Proofstack checks it.
 
 ## Not yet
