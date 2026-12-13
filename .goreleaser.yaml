@@ -1,0 +1,58 @@
+# GoReleaser config for proofstack. The release workflow runs it when a
+# v* tag is pushed; CI runs it as a snapshot on every PR to catch breakage.
+version: 2
+
+project_name: proofstack
+
+builds:
+  - id: proofstack
+    main: ./cmd/proofstack
+    binary: proofstack
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }} -X main.commit={{ .ShortCommit }}
+
+archives:
+  - id: proofstack
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - docs/*.md
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-SNAPSHOT-{{ .ShortCommit }}"
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+
+release:
+  # A draft, so nothing is visible to anyone but repo admins until someone
+  # publishes it by hand.
+  draft: true
+  # Keep this list in step with `proofstack version`; a test checks it.
+  header: |
+    ## Schemas
+
+    This release reads and writes these model versions:
+
+    - Spec IR: `proofstack.spec/v1`
+    - Plan IR: `proofstack.plan/v1`
+    - Run IR: `proofstack.run/v1`
+
+    `proofstack version` prints the same list, and `proofstack schema spec|plan|run` prints each schema.

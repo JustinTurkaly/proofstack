@@ -9,6 +9,17 @@ Proofstack lets an agent prove its own work, in four layers:
 
 The design is in [docs/design.md](docs/design.md). v0.1 ships EARS to Hurl. Today the CLI renders a folder of plain `.hurl` files as a readable plan page; the rest lands ticket by ticket.
 
+## Install
+
+Download the archive for your platform from the [releases page](https://github.com/JustinTurkaly/proofstack/releases), check it against `checksums.txt`, and put `proofstack` on your `PATH`. Or build it with Go 1.22 or newer:
+
+```sh
+go install github.com/JustinTurkaly/proofstack/cmd/proofstack@latest
+proofstack version
+```
+
+While the repo is private, `go install` needs `GOPRIVATE=github.com/JustinTurkaly` and git access to the repo.
+
 ## Try it
 
 ```sh
@@ -196,8 +207,10 @@ examples/order-form/     browser plan for a made-up shop page, as Plan IR and as
 docs/design.md           the design
 docs/plugins.md          the plugin protocol
 docs/publishing.md       sharing the pages on a static host
+docs/releasing.md        cutting a release: tag, draft release, checks
+.goreleaser.yaml         release builds for macOS, Linux and Windows
 ```
 
 ## Development
 
-CI runs gofmt, go vet, staticcheck, race tests, govulncheck, the example plan against the mock API with Hurl and with curl, and the browser example in Chromium with the Playwright adapter. Every PR links its Linear ticket and attaches its evidence.
+CI runs gofmt, go vet, staticcheck, race tests, govulncheck, the example plan against the mock API with Hurl and with curl, the browser example in Chromium with the Playwright adapter, and a snapshot release build of every platform. Releases are in [docs/releasing.md](docs/releasing.md). Every PR links its Linear ticket and attaches its evidence.

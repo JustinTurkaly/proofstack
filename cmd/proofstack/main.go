@@ -89,6 +89,7 @@ For agents:
 Models:
   validate FILE...                      check Spec, Plan or Run IR files against their schemas
   schema spec|plan|run                  print a JSON Schema
+  version                               this build's version and the schema versions it speaks
 
 --json works with every command: the answer, or the error, is one JSON document on stdout.
 Exit codes: 0 ok, 1 tests failed, 2 bad input, 3 a tool is missing.
@@ -170,6 +171,8 @@ func (a *app) dispatch(args []string) error {
 		return a.validate(args)
 	case "schema":
 		return a.schema(args)
+	case "version", "--version":
+		return a.version(args)
 	}
 	return badInput("run proofstack help to see the commands", "unknown command %q", cmd)
 }
