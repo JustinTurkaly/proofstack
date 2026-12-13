@@ -163,9 +163,11 @@ jobs:
           if grep -q dev-token out/run-curl.json out/evidence-curl.html; then echo 'secret leaked'; exit 1; fi
           proofstack plan -o out/plan-curl.html out/curl
 
-      - name: Conformance, every built-in back end
+      - name: Conformance, every built-in back end and the example plugin
         run: |
-          for f in hurl curl; do
+          export PATH="$PATH:$PWD/examples/plugins/pyhttp"
+          proofstack formats | tee out/formats.txt
+          for f in hurl curl pyhttp; do
             proofstack conformance --json --format "$f" > "out/conformance-$f.json" || { jq . "out/conformance-$f.json"; exit 1; }
             jq -r '"\(.format): \(.confirmed | length) claims confirmed"' "out/conformance-$f.json"
           done

@@ -12,7 +12,8 @@
 //	proofstack plan [-o plan.html] DIR                  write the plan page as one HTML file
 //	proofstack run [-o FILE] [--vars FILE] DIR          run the tests and save Run IR
 //	proofstack serve [-addr :8088] DIR                  browse the plan and run single steps
-//	proofstack conformance --format NAME                hold a back end to the kitchen-sink suite
+//	proofstack formats                                  list spec and test formats, plugins included
+//	proofstack conformance --format NAME                hold a test format to the kitchen-sink suite
 //	proofstack validate FILE...                         check Spec, Plan or Run IR files against their schemas
 //	proofstack schema NAME                              print a schema: spec, plan or run
 //
@@ -30,9 +31,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/spec"
 	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
+	"github.com/JustinTurkaly/proofstack/formats/test/plugin"
 )
 
 func main() {
@@ -54,8 +57,8 @@ Specs:
                                         write Spec IR back out
 
 Tests:
-  emit [--to hurl] [-o DIR] PLAN.json   write Plan IR out as test files
-  read [--from hurl] DIR                read test files back into Plan IR
+  emit [--to FORMAT] [-o DIR] PLAN.json write Plan IR out as test files (default hurl)
+  read [--from FORMAT] DIR              read test files back into Plan IR
   plan [-o plan.html] DIR               write the plan page as one HTML file
   run [-o FILE] [--html FILE] [--vars FILE] DIR
                                         run the tests and save Run IR (default DIR/.proofstack/run.json),
@@ -63,8 +66,9 @@ Tests:
   evidence [-o FILE] [--plan DIR] RUN.json
                                         write the evidence page for a saved run
   serve [-addr 127.0.0.1:8088] DIR      browse the plan and run single steps
-  conformance --format hurl|curl [--keep DIR]
-                                        hold a back end to the kitchen-sink suite; exits 1 on a problem
+  formats                               list spec and test formats, built in and plugins on PATH
+  conformance --format NAME [--keep DIR]
+                                        hold a test format to the kitchen-sink suite; exits 1 on a problem
 
 Models:
   validate FILE...                      check Spec, Plan or Run IR files against their schemas
@@ -136,6 +140,8 @@ func (a *app) dispatch(args []string) error {
 		return a.pageModel(args)
 	case "conformance":
 		return a.conformance(args)
+	case "formats":
+		return a.formats(args)
 	case "validate":
 		return a.validate(args)
 	case "schema":
@@ -243,6 +249,7 @@ func asCLIError(err error) *cliError {
 	}
 	var pe *fs.PathError
 	var se *spec.SyntaxError
+	var pluginErr *plugin.Error
 	switch {
 	case errors.As(err, &se):
 		return badInput(fmt.Sprintf("fix line %d, column %d of %s, then read it again", se.Line, se.Column, se.Path), "%v", err)
@@ -250,6 +257,11 @@ func asCLIError(err error) *cliError {
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl (https://hurl.dev) and make sure hurl is on PATH"}
 	case errors.Is(err, curl.ErrNoTools):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install bash, curl and jq and make sure they are on PATH"}
+	case errors.Is(err, backend.ErrToolMissing):
+		return &cliError{Code: 3, Message: err.Error(), Fix: "install what the plugin needs; its error above says what"}
+	case errors.As(err, &pluginErr):
+		return &cliError{Code: 2, Message: err.Error(),
+			Fix: fmt.Sprintf("run %s%s %s yourself to see what it does; docs/plugins.md is the protocol", plugin.Prefix, pluginErr.Plugin, pluginErr.Command)}
 	case errors.Is(err, hurl.ErrNoTests), errors.Is(err, curl.ErrNoTests), errors.Is(err, errNoTests):
 		return badInput("give the folder that holds the tests, or run proofstack status to see what to do next", "%v", err)
 	case errors.Is(err, curl.ErrEdited):

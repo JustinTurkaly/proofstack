@@ -139,6 +139,10 @@ POST {{base_url}}/v1/campaign-syncs
 
 Every back end says what it can do in its caps: step kinds, expect subjects, operators, types, captures, and features like `not` and retry. `proofstack conformance --format NAME` holds it to that. It takes a kitchen-sink plan that uses everything a back end might claim and keeps the scenarios the caps cover. It emits them, reads them back and checks the plan comes back the same. Then it runs them against a built-in mock API twice, once where every check should pass and once where every check should fail, and compares each step's status, tries, captures and actual values with the expected results. A claim passes only when a scenario that uses it held up, so a back end that claims more than it does fails and the problem names the claim. Hurl and curl both pass, and CI runs the suite on both.
 
+### Plugins
+
+Any test format can be added as a plugin: an executable on `PATH` named `proofstack-NAME` that answers `caps`, `emit`, `parse` and `run` with JSON. `proofstack formats` lists the formats it can see, built in or plugged in. A built-in wins over a plugin of the same name. [docs/plugins.md](docs/plugins.md) is the protocol, and `examples/plugins/pyhttp` is a small Python plugin that passes the conformance suite.
+
 ## Layout
 
 ```
@@ -153,9 +157,12 @@ formats/spec/gherkin/    Gherkin front end: .feature files to Spec IR and back (
 formats/test/hurl/       Hurl back end: emit, parse and run
 formats/test/curl/       curl back end: bash scripts with an embedded runtime (proofstack.sh)
 formats/test/junit/      JUnit XML reports read into Run IR
+formats/test/plugin/     outside test formats: proofstack-NAME executables on PATH
 examples/campaign-sync/  sample spec (spec.md, and spec.feature as Gherkin) and plan: 3 scenarios, 7 steps, as Hurl and in curl/
 examples/mockapi/        fake API the sample plan runs against
+examples/plugins/pyhttp/ example plugin in Python: HTTP checks as Python scripts
 docs/design.md           the design
+docs/plugins.md          the plugin protocol
 ```
 
 ## Development

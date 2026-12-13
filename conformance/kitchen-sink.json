@@ -12,6 +12,89 @@
   ],
   "scenarios": [
     {
+      "id": "KS-0",
+      "title": "Basic checks",
+      "summary": "The few checks any HTTP back end starts with.",
+      "steps": [
+        {
+          "id": "KS-0.1",
+          "kind": "http",
+          "name": "Read the text endpoint",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/text"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "header",
+              "name": "X-Kit",
+              "op": "equals",
+              "value": "alpha-beta"
+            },
+            {
+              "subject": "header",
+              "name": "X-Kit",
+              "op": "contains",
+              "value": "ha-b"
+            },
+            {
+              "subject": "header",
+              "name": "X-Kit",
+              "op": "exists"
+            },
+            {
+              "subject": "text",
+              "op": "contains",
+              "value": "conformance"
+            },
+            {
+              "subject": "text",
+              "op": "equals",
+              "value": "hello conformance"
+            }
+          ]
+        },
+        {
+          "id": "KS-0.2",
+          "kind": "http",
+          "name": "Read the JSON endpoint",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/json"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.name",
+              "op": "equals",
+              "value": "Kit"
+            },
+            {
+              "subject": "json",
+              "path": "$.name",
+              "op": "contains",
+              "value": "Ki"
+            },
+            {
+              "subject": "json",
+              "path": "$.meta",
+              "op": "exists"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "KS-1",
       "title": "Status, headers and body text",
       "summary": "Checks a plain-text response by status, header, body and time.",

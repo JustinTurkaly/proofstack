@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""proofstack-pyhttp: an example Proofstack test format, written as a plugin.
+
+It writes each scenario as a Python script that uses only the standard
+library, reads the scripts back into Plan IR, and runs them. It speaks the
+plugin protocol in docs/plugins.md:
+
+  proofstack-pyhttp caps         -> {"protocol": 1, "caps": {...}}
+  proofstack-pyhttp emit         Plan IR on stdin -> {"files": [...], "gaps": [...]}
+  proofstack-pyhttp parse DIR    -> Plan IR
+  proofstack-pyhttp run DIR      {"vars": {...}} on stdin -> Run IR
+
+Put this folder on PATH (or link the file onto PATH) to use it.
+"""
+
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+RUNTIME = "pyhttp_runtime.py"
+META = "pyhttp-plan.json"
+
+CAPS = {
+    "kinds": ["http"],
+    "subjects": ["header", "json", "status", "text"],
+    "ops": ["contains", "equals", "exists"],
+    "types": [],
+    "captures": [],
+    "features": [],
+}
+
+
+def fail(message, code=2):
+    print("proofstack-pyhttp: " + message, file=sys.stderr)
+    sys.exit(code)
+
+
+def py(value):
+    """A Python literal for a JSON value."""
+    return repr(value)
+
+
+def step_gaps(step):
+    gaps = []
+    if step.get("kind") != "http":
+        gaps.append("pyhttp only runs HTTP requests, so a %s step can't be written" % step.get("kind"))
+        return gaps
+    for key, why in (("capture", "captures"), ("retry", "retries")):
+        if step.get(key):
+            gaps.append("pyhttp has no " + why)
+    for exp in step.get("expect", []):
+        if exp.get("not"):
+            gaps.append("pyhttp can't negate a check")
+        elif exp["subject"] not in CAPS["subjects"]:
+            gaps.append("pyhttp can't check %s" % exp["subject"])
+        elif exp["op"] not in CAPS["ops"]:
+            gaps.append("pyhttp has no %s check" % exp["op"])
+    return gaps
+
+
+def write_scenario(sc):
+    """The script for one scenario. parse writes it again to spot edits."""
+    lines = [
+        "#!/usr/bin/env python3",
+        "# %s: %s" % (sc["id"], sc["title"].replace("\n", " ")),
+        "# Written by proofstack-pyhttp from Plan IR. Run it with python3; set vars in PROOFSTACK_VARS.",
+        "# plan: " + json.dumps(sc, sort_keys=True, ensure_ascii=True),
+        "import os, sys",
+        "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))",
+        "from pyhttp_runtime import Scenario",
+        "",
+        "s = Scenario(%s, %s)" % (py(sc["id"]), py(sc["title"])),
+    ]
+    for st in sc["steps"]:
+        req = st["request"]
+        args = [py(st["id"]), py(st["name"]), py(req["method"]), py(req["url"])]
+        if req.get("headers"):
+            args.append("headers=%s" % py([(h["name"], h["value"]) for h in req["headers"]]))
+        if req.get("query"):
+            args.append("query=%s" % py([(q["name"], q["value"]) for q in req["query"]]))
+        body = req.get("body") or {}
+        if "json" in body:
+            args.append("json_body=%s" % py(body["json"]))
+        elif body.get("text"):
+            args.append("text_body=%s" % py(body["text"]))
+        lines.append("")
+        lines.append("s.step(%s)" % ", ".join(args))
+        for exp in st.get("expect", []):
+            eargs = [py(exp["subject"]), py(exp["op"])]
+            if "value" in exp:
+                eargs.append(py(exp["value"]))
+            for key in ("name", "path"):
+                if exp.get(key):
+                    eargs.append("%s=%s" % (key, py(exp[key])))
+            lines.append("s.expect(%s)" % ", ".join(eargs))
+    lines += ["", "s.done()", ""]
+    return "\n".join(lines)
+
+
+def file_name(index, sc):
+    return "%02d-%s.py" % (index + 1, re.sub(r"[^a-z0-9]+", "-", sc["id"].lower()).strip("-"))
+
+
+def emit():
+    plan = json.load(sys.stdin)
+    files, gaps = [], []
+    for sc in plan["scenarios"]:
+        found = [{"scenario": sc["id"], "step": st["id"], "message": g} for st in sc["steps"] for g in step_gaps(st)]
+        if found:
+            gaps += found
+            continue
+        files.append({"name": file_name(len(files), sc), "content": write_scenario(sc), "exec": True})
+    meta = {k: v for k, v in plan.items() if k != "scenarios"}
+    files.append({"name": META, "content": json.dumps(meta, indent=2) + "\n"})
+    with open(os.path.join(HERE, RUNTIME)) as f:
+        files.append({"name": RUNTIME, "content": f.read()})
+    json.dump({"files": files, "gaps": gaps}, sys.stdout)
+
+
+def scripts(folder):
+    return sorted(n for n in os.listdir(folder) if n.endswith(".py") and n != RUNTIME)
+
+
+def parse(folder):
+    try:
+        with open(os.path.join(folder, META)) as f:
+            plan = json.load(f)
+    except OSError:
+        fail("%s has no %s; emit the plan with --to pyhttp first" % (folder, META))
+    plan["scenarios"] = []
+    for name in scripts(folder):
+        with open(os.path.join(folder, name)) as f:
+            text = f.read()
+        m = re.search(r"^# plan: (.*)$", text, re.M)
+        if not m:
+            fail("%s has no plan line; emit it again from the plan" % name)
+        sc = json.loads(m.group(1))
+        if write_scenario(sc) != text:
+            fail("%s was edited by hand; change the plan and emit again" % name)
+        plan["scenarios"].append(sc)
+    json.dump(plan, sys.stdout)
+
+
+def run(folder):
+    request = json.load(sys.stdin)
+    with open(os.path.join(folder, META)) as f:
+        plan = json.load(f)
+    values = {v["name"]: v.get("value", "") for v in plan.get("vars", [])}
+    values.update(request.get("vars", {}))
+    env = dict(os.environ, PROOFSTACK_VARS=json.dumps(values))
+    started = datetime.datetime.now(datetime.timezone.utc)
+    began = time.monotonic()
+    scenarios = []
+    for name in scripts(folder):
+        done = subprocess.run([sys.executable, os.path.join(folder, name)], env=env,
+                              capture_output=True, text=True, timeout=600)
+        lines = done.stdout.strip().splitlines()
+        if done.returncode not in (0, 1) or not lines:
+            fail("%s exited %d: %s" % (name, done.returncode, done.stderr.strip()[-500:]))
+        scenarios.append(json.loads(lines[-1]))
+    summary = {"passed": 0, "failed": 0, "skipped": 0, "errored": 0}
+    for sc in scenarios:
+        for st in sc["steps"]:
+            summary[st["status"]] += 1
+    if summary["failed"]:
+        status = "failed"
+    elif summary["errored"]:
+        status = "errored"
+    elif summary["passed"]:
+        status = "passed"
+    else:
+        status = "skipped"
+    report = {"schema": "proofstack.run/v1", "plan": {"title": plan.get("title", "")}, "format": "pyhttp",
+              "started_at": started.isoformat().replace("+00:00", "Z"),
+              "duration_ms": int((time.monotonic() - began) * 1000),
+              "status": status, "summary": summary, "scenarios": scenarios}
+    json.dump(report, sys.stdout)
+
+
+def main():
+    if len(sys.argv) < 2:
+        fail("usage: proofstack-pyhttp caps|emit|parse DIR|run DIR")
+    cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == "caps":
+        json.dump({"protocol": 1, "caps": CAPS}, sys.stdout)
+    elif cmd == "emit":
+        emit()
+    elif cmd in ("parse", "run") and len(args) == 1:
+        (parse if cmd == "parse" else run)(args[0])
+    else:
+        fail("unknown command %r" % " ".join(sys.argv[1:]))
+
+
+if __name__ == "__main__":
+    main()

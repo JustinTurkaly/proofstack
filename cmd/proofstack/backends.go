@@ -13,6 +13,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
+	"github.com/JustinTurkaly/proofstack/formats/test/plugin"
 )
 
 // backends are the test formats this build can write, read and run.
@@ -27,12 +28,19 @@ var testFormats = []string{"hurl", "curl"}
 // errNoTests means a folder holds no tests of any format.
 var errNoTests = errors.New("no tests (.hurl files or curl .sh scripts)")
 
-// testFormat checks a --to, --from or --format value.
+// testFormat checks a --to, --from or --format value: a built-in back end,
+// or else a plugin named proofstack-NAME on PATH.
 func testFormat(name string) (backend.Backend, error) {
 	if b, ok := backends[name]; ok {
 		return b, nil
 	}
-	return nil, badInput("this build knows "+strings.Join(testFormats, " and "), "unknown test format %q", name)
+	p, err := plugin.Find(context.Background(), name)
+	if errors.Is(err, plugin.ErrNotFound) {
+		return nil, badInput("this build knows "+strings.Join(testFormats, " and ")+
+			", and a plugin is an executable named "+plugin.Prefix+name+" on PATH (proofstack formats lists them)",
+			"unknown test format %q", name)
+	}
+	return p, err
 }
 
 // folderFormat tells which back end wrote a test folder.

@@ -635,3 +635,66 @@ func TestCurlAndJUnit(t *testing.T) {
 		}
 	}
 }
+
+// HONEY-117: plugins on PATH show in formats, a built-in wins over a
+// plugin of the same name, and a broken plugin is reported, not fatal.
+func TestFormatsAndPlugins(t *testing.T) {
+	dir := t.TempDir()
+	caps := "#!/bin/sh\necho '{\"protocol\":1,\"caps\":{\"kinds\":[\"http\"]}}'\n"
+	for name, script := range map[string]string{
+		"proofstack-hurl":   caps,
+		"proofstack-extra":  caps,
+		"proofstack-broken": "#!/bin/sh\necho '{not json'\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	code, out, errOut := call("--json", "formats")
+	if code != 0 {
+		t.Fatalf("formats exited %d: %s", code, errOut)
+	}
+	var doc struct {
+		Spec []string     `json:"spec"`
+		Test []formatInfo `json:"test"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]formatInfo{}
+	for _, f := range doc.Test {
+		got[f.Source+" "+f.Name] = f
+	}
+	if f := got["plugin hurl"]; !f.Shadowed {
+		t.Errorf("the hurl plugin is not marked as shadowed: %+v", f)
+	}
+	if f := got["plugin extra"]; f.Caps == nil || len(f.Caps.Kinds) != 1 {
+		t.Errorf("the extra plugin's caps are missing: %+v", f)
+	}
+	if f := got["plugin broken"]; !strings.Contains(f.Error, "invalid JSON") {
+		t.Errorf("the broken plugin's error is missing: %+v", f)
+	}
+	for _, name := range []string{"built-in hurl", "built-in curl"} {
+		if got[name].Caps == nil {
+			t.Errorf("%s is missing", name)
+		}
+	}
+	if len(doc.Spec) == 0 {
+		t.Error("no spec formats listed")
+	}
+
+	if b, err := testFormat("hurl"); err != nil || b != backends["hurl"] {
+		t.Errorf("testFormat(hurl) gave %v, %v; want the built-in", b, err)
+	}
+	if b, err := testFormat("extra"); err != nil || b.Name() != "extra" {
+		t.Errorf("testFormat(extra) gave %v, %v; want the plugin", b, err)
+	}
+	if code, _, errOut := call("conformance", "--format", "broken"); code != 2 || !strings.Contains(errOut, "proofstack-broken caps") {
+		t.Errorf("conformance with a broken plugin exited %d: %s", code, errOut)
+	}
+	if code, _, errOut := call("conformance", "--format", "nosuch"); code != 2 || !strings.Contains(errOut, "proofstack-nosuch") {
+		t.Errorf("an unknown format exited %d: %s", code, errOut)
+	}
+}
