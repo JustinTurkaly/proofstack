@@ -1,177 +1,305 @@
 # Design: agent verification loop
 
-Status: draft for review · Dec 13, 2026
+Status: draft for review · Dec 13, 2026 (rev 2: pluggable formats)
 
-Working name in this doc: **showwork** (CLI `showwork`). See [Name](#name) for the other ideas. A rename is a find-and-replace.
+Working name in this doc: **showwork** (CLI `showwork`). The name is still open; see [Name](#name). A rename is a find-and-replace.
 
 ## What it is
 
 A package that makes a coding agent prove its work the way a careful engineer would. Every change goes through the same loop:
 
-1. **Scope:** a conversation, a scope doc or a pile of context becomes a ticket with requirements in EARS format.
-2. **Plan:** the requirements become end-to-end tests, written as `.hurl` files, one file per scenario. A person reviews the plan as a readable page and approves it.
+1. **Scope:** a conversation, scope doc or ticket becomes written requirements.
+2. **Plan:** the requirements become end-to-end tests. A person reviews the plan as a readable page and approves it.
 3. **Build:** the agent implements the change and runs the tests until they pass.
 4. **Evidence:** each run becomes a readable page. Links go on the ticket, the pull request and the chat thread.
 
-The package is the glue for that loop: agent skills for steps 1, 2 and 4, a CLI that runs and renders, and pages people can open from a link.
+The twist in this revision: **no format is baked in.** Requirements can be written in EARS, Gherkin (BDD) or later formats. Tests can be emitted and run as Hurl, Playwright, curl scripts, Node test files, or anything someone writes an adapter for. The review and evidence pages look the same whichever pair you pick.
 
 ### Goals
 
-- A reviewer understands a plan or a run in under a minute, without reading Hurl.
+- Any supported spec format can drive any supported test format, as long as the test format can express the steps (an API spec can't become a UI-only test, and the tool says so).
+- Adding a format is one adapter, not one converter per pair.
+- A reviewer understands a plan or a run in under a minute, without reading the test language.
 - Every page is a single static HTML file that works offline and can be hosted anywhere.
-- The CLI is one Go binary with no runtime dependencies besides `hurl` for running tests.
-- The formats are versioned and documented, so other tools can read them.
-- It works for any HTTP service, not one company's stack.
+- Adapters can be written in any language, so a Playwright adapter can be TypeScript.
 
 ### Non-goals (for v0.x)
 
-- Replacing Hurl or writing a test runner. Hurl runs the tests.
-- Browser or UI testing. This is for APIs.
-- Hosting. Pages are files; where they're hosted is the user's choice (GitHub Pages is the documented default).
-- Talking to Linear, GitHub or Slack from the CLI. The agent skills do that through the tools the agent already has.
+- Writing a test runner. Hurl, Playwright and friends run the tests.
+- Making generated tests identical across formats. Each emitter writes idiomatic code for its tool.
+- Hosting. Pages are files; GitHub Pages is the documented default.
+- Talking to Linear, GitHub or Slack from the CLI. Agent skills do that with the tools the agent already has.
 
-## How the parts fit
+## Architecture
+
+The core idea, borrowed from compilers, pandoc and protoc: **front ends, a shared middle, back ends.** Front ends read requirement formats into one model. Back ends turn one plan model into native test files, read them back, and run them. Everything in the middle (review pages, evidence, coverage, publishing) is written once.
 
 ```
- conversation / scope doc
-          │  skill: scope
-          ▼
- ticket with EARS requirements (Linear, GitHub issue, or a markdown file)
-          │  skill: plan
-          ▼
- tests/e2e/<feature>/*.hurl  ──► showwork plan  ──► plan.html   (review + approve)
-          │
-          │  agent implements, then:
-          ▼
- showwork run  (wraps hurl --test --report-json)  ──► run.json ──► evidence.html
-          │
-          ▼
- showwork publish  ──► site/<ticket>/plan-v3.html, run-48.html, index.html
-          │  skill: verify posts the links
-          ▼
- ticket comment · PR description · Slack thread
+  FRONT ENDS (spec)           MIDDLE (core, format-free)                 BACK ENDS (test formats)
+  ─────────────────           ──────────────────────────                 ────────────────────────
+  EARS markdown  ─┐                                                   ┌─► Hurl        emit · parse · run
+  Gherkin .feature├─► Spec IR ──(agent: plan skill)──► Plan IR ───────┼─► Playwright  emit · parse · run
+  Linear ticket* ─┘   requirements,                    scenarios,     ├─► curl/sh     emit · parse · run
+                      scenarios in prose               typed steps    ├─► node:test   emit · parse · run
+                                                           ▲          └─► JSON        (the Plan IR itself)
+                                                           │ parse                    │ run
+                                                       native files ◄─────── emit ────┘
+                                                                                       ▼
+                     plan page ◄── Plan IR       evidence page ◄── Run IR ◄── runner report
+                     coverage  ◄── Spec IR + Plan IR + Run IR
+
+  * Linear and other trackers are read by the agent skill, which writes EARS or Gherkin to disk first.
 ```
 
-Requirement IDs travel with the tests as comments (`# req: REQ-2`). They're kept in the JSON for traceability and left off the pages, per your earlier call.
+With N spec formats and M test formats this is N + M adapters, not N × M converters.
 
-## Components
+### The three models
 
-### 1. CLI (`cmd/showwork`)
+All three are versioned JSON with JSON Schemas in `schema/`. Every object carries a stable `id`, so a requirement links to its scenarios, a scenario to its steps, and a step to its result.
 
-One binary. Commands:
+**1. Spec IR** (`showwork.spec/v1`): what should be true, still in words.
+
+```json
+{
+  "schema": "showwork.spec/v1",
+  "source": {"format": "ears", "path": "specs/campaign-sync.md"},
+  "requirements": [
+    {"id": "REQ-2", "pattern": "event", "text": "When a sync is requested with a budget below zero, the API shall reject it with 422.",
+     "parts": {"trigger": "a sync is requested with a budget below zero", "system": "the API", "response": "reject it with 422"}}
+  ],
+  "scenarios": [
+    {"id": "SC-2", "title": "Invalid budget is rejected", "covers": ["REQ-2"],
+     "given": ["an advertiser exists"], "when": ["I request a sync with budget -5"], "then": ["I get 422", "nothing is pushed"]}
+  ]
+}
+```
+
+EARS fills `requirements` (pattern is ubiquitous, event, state, unwanted or optional) and may leave scenarios empty. Gherkin fills `scenarios` and usually has no separate requirements; each Feature or Rule becomes one. Both are fine.
+
+**2. Plan IR** (`showwork.plan/v1`): what the tests will do, typed enough to emit code from.
+
+```json
+{
+  "schema": "showwork.plan/v1",
+  "target": {"base_url": "{{base_url}}"},
+  "vars": {"base_url": "http://localhost:8099", "api_token": {"secret": true}},
+  "scenarios": [{
+    "id": "SC-2", "title": "Invalid budget is rejected", "covers": ["REQ-2"],
+    "steps": [{
+      "id": "SC-2.1", "kind": "http", "name": "Request a sync with a negative budget",
+      "request": {"method": "POST", "url": "{{base_url}}/v1/campaign-syncs",
+                  "headers": {"Authorization": "Bearer {{api_token}}"},
+                  "body": {"json": {"advertiser_id": "{{advertiser_id}}", "budget": -5}}},
+      "expect": [
+        {"subject": "status", "op": "equals", "value": 422},
+        {"subject": "json", "path": "$.error.field", "op": "equals", "value": "budget"}
+      ],
+      "capture": [],
+      "retry": null
+    }]
+  }]
+}
+```
+
+Step kinds are the heart of the design. v1 has four:
+
+| Kind | Fields | Example |
+|---|---|---|
+| `http` | request, expect, capture, retry | Call an API and check the response |
+| `ui` | action (`goto`, `click`, `fill`, `select`, `press`), target (role + name, or test id), expect | Click "Save" and see a toast |
+| `cli` | command, args, env, expect (exit code, stdout, stderr) | Run a migration and check its output |
+| `wait` | until (another step's expect), timeout, interval | Poll until the job is COMPLETED |
+
+`expect` uses one small vocabulary everywhere: a subject (`status`, `header`, `json`, `text`, `element`, `exit_code`, `stdout`, `duration`), an operator (`equals`, `contains`, `matches`, `exists`, `count`, `less_than`, `greater_than`, `is_type`), and a value. That vocabulary is what the pages put into plain words, so "expected 422, got 500" reads the same for every format.
+
+A step that a format can't express in its typed fields can carry `native`: raw code for one specific back end. Emitters for other formats refuse it, and the page shows it as code. This is the escape hatch that keeps the model small.
+
+**3. Run IR** (`showwork.run/v1`): what happened. Plan hash, environment, commit, timings, and for each step: status (passed, failed, skipped, errored), tries, each expect with actual value, captured values, response or screenshot (size-capped, secrets masked), and attachments (Playwright traces, videos).
+
+### Adapters
+
+Built-in adapters are Go packages that implement two interfaces:
+
+```go
+// Front end: a requirements format.
+type SpecFormat interface {
+    Name() string                          // "ears", "gherkin"
+    Detect(path string) bool               // claims a file by extension or content
+    Read(paths []string) (*spec.Doc, error)
+    Write(doc *spec.Doc, dir string) error // optional: lets the scope skill write any spec format
+}
+
+// Back end: a test format.
+type TestFormat interface {
+    Name() string                              // "hurl", "playwright", "curl", "nodetest"
+    Caps() Caps                                // step kinds and expect subjects it supports
+    Emit(p *plan.Plan, dir string) ([]File, error)
+    Parse(dir string) (*plan.Plan, error)      // native files back to the Plan IR, for review pages
+    Run(ctx context.Context, dir string, o RunOpts) (*run.Report, error)
+}
+```
+
+`Caps` drives validation. Before emitting, the core checks every step kind and expect subject against the target's `Caps` and reports the gaps by scenario ("SC-4 uses `ui` steps; hurl supports only `http` and `wait`"). Nothing is silently dropped.
+
+Outside adapters use the protoc pattern: an executable on PATH named `showwork-<format>` that speaks JSON on stdin and stdout, with subcommands `caps`, `emit`, `parse`, `run`. A TypeScript Playwright adapter or a Python pytest adapter is then just a small npm or pip package. Built-ins and outside adapters go through the same conformance test (below), so they're held to the same bar.
+
+### Native files are the source of truth after generation
+
+The flow is: the plan skill writes Plan IR → `showwork emit` writes native files → from then on, people and agents edit the native files. Review pages are always built by **parsing the native files back** into the Plan IR, never from the JSON that produced them. That way the page shows what will actually run.
+
+This makes `Parse` the most important method on a back end, and it sets how much each format can show:
+
+| Format | Parse fidelity | How |
+|---|---|---|
+| Hurl | Full | Our own parser (already built in the prototype) |
+| curl/sh | High | We emit a strict layout: one function per step with `# step:` comments |
+| node:test (mjs) | Medium | Emitted files use a small helper library whose calls are easy to read back; hand edits outside it show as code |
+| Playwright | Medium | `test.step()` titles and `expect()` calls via the TypeScript AST; anything else shows as code |
+| JSON | Full | It is the Plan IR |
+
+Medium fidelity is fine: the page still shows scenarios and steps, and falls back to source for what it can't put into words.
+
+### Runners and evidence
+
+Each back end's `Run` turns its tool's own report into the Run IR:
+
+- Hurl: `--report-json`.
+- Playwright: the JSON reporter plus `test.step` results and trace files.
+- node:test: the built-in `--test-reporter=junit` or a small custom reporter.
+- curl/sh: the emitted script writes one JSON line per step.
+
+A universal fallback reads **JUnit XML**, which nearly every runner can produce. It gives pass, fail and timing per test but not expected versus actual. A new format can start there and add detail later.
+
+### Coverage
+
+With ids flowing through all three models, `showwork coverage` answers the reviewer's real question: is every requirement tested, and did those tests pass? Requirements with no scenario, scenarios with no steps, and requirements whose only tests failed show at the top of the plan and evidence pages.
+
+## CLI
 
 | Command | Does |
 |---|---|
-| `showwork plan DIR [-o plan.html] [--json]` | Parse the `.hurl` files and render the plan page (or print plan JSON). |
-| `showwork run DIR [-o run.json] [--html evidence.html]` | Run every file with hurl, save the report as run JSON, optionally render evidence. Exit code matches hurl's. |
-| `showwork evidence RUN.json [-o evidence.html]` | Render an evidence page from saved run JSON. |
-| `showwork serve DIR` | Local server: plan page with Run buttons, live evidence after a run. |
-| `showwork publish --site DIR --ticket KEY FILE...` | Copy pages into a site folder at stable paths, update the ticket's index page, print the URLs. |
-| `showwork lint DIR` | Check the conventions below: every file titled, every step named, no secrets in vars. |
-| `showwork version` | Version, commit, schema versions. |
+| `showwork spec read FILES --json` | Parse requirements in any spec format into Spec IR. |
+| `showwork emit PLAN.json --to hurl [-o DIR]` | Validate against the format's caps, write native test files. |
+| `showwork plan DIR [-o plan.html]` | Parse native tests (format detected), render the plan page. |
+| `showwork run DIR [-o run.json] [--html evidence.html]` | Run with the right runner, save Run IR, optionally render evidence. Exit code matches the runner's. |
+| `showwork evidence RUN.json` | Render evidence from saved Run IR. |
+| `showwork coverage --spec S --plan DIR [--run R]` | Requirement coverage table. |
+| `showwork serve DIR` | Local page with Run buttons. |
+| `showwork publish --site DIR --ticket KEY FILES` | Copy pages to stable paths, update the ticket's index page. |
+| `showwork formats` | List spec and test formats, built-in and found on PATH, with their caps. |
+| `showwork status` | Where the loop stands for this folder, and the next command to run. |
+| `showwork show ID` | One requirement, scenario or step in full, with its latest result. |
+| `showwork schema NAME` / `showwork guide` | Print a schema, or a short how-to for agents. |
+| `showwork mcp` | Serve the commands as MCP tools. |
+| `showwork lint DIR` | Conventions, missing ids, secrets in vars, caps gaps. |
 
-Rules: no command needs network access except `run` (which calls the service under test). Output is deterministic, so rendered pages can be diffed and golden-tested.
+### Built for agents first
 
-### 2. Formats (`schema/`)
+The main user of the CLI is a coding agent; people mostly see the pages. So every command follows these rules:
 
-Two JSON documents, each with a `schema` field and a JSON Schema file in the repo:
+- **JSON on request, everywhere.** `--json` on every command prints one JSON document on stdout, with logs on stderr. The shapes are the published schemas.
+- **Errors that say how to fix them.** Each error has a stable code, the file and line, and a `fix` hint, for example `{"code":"CAPS_UNSUPPORTED","step":"SC-4.2","format":"hurl","fix":"use --to playwright, or mark the step native"}`.
+- **Small answers by default.** `showwork run --json` returns a summary plus only the failing steps with expected and actual. `showwork show SC-2.1` gives one step in full. An agent never has to read a 2,000-line report to find one failure.
+- **The tool teaches itself.** `showwork schema plan` prints the Plan IR schema, `showwork formats --json` lists what each format supports, and `showwork guide` prints a short how-to an agent can read on its first call. The skills stay thin because the CLI carries the knowledge.
+- **The loop has a state.** `showwork status --json` reads the folder and says where this change is: no spec, spec without plan, plan not approved, tests failing (with which), or all passing with evidence published. It also says the next command to run. An agent that lost its context can pick the loop back up from that one call.
+- **Safe to repeat.** Commands are non-interactive and idempotent: emitting twice writes the same files, publishing twice doesn't duplicate pages. Exit codes are documented: 0 passed, 1 tests failed, 2 bad input, 3 tool missing.
+- **Same commands over MCP.** `showwork mcp` serves the same commands as MCP tools, for agents that prefer tools to a shell. One implementation, two front doors.
 
-- **Plan** (`showwork.plan/v1`): title, ticket, status, target, scenarios → steps → request, checks, captures, retry, requirement IDs, source text and line numbers.
-- **Run** (`showwork.run/v1`): plan reference (hash of the .hurl files), environment, commit, started/finished, per step: status, duration, tries, each check with expected and actual, captured values, response body (size-capped, secrets masked), skipped steps.
+A typical agent session:
 
-Pages are rendered from these documents only. Anything else (a dashboard, a Slack bot) can read the same files.
+```sh
+showwork status --json                         # where are we? → "plan approved, no run yet"
+showwork run tests/e2e/campaign-sync --json     # → 2 failures, expected vs actual
+# ...agent fixes the code...
+showwork run tests/e2e/campaign-sync --json     # → all passed, run.json written
+showwork publish --ticket DEMO-142 --json       # → URLs for the plan and evidence pages
+```
 
-### 3. Hurl parsing (`internal/hurl`)
+## Agent skills
 
-Keep the parser we have, written in Go, for display only. Hurl stays the source of truth for running.
+Shipped as a Claude Code plugin in the same repo. Each skill is mostly "when to call which command", since the CLI explains itself.
 
-- Why not `hurlfmt --out json`: it's a second binary that many installs don't include, and its output format isn't versioned for outside use.
-- Guard against drift: a conformance test parses every `.hurl` file in Hurl's own test suite (vendored as test data) and fails on anything it can't place. Files that use syntax we don't render yet still show, as raw Hurl.
+- **scope:** conversation or ticket → requirements in the project's chosen spec format (EARS by default), with open questions listed separately. Uses `SpecFormat.Write`, so one skill serves every spec format.
+- **plan:** Spec IR + context (OpenAPI file, routes, existing tests) → Plan IR JSON, validated against the schema and the target's caps, then `showwork emit` and `showwork plan`, then post the plan link. Approval is a ticket label (`plan-approved` by default).
+- **verify:** run, fix, rerun until green (with a cap), publish, post evidence links.
 
-### 4. Pages (`internal/render`, `web/`)
+The agent writes the Plan IR, not native code. That keeps the agent's output checkable before anything runs, and keeps the native code consistent and parseable. When the agent needs something the model can't express, it uses a `native` step and the page shows it as code.
 
-- One embedded HTML template per page type (plan, evidence, ticket index), vanilla JS, no build step, no CDN needed (fonts are optional and fall back to system fonts).
-- Data is embedded as JSON in the page. The same page runs read-only (static) or with Run buttons (served).
-- Look and behavior follow the approved mockups: grouped by scenario, plain-words checks, expected vs got, failing scenarios first and open.
-- Secrets: values from vars marked secret (`api_token`, anything matching `*token*`, `*secret*`, `*password*`, or listed in `showwork.toml`) are masked in every page and in run JSON.
-
-### 5. Agent skills (`skills/`)
-
-Shipped as a Claude Code plugin in the same repo, so one install gets the CLI instructions and the skills together.
-
-- **scope:** turns a conversation or scope doc into a ticket with EARS requirements (`When <trigger>, the <system> shall <response>`), numbered, with open questions listed separately. Writes to Linear or GitHub Issues if connected, else a markdown file.
-- **plan:** turns requirements into `.hurl` files following the conventions, runs `showwork lint` and `showwork plan`, and posts the plan link for approval. Approval is a label on the ticket (`plan-approved` by default).
-- **verify:** after implementation, runs `showwork run`, fixes and reruns until green (with a cap), publishes, and posts the evidence link on the ticket and PR.
-
-### 6. Publishing
-
-- `showwork publish` only writes files. A GitHub Action (shipped as a reusable workflow) commits them to a Pages branch.
-- Paths never change: `/<ticket>/plan-v<N>.html`, `/<ticket>/run-<N>.html`, `/<ticket>/` lists both. Old versions stay, so links in old comments keep working.
-- Private by default where the host allows it (GitHub Pages private visibility needs Enterprise Cloud). The docs say this plainly.
-
-## Conventions for .hurl files
-
-- One file per scenario, numbered for order: `01-happy-path.hurl`.
-- First comment block: scenario title, then an optional summary after a blank `#`.
-- Comment directly above each request: the step's name. `# req: REQ-2` lines are allowed anywhere in that block.
-- `vars.env` holds non-secret variables; secrets come from the environment (`HURL_api_token`), never from files in the repo.
-- `plan.json` (to become `showwork.toml`) sets the title, ticket and status.
-
-## Repo layout (after the restructure)
+## Repo layout
 
 ```
-cmd/showwork/           CLI entry point
-internal/hurl/          parser + conformance tests
-internal/plan/          plan model, loading, lint
-internal/run/           hurl runner, report → run JSON
-internal/render/        templates + golden tests
-internal/publish/       site layout, index pages
-web/                    page templates (embedded)
-schema/                 plan.v1.json, run.v1.json
-skills/                 scope, plan, verify (Claude Code plugin)
-examples/campaign-sync/ sample plan
-examples/mockapi/       sample API
-docs/                   design, conventions, publishing guide
-.github/workflows/      ci.yml, release.yml, pages.yml (reusable)
+cmd/showwork/                  CLI
+core/spec/  core/plan/  core/run/      the three models, validation, coverage
+core/render/                   plan, evidence, index pages (embedded templates)
+core/publish/                  site layout
+formats/spec/ears/             EARS reader and writer
+formats/spec/gherkin/          Gherkin via the official parser
+formats/test/hurl/             emit, parse (prototype parser moves here), run
+formats/test/curl/             emit, parse, run
+formats/test/junit/            run-only fallback
+plugin/                        stdin/stdout protocol for outside adapters
+adapters/playwright/           TypeScript adapter, published to npm
+schema/                        spec.v1, plan.v1, run.v1 JSON Schemas
+conformance/                   the kitchen-sink plan, mock API, expected results
+skills/                        scope, plan, verify
+examples/                      one feature, expressed in every supported pair
+docs/
 ```
+
+## How we keep N + M formats honest
+
+The risk in this design is that adapters drift and only one pair really works. The guard is a **conformance suite** that every back end must pass in CI:
+
+1. A kitchen-sink Plan IR covering every step kind and expect operator the format's caps claim.
+2. `emit` → files → `parse` must give back an equal Plan IR (round trip).
+3. `run` against the bundled mock API, which has one endpoint per scenario and a mode that fails on purpose, must give the expected Run IR, including actual values on failures.
+
+The examples folder holds one feature (campaign sync) written as EARS and as Gherkin, emitted to every back end. The docs site shows them side by side, which doubles as the release video's best shot.
 
 ## Quality bar for a release
 
-- CI on every push: `go vet`, `staticcheck`, tests with race detector, golden tests for every page type, conformance test, an end-to-end job that runs the examples against the mock API with a pinned Hurl version.
-- Releases with GoReleaser: binaries for macOS, Linux and Windows, a Homebrew tap, `go install` support, checksums, a changelog from commits.
-- Semantic versioning; the schemas version separately and only change in a major version.
-- MIT license (decision below), a README with a 30-second GIF, a docs page built from `docs/` and hosting the example plan and evidence.
+- CI: `go vet`, `staticcheck`, race-enabled tests, golden tests for every page, the conformance suite for every built-in format, and the Playwright adapter's own tests.
+- Releases with GoReleaser: macOS, Linux and Windows binaries, Homebrew tap, checksums. The Playwright adapter on npm with the same version.
+- Semantic versioning. Schemas version separately and change only in a major version. Adapters declare which schema versions they speak.
+- License (decision below), README with a 30-second GIF, docs site with the side-by-side examples and live plan and evidence pages.
 
 ## Milestones
 
 | | Milestone | Done when |
 |---|---|---|
 | M0 | Prototype | Plan page renders from real `.hurl` files. **Done.** |
-| M1 | Core | Restructure, `plan` + `run` + `evidence` commands, both schemas, golden tests, CI. |
-| M2 | Evidence | Evidence page matching the mockups, failing runs, skipped steps, masking. |
-| M3 | Publish | `publish`, ticket index page, reusable Pages workflow, docs site with live examples. |
-| M4 | Skills | scope, plan and verify skills as a Claude Code plugin, tried end to end on the example. |
-| M5 | v0.1.0 | Release pipeline, Homebrew, README GIF, release video, repo made public. |
+| M1 | Core models | Spec, Plan and Run IR with schemas; Hurl back end (emit, parse, run); EARS front end; restructure; CI. |
+| M2 | Evidence + coverage | Evidence page from Run IR, failing runs, masking, coverage table. |
+| M3 | Second pair | Gherkin front end; curl back end; JUnit fallback; conformance suite runs on both back ends. Proves the middle holds. |
+| M4 | Plugins + Playwright | stdin/stdout plugin protocol; Playwright adapter in TypeScript; `ui` steps on the pages. |
+| M5 | Publish + skills | Pages publishing, scope/plan/verify skills, tried end to end. |
+| M6 | v0.1.0 | Release pipeline, side-by-side docs, release video, repo public. |
 
-The recorded walkthrough for PRs (Playwright drives the evidence page, critical steps first) fits after M5.
+## Open design questions
+
+1. **Who writes Plan IR?** This doc says the agent, then emit. The alternative is the agent writing native tests directly and us only parsing. Emit-first gives consistent, checkable tests; native-first gives the agent more freedom. Emit-first is the recommendation, with `native` steps as the escape hatch.
+2. **How far do UI steps go?** Role-and-name targets cover most cases. Visual checks and screenshots compare are out of scope for v1.
+3. **One feature, many formats at once?** Allowing `--to hurl,playwright` on one plan is easy and makes a good demo; deciding which result "counts" is not. v1 runs one target per plan.
+4. **mjs flavor:** plain `node:test` with `fetch`, or Vitest. `node:test` has no dependencies, so it's the default.
 
 ## Name
 
-Checked against GitHub repo names on Dec 13. Not checked: trademarks, domains, Homebrew formula names.
+The name should not mention Hurl, since Hurl is now one of several back ends. Checked against GitHub repo names on Dec 13; trademarks not checked.
 
-| Name | CLI | Why it fits | Taken? |
-|---|---|---|---|
-| **Showwork** | `showwork` | "Show your work": the agent proves its answer the way a student must. Easy to say in a video. | Open (one 1-star repo). **Recommended.** |
-| **Proofsheet** | `proofsheet` | A photographer's proof sheet: every frame on one page. Matches the evidence page. | Open (one 1-star repo). |
-| **Greenlit** | `greenlit` | Plan gets the green light, then tests go green. | Small (16-star repo). |
-| **Receipts** | `receipts` | "Agents bring receipts." Fun for a launch. | Crowded (5,000+ repos, a 700-star gem). |
-| **Earmark** | `earmark` | EARS pun; marks requirements. | Taken by a well-known Elixir library. |
-| ~~Vouch~~, ~~Earshot~~, ~~Signoff~~, ~~Proofloop~~ | | | Taken by large projects, or (Proofloop) by an AI tool in the same space. |
+| Name | Fit | On GitHub |
+|---|---|---|
+| **Sworn** | The agent swears its work passes, with evidence | Open (largest is a small blockchain tool) |
+| **Countersign** | The agent signs, then a person signs off | Open |
+| **Showwork** | "Show your work" | Open |
+| **Affidavit** | A statement backed by evidence | Open, but long to type |
+| **Earful** | EARS pun | Open, reads as a joke |
+| ~~Prove It~~ | | `searlsco/prove_it` is a Claude Code verification harness |
+| ~~Vouch, Earshot, Evidently, Testify, Notarize, Proofloop~~ | | Taken by large or same-space projects |
 
 ## Decisions for you
 
-1. **Name:** Showwork, or another from the list.
-2. **License:** MIT (simplest for a tool people adopt at work) or Apache-2.0 (adds a patent grant, some companies prefer it).
-3. **Ticket systems in v0.1:** Linear and GitHub Issues, or Linear only.
-4. **Hurl versions:** support 5.0 and newer (needs `--report-json`), test against the latest.
-5. **When to go public:** at M5, or earlier at M3 so people can follow along.
+1. **Name.**
+2. **What v0.1 ships:** EARS to Hurl only (fast), or two by two (EARS and Gherkin in, Hurl and Playwright out) so the release video can show the "any to any" idea.
+3. **License:** MIT or Apache-2.0.
+4. **Plan IR first or native first** (open question 1).
+5. **When to go public:** at v0.1, or earlier once the second pair works.
