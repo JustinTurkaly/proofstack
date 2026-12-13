@@ -10,7 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
-    if: github.event.pull_request.draft == false
+    # Off until the CLAUDE_CODE_OAUTH_TOKEN secret is added. To turn it back on,
+    # replace `false` with: github.event.pull_request.draft == false
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
