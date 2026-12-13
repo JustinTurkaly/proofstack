@@ -236,6 +236,8 @@ Shipped as a Claude Code plugin in the same repo. Each skill is mostly "when to 
 - **plan:** Spec IR + context (OpenAPI file, routes, existing tests) → Plan IR JSON, validated against the schema and the target's caps, then `proofstack emit` and `proofstack plan`, then post the plan link. Approval is a ticket label (`plan-approved` by default).
 - **verify:** run, fix, rerun until green (with a cap), publish, post evidence links.
 
+As built (HONEY-120): the plugin lives in `agents/claude-code/`, with the marketplace entry in `.claude-plugin/`. The skills call only `proofstack` commands; talking to Linear or GitHub stays with whatever tools the agent already has. Three commands back them: `guide` (the loop in under 30 lines), `lint` (ids, covers, secrets and format gaps, each with a fix) and `mcp` (every command as an MCP tool over stdio, answering with the same JSON as `--json`). Trying the loop end to end found one gap, now fixed: emitting a plan again dropped the approval in `proofstack.json`. Emit now keeps the note, and keeps the status only when every test file comes out unchanged. `examples/sync-errors` is that try, and CI replays it.
+
 The agent writes the Plan IR, not native code. That keeps the agent's output checkable before anything runs, and keeps the native code consistent and parseable. When the agent needs something the model can't express, it uses a `native` step and the page shows it as code.
 
 ## Repo layout
@@ -254,7 +256,7 @@ plugin/                        stdin/stdout protocol for outside adapters
 adapters/playwright/           TypeScript adapter, published to npm
 schema/                        spec.v1, plan.v1, run.v1 JSON Schemas
 conformance/                   the kitchen-sink plan, mock API, expected results
-skills/                        scope, plan, verify
+agents/claude-code/            Claude Code plugin: scope, plan, verify skills, MCP config
 examples/                      one feature, expressed in every supported pair
 docs/
 ```

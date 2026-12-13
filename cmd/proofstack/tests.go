@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -66,6 +67,10 @@ func (a *app) emit(args []string) error {
 	if gaps == nil {
 		gaps = []backend.Gap{}
 	}
+	cleared, err := keepReview(*out, written)
+	if err != nil {
+		return err
+	}
 	if err := backend.Write(*out, written); err != nil {
 		return err
 	}
@@ -73,9 +78,16 @@ func (a *app) emit(args []string) error {
 	for _, f := range written {
 		names = append(names, filepath.Join(*out, f.Name))
 	}
-	err = a.result(map[string]any{"dir": *out, "files": names, "gaps": gaps}, func(w io.Writer) {
+	doc := map[string]any{"dir": *out, "files": names, "gaps": gaps}
+	if cleared != "" {
+		doc["status_cleared"] = cleared
+	}
+	err = a.result(doc, func(w io.Writer) {
 		for _, n := range names {
 			fmt.Fprintf(w, "wrote %s\n", n)
+		}
+		if cleared != "" {
+			fmt.Fprintf(w, "cleared status %q: the tests changed, so the plan needs a new review\n", cleared)
 		}
 		for _, g := range gaps {
 			fmt.Fprintf(w, "skipped %s\n", g)
@@ -85,6 +97,52 @@ func (a *app) emit(args []string) error {
 		return done(2)
 	}
 	return err
+}
+
+// keepReview carries the review fields of an existing proofstack.json over
+// to the one being emitted, so emitting the same plan again doesn't undo an
+// approval. The note always stays. The status stays only when every test
+// file comes out unchanged; otherwise it is dropped and returned, because
+// what was reviewed is no longer what will run.
+func keepReview(dir string, files []backend.File) (cleared string, err error) {
+	old, err := plan.ReadMeta(dir)
+	if err != nil || (old.Status == "" && old.Note == "") {
+		return "", err
+	}
+	at, same := -1, true
+	for i, f := range files {
+		if f.Name == plan.MetaFile {
+			at = i
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, f.Name))
+		same = same && err == nil && bytes.Equal(b, f.Data)
+	}
+	if at < 0 {
+		return "", nil
+	}
+	var m plan.Meta
+	dec := json.NewDecoder(bytes.NewReader(files[at].Data))
+	dec.DisallowUnknownFields() // a meta this tool can't round-trip is left as written
+	if dec.Decode(&m) != nil {
+		return "", nil
+	}
+	if m.Note == "" {
+		m.Note = old.Note
+	}
+	if m.Status == "" {
+		if same {
+			m.Status = old.Status
+		} else {
+			cleared = old.Status
+		}
+	}
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	files[at].Data = append(b, '\n')
+	return cleared, nil
 }
 
 func (a *app) read(args []string) error {
@@ -244,11 +302,11 @@ func (a *app) run(args []string) error {
 		}
 		if err != nil {
 			// Still write the page, but don't let a missing gaps box read as full coverage.
-			fmt.Fprintf(os.Stderr, "proofstack: could not check coverage for the evidence page: %v\n", err)
+			fmt.Fprintf(a.log, "proofstack: could not check coverage for the evidence page: %v\n", err)
 		}
 		if err := writeEvidence(*htmlOut, r, res.plan, gaps, dir); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
-			fmt.Fprintf(os.Stderr, "proofstack: could not write the evidence page: %v\n", err)
+			fmt.Fprintf(a.log, "proofstack: could not write the evidence page: %v\n", err)
 			*htmlOut = ""
 		} else {
 			doc["html"] = *htmlOut

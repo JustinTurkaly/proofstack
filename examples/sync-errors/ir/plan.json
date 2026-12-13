@@ -1,0 +1,78 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Clear errors for sync lookups",
+  "ticket": "DEMO-150",
+  "spec": "examples/sync-errors/spec.md",
+  "target": {"base_url": "{{base_url}}"},
+  "vars": [
+    {"name": "base_url", "value": "http://localhost:8099"},
+    {"name": "api_token", "secret": true}
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Unknown sync job",
+      "summary": "Looking up a job id that was never created answers 404.",
+      "covers": ["REQ-1"],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "http",
+          "name": "Look up a job that does not exist",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/campaign-syncs/job_does_not_exist",
+            "headers": [{"name": "Authorization", "value": "Bearer {{api_token}}"}]
+          },
+          "expect": [
+            {"subject": "status", "op": "equals", "value": 404},
+            {"subject": "json", "path": "$.error.message", "op": "equals", "value": "no such job"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Unknown partner campaign",
+      "summary": "Looking up a partner campaign id we never pushed answers 404.",
+      "covers": ["REQ-2"],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "http",
+          "name": "Look up a partner campaign that does not exist",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/partner-campaigns/pc_does_not_exist",
+            "headers": [{"name": "Authorization", "value": "Bearer {{api_token}}"}]
+          },
+          "expect": [
+            {"subject": "status", "op": "equals", "value": 404},
+            {"subject": "json", "path": "$.error.message", "op": "equals", "value": "no such campaign"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "No token",
+      "summary": "A call without a bearer token is refused with 401.",
+      "covers": ["REQ-3"],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "http",
+          "name": "Look up a job without a token",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/campaign-syncs/job_does_not_exist"
+          },
+          "expect": [
+            {"subject": "status", "op": "equals", "value": 401},
+            {"subject": "json", "path": "$.error.message", "op": "contains", "value": "missing bearer token"}
+          ]
+        }
+      ]
+    }
+  ]
+}

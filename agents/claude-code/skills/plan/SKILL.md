@@ -1,0 +1,52 @@
+---
+name: plan
+description: Turn agreed requirements into a reviewable test plan, written as Plan IR, emitted as test files and rendered as a plan page. Use after scoping, when someone asks to plan tests, write acceptance tests, or get a test plan reviewed.
+allowed-tools: Bash(proofstack:*), Read, Write, Edit
+---
+
+# Plan: a test plan people can review
+
+You write the plan as Plan IR JSON, not as test code. The CLI checks it, writes the tests and draws the page, so the plan stays checkable before anything runs.
+
+1. Read what you need:
+
+   ```sh
+   proofstack status tests/e2e/<feature> --json
+   proofstack spec read tests/e2e/<feature>/spec.md --json
+   proofstack schema plan
+   proofstack formats --json
+   ```
+
+   Also read the code or API description the tests will call (routes, an OpenAPI file, existing tests), so requests and checks match what really exists.
+
+2. Write `plan.json` (outside the test folder, for example `tests/e2e/<feature>.plan.json`):
+   - One scenario per behaviour, ids `SC-1`, `SC-2`, with `covers` naming the requirement ids. Every requirement is covered by at least one scenario.
+   - Steps `SC-1.1`, `SC-1.2`, each a single request or action, with `expect` checks a reviewer can read: status, a field's value, a header.
+   - Variables for anything that changes between environments (`base_url`), and `"secret": true` with no value for tokens and passwords.
+   - `title`, and `ticket` when there is one.
+
+3. Check it, write the tests, and check them:
+
+   ```sh
+   proofstack validate tests/e2e/<feature>.plan.json --json
+   proofstack emit --to hurl -o tests/e2e/<feature> tests/e2e/<feature>.plan.json --json
+   proofstack lint tests/e2e/<feature> --json
+   proofstack coverage tests/e2e/<feature> --json
+   ```
+
+   Fix every error and every uncovered requirement, then emit again. Emitting twice writes the same files.
+
+4. Draw the plan page and share it:
+
+   ```sh
+   proofstack plan -o plan.html tests/e2e/<feature>
+   proofstack publish --site site plan.html --json
+   ```
+
+   Post the plan link where the work is tracked (the ticket or the PR) if you have a tool for that, and say what it covers in a sentence.
+
+5. Wait for approval. People approve by adding the `plan-approved` label to the ticket and ask for changes in chat. When it's approved, set `"status": "Approved"` in the folder's `proofstack.json`. Don't run the tests against shared environments before then.
+
+From here on, the test files are the source of truth: edit them, and use `proofstack read tests/e2e/<feature> --json` to see the plan they hold.
+
+Next: the verify skill.

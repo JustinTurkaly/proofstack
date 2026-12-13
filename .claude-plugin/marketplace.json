@@ -1,0 +1,11 @@
+{
+  "name": "proofstack",
+  "owner": { "name": "Justin Turkaly" },
+  "plugins": [
+    {
+      "name": "proofstack",
+      "source": "./agents/claude-code",
+      "description": "Scope, plan and verify skills that drive the proofstack loop: requirements, a test plan to review, then a run and its evidence."
+    }
+  ]
+}

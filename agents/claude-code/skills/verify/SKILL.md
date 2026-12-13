@@ -1,0 +1,38 @@
+---
+name: verify
+description: Run an approved test plan, fix the code until it passes, and share the evidence page. Use when someone asks to verify a change, run the acceptance tests, or attach evidence to a ticket or PR.
+allowed-tools: Bash(proofstack:*), Read, Write, Edit
+---
+
+# Verify: run, fix, show the evidence
+
+1. Check the plan is approved and see what to run:
+
+   ```sh
+   proofstack status tests/e2e/<feature> --json
+   ```
+
+   If the stage is `plan_not_approved`, stop and ask for approval (see the plan skill).
+
+2. Run it:
+
+   ```sh
+   proofstack run --html evidence.html tests/e2e/<feature> --json
+   ```
+
+   Secrets come from `PROOFSTACK_VAR_<name>` in the environment; never write them into files. Exit 1 means some tests failed; the answer lists only the failing steps, with what was expected and what came back. For one step in full:
+
+   ```sh
+   proofstack show SC-2.1 tests/e2e/<feature> --json
+   ```
+
+3. Fix and run again. Change the code under test, not the test, unless the test is wrong about the requirement; if it is, say so and fix the test in the same change. Stop after 5 runs that still fail and report what's left, with the failing step ids.
+
+4. When it passes, share the evidence:
+
+   ```sh
+   proofstack coverage --run tests/e2e/<feature>/.proofstack/run.json tests/e2e/<feature> --json
+   proofstack publish --site site plan.html evidence.html --json
+   ```
+
+   Post the evidence link on the PR and the ticket if you have tools for them, with the one-line result (for example "All 7 steps passed, every requirement covered"). If any requirement isn't covered, say which.

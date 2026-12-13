@@ -163,6 +163,23 @@ jobs:
           if grep -q dev-token out/run-curl.json out/evidence-curl.html; then echo 'secret leaked'; exit 1; fi
           proofstack plan -o out/plan-curl.html out/curl
 
+      - name: The agent loop example (scope, plan, verify)
+        env:
+          PROOFSTACK_VAR_api_token: dev-token
+        run: |
+          d=examples/sync-errors
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d"
+          # emitting the approved plan again writes the same files and keeps the approval
+          cp -r "$d" /tmp/sync-errors
+          proofstack emit --to hurl -o /tmp/sync-errors "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d" /tmp/sync-errors
+          test "$(proofstack --json status "$d" | jq -r .plan.approved)" = true
+          proofstack run -o out/run-sync-errors.json --html out/evidence-sync-errors.html --commit "$GITHUB_SHA" "$d"
+          test "$(jq -r .status out/run-sync-errors.json)" = passed
+          if grep -q dev-token out/run-sync-errors.json out/evidence-sync-errors.html; then echo 'secret leaked'; exit 1; fi
+
       - name: Conformance, every built-in back end and the example plugin
         run: |
           export PATH="$PATH:$PWD/examples/plugins/pyhttp"
