@@ -123,6 +123,8 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 	var stderr strings.Builder
 	outs := make([]map[string]line, len(p.Scenarios))
 	times := make([]int64, len(p.Scenarios))
+	exits := make([]int, len(p.Scenarios))
+	errs := make([]string, len(p.Scenarios))
 	for i, sc := range p.Scenarios {
 		out := filepath.Join(tmp, fmt.Sprintf("out-%d.jsonl", i))
 		cmd := exec.CommandContext(ctx, "bash", filepath.Join(dir, sc.Source.File))
@@ -138,11 +140,13 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 		var exit *exec.ExitError
 		switch {
 		case errors.As(err, &exit):
-			res.Exit = max(res.Exit, exit.ExitCode())
+			exits[i] = exit.ExitCode() // -1 when a signal stopped it
+			res.Exit = max(res.Exit, exits[i])
 		case err != nil:
 			return nil, err
 		}
-		for _, l := range strings.Split(strings.TrimRight(errBuf.String(), "\n"), "\n") {
+		errs[i] = errBuf.String()
+		for _, l := range strings.Split(strings.TrimRight(errs[i], "\n"), "\n") {
 			if strings.TrimSpace(l) != "" {
 				fmt.Fprintf(&stderr, "%s: %s\n", sc.Source.File, l)
 			}
@@ -162,7 +166,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 	r.DurationMs = time.Since(r.StartedAt).Milliseconds()
 	res.Stderr = mask.Text(stderr.String())
 	for i, sc := range p.Scenarios {
-		r.Scenarios = append(r.Scenarios, convert(sc, outs[i], times[i], mask, res.Stderr))
+		r.Scenarios = append(r.Scenarios, convert(sc, outs[i], times[i], exits[i], mask.Text(errs[i]), mask))
 	}
 	r.Status, r.Summary = run.RollUp(r.Scenarios)
 	return res, nil
@@ -190,23 +194,37 @@ func readLines(path string) (map[string]line, error) {
 	return out, s.Err()
 }
 
-// convert builds a scenario's results. A step the script never reached is
-// skipped; a scenario whose script printed nothing errored, with its output.
-func convert(sc plan.Scenario, lines map[string]line, ms int64, mask *run.Masker, stderr string) run.Scenario {
+// convert builds a scenario's results. A step after one that did not pass
+// is skipped. The first step the script never reported, with no failure
+// before it, errored: the script died, was killed or exited early, and a
+// run must never read that as a pass.
+func convert(sc plan.Scenario, lines map[string]line, ms int64, exit int, stderr string, mask *run.Masker) run.Scenario {
 	out := run.Scenario{ID: sc.ID, Title: sc.Title, DurationMs: ms, Steps: []run.Step{}}
-	for k, st := range sc.Steps {
+	stopped := false
+	for _, st := range sc.Steps {
 		s := run.Step{ID: st.ID, Name: st.Name, Status: run.Skipped}
-		l, ok := lines[st.ID]
-		switch {
-		case ok:
+		if l, ok := lines[st.ID]; ok {
 			fill(&s, st, l, mask)
-		case k == 0 && len(lines) == 0 && stderr != "":
-			s.Status, s.Error = run.Errored, lastLines(stderr, 12)
+			stopped = stopped || s.Status != run.Passed
+		} else if !stopped {
+			s.Status, s.Error = run.Errored, stoppedEarly(exit, stderr)
+			stopped = true
 		}
 		out.Steps = append(out.Steps, s)
 	}
 	out.Status = run.ScenarioStatus(out.Steps)
 	return out
+}
+
+func stoppedEarly(exit int, stderr string) string {
+	why := fmt.Sprintf("the script stopped before this step (exit %d)", exit)
+	if exit < 0 {
+		why = "the script was stopped by a signal before this step"
+	}
+	if t := strings.TrimSpace(stderr); t != "" {
+		why += ":\n" + run.LastLines(t, 12)
+	}
+	return why
 }
 
 func fill(s *run.Step, st plan.Step, l line, mask *run.Masker) {
@@ -226,23 +244,15 @@ func fill(s *run.Step, st plan.Step, l line, mask *run.Masker) {
 	for i, e := range st.Expect {
 		res := run.ExpectResult{Subject: e.Subject, Name: e.Name, Path: e.Path, Op: e.Op, Status: run.Skipped}
 		if len(e.Value) > 0 {
-			res.Expected = json.RawMessage(mask.Text(string(e.Value)))
+			res.Expected = run.JSONValue(mask.Text(string(e.Value)))
 		}
 		if i < len(l.Expects) {
 			got := l.Expects[i]
 			res.Status, res.Message = got.Status, mask.Text(got.Message)
 			if res.Status == run.Failed && len(got.Actual) > 0 {
-				res.Actual = json.RawMessage(mask.Text(string(got.Actual)))
+				res.Actual = run.JSONValue(mask.Text(string(got.Actual)))
 			}
 		}
 		s.Expects = append(s.Expects, res)
 	}
-}
-
-func lastLines(s string, n int) string {
-	l := strings.Split(strings.TrimRight(s, "\n"), "\n")
-	if len(l) > n {
-		l = l[len(l)-n:]
-	}
-	return strings.Join(l, "\n")
 }

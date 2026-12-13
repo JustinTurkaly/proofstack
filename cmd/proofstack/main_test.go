@@ -605,13 +605,15 @@ func TestCurlAndJUnit(t *testing.T) {
 	}
 
 	xml := filepath.Join(tmp, "results.xml")
-	os.WriteFile(xml, []byte(`<testsuite name="unit"><testcase name="ok" time="0.1"/><testcase name="bad"><failure message="boom"/></testcase></testsuite>`), 0o644)
+	os.WriteFile(xml, []byte(`<testsuite name="unit"><testcase name="ok" time="0.1"/><testcase name="bad"><failure message="boom">sent Bearer abcdef123456</failure></testcase></testsuite>`), 0o644)
 	code, out, _ = call("--json", "run", "--html", filepath.Join(tmp, "junit.html"), xml)
 	if code != 1 || oneJSON(t, out)["status"] != "failed" {
 		t.Errorf("run on a JUnit report: exit %d\n%s", code, out)
 	}
-	if _, err := os.Stat(filepath.Join(tmp, ".proofstack", "run.json")); err != nil {
+	if b, err := os.ReadFile(filepath.Join(tmp, ".proofstack", "run.json")); err != nil {
 		t.Errorf("the JUnit run was not saved beside the report: %v", err)
+	} else if strings.Contains(string(b), "abcdef123456") {
+		t.Errorf("the token in the JUnit failure was not masked")
 	}
 
 	gapPlan := filepath.Join(tmp, "gap.json")

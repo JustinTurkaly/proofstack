@@ -20,7 +20,14 @@ var ErrNoTests = errors.New("no curl test scripts (.sh)")
 // ErrEdited means a script no longer matches its own "# plan:" lines.
 var ErrEdited = errors.New("was changed by hand")
 
-// Scripts lists a folder's test scripts, sorted: every .sh file but the runtime.
+// ErrBadScript means a test script could not be read back into Plan IR.
+var ErrBadScript = errors.New("cannot read a curl test script")
+
+// marker opens every script Emit writes; other .sh files in the folder,
+// such as a seed or setup helper, are left alone.
+const marker = "\n# Proofstack curl test,"
+
+// Scripts lists a folder's test scripts, sorted: the .sh files Emit wrote.
 func Scripts(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -28,7 +35,7 @@ func Scripts(dir string) ([]string, error) {
 	}
 	var files []string
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sh") && e.Name() != Runtime {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sh") && e.Name() != Runtime && isTest(filepath.Join(dir, e.Name())) {
 			files = append(files, e.Name())
 		}
 	}
@@ -37,6 +44,17 @@ func Scripts(dir string) ([]string, error) {
 		return nil, fmt.Errorf("%w in %s", ErrNoTests, dir)
 	}
 	return files, nil
+}
+
+func isTest(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 128)
+	n, _ := f.Read(head)
+	return bytes.Contains(head[:n], []byte(marker))
 }
 
 // ReadPlan reads a folder of curl test scripts, and proofstack.json if
@@ -70,8 +88,11 @@ func ReadPlan(dir string) (*plan.Plan, error) {
 			return nil, err
 		}
 		sc, err := readScenario(name, b)
-		if err != nil {
+		switch {
+		case errors.Is(err, ErrEdited):
 			return nil, err
+		case err != nil:
+			return nil, fmt.Errorf("%w: %w", ErrBadScript, err)
 		}
 		p.Scenarios = append(p.Scenarios, *sc)
 	}

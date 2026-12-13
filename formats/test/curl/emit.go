@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
@@ -142,6 +141,9 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 		retries, interval := 0, 0
 		if st.Retry != nil {
 			retries, interval = st.Retry.Count, st.Retry.IntervalMs
+			if interval <= 0 {
+				interval = 1000 // Hurl's default, so both back ends wait alike
+			}
 		}
 		switch st.Kind {
 		case plan.KindHTTP:
@@ -324,13 +326,13 @@ func jqPath(path string) (string, bool) {
 			if reJQIdent.MatchString(m[1]) {
 				out += "." + m[1]
 			} else {
-				step("[" + strconv.Quote(m[1]) + "]")
+				step("[" + jqString(m[1]) + "]")
 			}
 			rest = rest[len(m[0]):]
 		} else if m := reKey.FindStringSubmatch(rest); m != nil {
 			key := m[1] + m[2]
 			key = strings.NewReplacer(`\'`, `'`, `\"`, `"`, `\\`, `\`).Replace(key)
-			step("[" + strconv.Quote(key) + "]")
+			step("[" + jqString(key) + "]")
 			rest = rest[len(m[0]):]
 		} else if m := reIndex.FindStringSubmatch(rest); m != nil {
 			step("[" + m[1] + "]")
@@ -351,4 +353,11 @@ func jqPath(path string) (string, bool) {
 // quote is s as one single-quoted shell word.
 func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// jqString writes s as a jq string literal. JSON strings are jq strings;
+// Go's own quoting can produce escapes like \x01 that jq rejects.
+func jqString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }

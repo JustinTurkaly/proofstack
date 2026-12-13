@@ -249,6 +249,8 @@ func asCLIError(err error) *cliError {
 		return badInput("give the folder that holds the tests, or run proofstack status to see what to do next", "%v", err)
 	case errors.Is(err, curl.ErrEdited):
 		return badInput("change the Plan IR and run proofstack emit --to curl again", "%v", err)
+	case errors.Is(err, curl.ErrBadScript):
+		return badInput("emit the scripts again from the Plan IR with proofstack emit --to curl", "%v", err)
 	case errors.Is(err, fs.ErrNotExist):
 		return badInput("check the path; folders and files are relative to where you run proofstack", "%v", err)
 	case errors.As(err, &pe):

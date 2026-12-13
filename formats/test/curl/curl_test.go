@@ -205,6 +205,7 @@ func TestJQPath(t *testing.T) {
 		"$.items[*].id":    "[.items[]?.id]",
 		"$.items.*":        "[.items[]?]",
 		"$['it\\'s']":      `.["it's"]`,
+		"$['a\x01b']":      `.["a\u0001b"]`,
 		"$..id":            "",
 		"$.a[?(@.b == 1)]": "",
 		"$.a[0:2]":         "",
@@ -342,5 +343,97 @@ func TestRun(t *testing.T) {
 	}
 	if e := step(3, 0); e.Status != run.Errored || e.Error != "variable missing is not set" {
 		t.Errorf("missing variable: %q", e.Error)
+	}
+}
+
+// TestRunEdges covers what the review of PR 16 found: HEAD requests, a
+// masked number in a failing check, a script that exits early, a capture
+// too big for a command line, a default retry pause and a helper script
+// that is not a test.
+func TestRunEdges(t *testing.T) {
+	for _, tool := range []string{"bash", "curl", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not on PATH", tool)
+		}
+	}
+	big := strings.Repeat("x", 200_000)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Kind", r.Method)
+		switch r.URL.Path {
+		case "/pin":
+			w.Write([]byte(`{"pin":4242}`))
+		case "/big":
+			w.Write([]byte(`{"blob":"` + big + `"}`))
+		default:
+			w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer srv.Close()
+	get := func(url string) *plan.Request { return &plan.Request{Method: "GET", URL: "{{base_url}}" + url} }
+	ok := []plan.Expect{{Subject: "status", Op: "equals", Value: raw(`200`)}}
+	p := &plan.Plan{Schema: plan.Schema, Title: "Edges",
+		Vars: []plan.Var{{Name: "base_url", Value: srv.URL}, {Name: "api_key", Secret: true}},
+		Scenarios: []plan.Scenario{
+			{ID: "SC-1", Title: "HEAD", Steps: []plan.Step{
+				{ID: "SC-1.1", Kind: plan.KindHTTP, Name: "Head it", Request: &plan.Request{Method: "HEAD", URL: "{{base_url}}/x"},
+					Expect: []plan.Expect{{Subject: "status", Op: "equals", Value: raw(`200`)},
+						{Subject: "header", Name: "X-Kind", Op: "equals", Value: raw(`"HEAD"`)}}},
+			}},
+			{ID: "SC-2", Title: "A secret number", Steps: []plan.Step{
+				{ID: "SC-2.1", Kind: plan.KindHTTP, Name: "Read the pin", Request: get("/pin"),
+					Expect: []plan.Expect{{Subject: "json", Path: "$.pin", Op: "equals", Value: raw(`1`)}}},
+			}},
+			{ID: "SC-3", Title: "Exits early", Steps: []plan.Step{
+				{ID: "SC-3.1", Kind: plan.KindNative, Name: "Quit", Native: &plan.Native{Format: "curl", Code: "exit 0"}},
+				{ID: "SC-3.2", Kind: plan.KindHTTP, Name: "Never reached", Request: get("/x"), Expect: ok},
+			}},
+			{ID: "SC-4", Title: "Big capture", Steps: []plan.Step{
+				{ID: "SC-4.1", Kind: plan.KindHTTP, Name: "Get the blob", Request: get("/big"),
+					Capture: []plan.Capture{{Name: "blob", Subject: "json", Path: "$.blob"}}},
+				{ID: "SC-4.2", Kind: plan.KindHTTP, Name: "Carry on", Request: get("/x"), Expect: ok},
+			}},
+		}}
+	files, gaps := Emit(p)
+	if len(gaps) > 0 {
+		t.Fatal(gaps)
+	}
+	dir := t.TempDir()
+	write(t, dir, files)
+	os.WriteFile(filepath.Join(dir, "seed.sh"), []byte("#!/bin/sh\necho seeding\n"), 0o755)
+	res, err := Run(context.Background(), dir, RunOptions{Vars: map[string]string{"api_key": "4242"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := res.Report
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatalf("the masked run is not valid JSON: %v", err)
+	}
+	if bytes.Contains(b, []byte("4242")) {
+		t.Errorf("the secret number leaked:\n%s", b)
+	}
+	if len(r.Scenarios) != 4 {
+		t.Fatalf("seed.sh should not count as a test: %d scenarios", len(r.Scenarios))
+	}
+	status := func(sc, st int) string { return r.Scenarios[sc].Steps[st].Status }
+	if s := status(0, 0); s != run.Passed {
+		t.Errorf("HEAD step: %s %s", s, r.Scenarios[0].Steps[0].Error)
+	}
+	if s := status(1, 0); s != run.Failed {
+		t.Errorf("secret number step: %s", s)
+	}
+	if status(2, 0) != run.Errored || status(2, 1) != run.Skipped || r.Scenarios[2].Status == run.Passed {
+		t.Errorf("a script that exits early must not pass: %+v", r.Scenarios[2])
+	}
+	if status(3, 0) != run.Passed || status(3, 1) != run.Passed {
+		t.Errorf("big capture: %+v", r.Scenarios[3].Steps)
+	}
+
+	retry := &plan.Plan{Schema: plan.Schema, Title: "R", Scenarios: []plan.Scenario{{ID: "SC-1", Title: "t", Steps: []plan.Step{
+		{ID: "SC-1.1", Kind: plan.KindHTTP, Name: "n", Request: get("/x"), Retry: &plan.Retry{Count: 3}}}}}}
+	files, _ = Emit(retry)
+	if !bytes.Contains(files[0].Data, []byte("ps_run step_1 'SC-1.1' 3 1000 ")) {
+		t.Errorf("a retry with no interval should wait 1000 ms:\n%s", files[0].Data)
 	}
 }

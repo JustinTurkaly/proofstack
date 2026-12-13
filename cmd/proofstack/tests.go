@@ -198,6 +198,11 @@ func (a *app) run(args []string) error {
 		if err != nil {
 			return badInput("give a JUnit XML report, or a folder of tests", "%v", err)
 		}
+		mask, err := reportMasker(*vars)
+		if err != nil {
+			return err
+		}
+		mask.Errors(r)
 		res = &folderRun{report: r}
 		if *out == "" {
 			*out = filepath.Join(filepath.Dir(pos[0]), ".proofstack", "run.json")
@@ -434,4 +439,29 @@ func httpJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(v)
+}
+
+// reportMasker hides secrets in a report another tool wrote: the values of
+// secret-named variables in the vars file and in PROOFSTACK_VAR_ variables,
+// plus anything that looks like a token.
+func reportMasker(varsFile string) (*run.Masker, error) {
+	var secrets []string
+	if varsFile != "" {
+		vars, err := plan.ReadVarsFile(varsFile)
+		if err != nil {
+			return nil, err
+		}
+		for _, kv := range vars {
+			if run.SecretName(kv[0]) {
+				secrets = append(secrets, kv[1])
+			}
+		}
+	}
+	for _, e := range os.Environ() {
+		name, value, _ := strings.Cut(e, "=")
+		if n, ok := strings.CutPrefix(name, "PROOFSTACK_VAR_"); ok && run.SecretName(n) {
+			secrets = append(secrets, value)
+		}
+	}
+	return run.NewMasker(secrets), nil
 }

@@ -18,13 +18,9 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/run"
 )
 
-type suites struct {
-	XMLName xml.Name
-	Name    string  `xml:"name,attr"`
-	Suites  []suite `xml:"testsuite"`
-}
-
+// suite is a <testsuite>, or the <testsuites> root, which holds suites.
 type suite struct {
+	XMLName   xml.Name
 	Name      string  `xml:"name,attr"`
 	Time      string  `xml:"time,attr"`
 	Timestamp string  `xml:"timestamp,attr"`
@@ -75,7 +71,7 @@ func Read(in io.Reader, commit string) (*run.Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	var root suites
+	var root suite
 	if err := xml.Unmarshal(b, &root); err != nil {
 		return nil, err
 	}
@@ -84,11 +80,7 @@ func Read(in io.Reader, commit string) (*run.Report, error) {
 	case "testsuites":
 		all = root.Suites
 	case "testsuite":
-		var one suite
-		if err := xml.Unmarshal(b, &one); err != nil {
-			return nil, err
-		}
-		all = []suite{one}
+		all = []suite{root}
 	default:
 		return nil, ErrNotJUnit
 	}

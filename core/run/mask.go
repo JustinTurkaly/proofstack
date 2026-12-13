@@ -1,6 +1,7 @@
 package run
 
 import (
+	"encoding/json"
 	"regexp"
 	"sort"
 	"strings"
@@ -31,8 +32,14 @@ func NewMasker(values []string) *Masker {
 // Add hides more values, such as a token a test captured at run time.
 func (m *Masker) Add(values ...string) {
 	for _, v := range values {
-		if len(v) >= 4 {
-			m.values = append(m.values, v)
+		if len(v) < 4 {
+			continue
+		}
+		m.values = append(m.values, v)
+		// A secret with quotes, backslashes or control characters shows up
+		// escaped inside JSON bodies and values, so hide that form too.
+		if b, _ := json.Marshal(v); string(b[1:len(b)-1]) != v {
+			m.values = append(m.values, string(b[1:len(b)-1]))
 		}
 	}
 	sort.Slice(m.values, func(i, j int) bool { return len(m.values[i]) > len(m.values[j]) })
@@ -62,4 +69,15 @@ func (m *Masker) Value(name, value string) (string, bool) {
 	}
 	out := m.Text(value)
 	return out, out != value
+}
+
+// Errors masks every step's error text in a report read from another tool,
+// which Proofstack did not see while it ran.
+func (m *Masker) Errors(r *Report) {
+	for i := range r.Scenarios {
+		for j := range r.Scenarios[i].Steps {
+			st := &r.Scenarios[i].Steps[j]
+			st.Error = m.Text(st.Error)
+		}
+	}
 }

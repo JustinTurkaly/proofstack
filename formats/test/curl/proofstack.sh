@@ -22,13 +22,17 @@ for ps_tool in curl jq; do
 	command -v "$ps_tool" >/dev/null 2>&1 || { echo "proofstack: $ps_tool is not installed" >&2; exit 3; }
 done
 
+# The variables live in a file, not the shell, so a large captured value
+# never has to fit on a command line.
+PS_VARS="$PS_WORK/vars.json"
 if [ -n "${PROOFSTACK_VARS_JSON:-}" ]; then
-	PS_VARS="$(cat "$PROOFSTACK_VARS_JSON")" || exit 2
+	jq -ce 'type == "object"' "$PROOFSTACK_VARS_JSON" >/dev/null || { echo "proofstack: $PROOFSTACK_VARS_JSON is not a JSON object" >&2; exit 2; }
+	cp "$PROOFSTACK_VARS_JSON" "$PS_VARS"
 else
-	PS_VARS='{}'
+	echo '{}' >"$PS_VARS"
 	ps_file="${PROOFSTACK_VARS:-$PS_DIR/vars.env}"
 	if [ -f "$ps_file" ]; then
-		PS_VARS="$(jq -Rn '[inputs | select(test("^\\s*(#|$)") | not) | capture("^\\s*(?<k>[^=]+?)\\s*=\\s*(?<v>.*?)\\s*$")] | map({(.k): .v}) | add // {}' <"$ps_file")" || exit 2
+		jq -Rn '[inputs | select(test("^\\s*(#|$)") | not) | capture("^\\s*(?<k>[^=]+?)\\s*=\\s*(?<v>.*?)\\s*$")] | map({(.k): .v}) | add // {}' <"$ps_file" >"$PS_VARS" || exit 2
 	fi
 fi
 
@@ -44,15 +48,16 @@ ps_now_ms() {
 # ps_fail records why a step could not finish; later calls in the step do nothing.
 ps_fail() { [ -n "$PS_ERR" ] || PS_ERR="$1"; }
 
-# ps_fill replaces {{name}} with the variable's value and prints the result.
+# ps_fill [--json] TEXT replaces {{name}} with the variable's value and prints
+# the result. With --json, values are escaped to sit inside a JSON string.
 # It runs in a subshell, so on failure the caller calls ps_fill_failed.
 ps_fill() {
-	jq -rn --arg s "$1" --argjson v "$PS_VARS" '$s | gsub("\\{\\{\\s*(?<k>[A-Za-z_][A-Za-z0-9_.-]*)\\s*\\}\\}"; if $v[.k] == null then error("variable \(.k) is not set") else ($v[.k] | tostring) end)' 2>"$PS_STEP/fill.err"
-}
-
-# ps_fill_json is ps_fill for JSON text: values are escaped to sit inside a JSON string.
-ps_fill_json() {
-	jq -rn --arg s "$1" --argjson v "$PS_VARS" '$s | gsub("\\{\\{\\s*(?<k>[A-Za-z_][A-Za-z0-9_.-]*)\\s*\\}\\}"; if $v[.k] == null then error("variable \(.k) is not set") else ($v[.k] | tostring | tojson | .[1:-1]) end)' 2>"$PS_STEP/fill.err"
+	local json=false
+	if [ "$1" = --json ]; then
+		json=true
+		shift
+	fi
+	jq -rn --arg s "$1" --argjson json "$json" --slurpfile v "$PS_VARS" '$v[0] as $v | $s | gsub("\\{\\{\\s*(?<k>[A-Za-z_][A-Za-z0-9_.-]*)\\s*\\}\\}"; if $v[.k] == null then error("variable \(.k) is not set") else ($v[.k] | tostring | if $json then tojson | .[1:-1] else . end) end)' 2>"$PS_STEP/fill.err"
 }
 
 ps_fill_failed() { ps_fail "$(sed -e 's/^jq: error[^:]*: //' "$PS_STEP/fill.err" | head -n 1)"; }
@@ -63,9 +68,11 @@ ps_request() {
 	local method="$1" url v q=""
 	url="$(ps_fill "$2")" || { ps_fill_failed; return 0; }
 	shift 2
-	local args=(-sS -X "$method" -D "$PS_STEP/headers" -o "$PS_STEP/body" -w '%{http_code} %{time_total}' --max-time "${PROOFSTACK_TIMEOUT:-30}")
+	local how=(-X "$method")
+	[ "$method" != HEAD ] || how=(--head) # -X HEAD would wait for a body that never comes
+	local args=(-sS "${how[@]}" -D "$PS_STEP/headers" -o "$PS_STEP/body" -w '%{http_code} %{time_total}' --max-time "${PROOFSTACK_TIMEOUT:-30}")
 	while [ $# -gt 1 ]; do
-		if [ "$1" = --json ]; then v="$(ps_fill_json "$2")"; else v="$(ps_fill "$2")"; fi || { ps_fill_failed; return 0; }
+		if [ "$1" = --json ]; then v="$(ps_fill --json "$2")"; else v="$(ps_fill "$2")"; fi || { ps_fill_failed; return 0; }
 		case "$1" in
 		--header) args+=(-H "$v") ;;
 		--query) q="$q&$(jq -rn --arg kv "$v" '$kv | capture("^(?<k>[^=]*)=?(?<v>.*)$") | "\(.k | @uri)=\(.v | @uri)"')" ;;
@@ -84,6 +91,7 @@ ps_request() {
 		ps_fail "$(head -n 1 "$PS_STEP/curl.err")"
 		return 0
 	fi
+	[ "$method" != HEAD ] || : >"$PS_STEP/body" # --head writes the headers there too
 	PS_HTTP_STATUS="${out%% *}"
 	PS_DURATION_MS="$(jq -n --arg t "${out##* }" '$t | tonumber * 1000 | floor')"
 	tr -d '\r' <"$PS_STEP/headers" | awk 'BEGIN{RS=""} {b=$0} END{print b}' |
@@ -108,14 +116,14 @@ ps_value() {
 # ps_capture NAME SUBJECT ARG saves a value for later steps.
 ps_capture() {
 	[ -z "$PS_ERR" ] || return 0
-	local got
-	got="$(jq -c --arg arg "$3" "$(ps_value "$2" "$3")" "$PS_STEP/response.json")" || { ps_fail "capture $1 could not be read"; return 0; }
-	if [ "$got" = null ]; then
+	local got="$PS_STEP/capture.json"
+	jq -c --arg arg "$3" "$(ps_value "$2" "$3")" "$PS_STEP/response.json" >"$got" || { ps_fail "capture $1 could not be read"; return 0; }
+	if ! jq -e '. != null' "$got" >/dev/null; then
 		ps_fail "capture $1 found nothing"
 		return 0
 	fi
-	PS_VARS="$(jq -c --arg k "$1" --argjson v "$got" '.[$k] = $v' <<<"$PS_VARS")"
-	jq -cn --arg k "$1" --argjson v "$got" '{name: $k, value: (if ($v | type) == "string" then $v else ($v | tojson) end)}' >>"$PS_STEP/captures"
+	jq -c --arg k "$1" --slurpfile g "$got" '.[$k] = $g[0]' "$PS_VARS" >"$PS_VARS.new" && mv "$PS_VARS.new" "$PS_VARS"
+	jq -c --arg k "$1" '{name: $k, value: (if type == "string" then . else tojson end)}' "$got" >>"$PS_STEP/captures"
 }
 
 # ps_expect [--not] SUBJECT ARG OP [VALUE] checks the response. VALUE is JSON.
@@ -130,7 +138,7 @@ ps_expect() {
 		return 0
 	fi
 	local want="${4:-null}"
-	want="$(ps_fill_json "$want")" || { ps_fill_failed; echo '{"status":"skipped"}' >>"$PS_STEP/checks"; return 0; }
+	want="$(ps_fill --json "$want")" || { ps_fill_failed; echo '{"status":"skipped"}' >>"$PS_STEP/checks"; return 0; }
 	jq -c --arg arg "$2" --arg op "$3" --argjson e "$want" --argjson not "$not" "
 		def actual: $(ps_value "$1" "$2");
 		def num: type == \"number\";
@@ -163,18 +171,18 @@ ps_expect() {
 # RETRIES times while it fails, and prints its JSON line. It returns 1 when
 # the step did not pass, so the scenario stops there.
 ps_run() {
-	local fn="$1" id="$2" retries="${3:-0}" interval="${4:-1000}" try=0 status vars_before start
+	local fn="$1" id="$2" retries="${3:-0}" interval="${4:-1000}" try=0 status start
 	local max_body="${PROOFSTACK_MAX_BODY:-16384}"
 	start="$(ps_now_ms)"
 	while :; do
 		try=$((try + 1))
-		PS_STEP="$PS_WORK/$id.$try"
+		PS_STEP="$PS_WORK/$fn.$try" # not the step id, which could hold a path
 		mkdir -p "$PS_STEP"
 		: >"$PS_STEP/checks"
 		: >"$PS_STEP/captures"
 		echo 'null' >"$PS_STEP/response.json"
 		PS_ERR=""
-		vars_before="$PS_VARS"
+		cp "$PS_VARS" "$PS_STEP/vars.before"
 		"$fn"
 		if [ -n "$PS_ERR" ]; then
 			status=errored
@@ -184,7 +192,7 @@ ps_run() {
 			status=failed
 		fi
 		[ "$status" = passed ] || [ "$try" -gt "$retries" ] && break
-		PS_VARS="$vars_before"
+		cp "$PS_STEP/vars.before" "$PS_VARS"
 		sleep "$(jq -n --argjson ms "$interval" '$ms / 1000')"
 	done
 	jq -cn --arg id "$id" --arg status "$status" --argjson tries "$try" --argjson ms "$(($(ps_now_ms) - start))" \

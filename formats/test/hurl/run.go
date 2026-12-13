@@ -94,7 +94,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 
 	reportBytes, err := os.ReadFile(filepath.Join(tmp, "report.json"))
 	if err != nil {
-		return nil, fmt.Errorf("hurl wrote no report (exit %d): %s", code, mask.Text(lastLines(stderr.String(), 20)))
+		return nil, fmt.Errorf("hurl wrote no report (exit %d): %s", code, mask.Text(run.LastLines(stderr.String(), 20)))
 	}
 	var results []hurlFileResult
 	if err := json.Unmarshal(reportBytes, &results); err != nil {
@@ -159,14 +159,6 @@ func runVars(dir string, p *plan.Plan, opts RunOptions) ([]plan.RunVar, []string
 
 // PlanHash is a short fingerprint of a plan; see plan.Hash.
 func PlanHash(p *plan.Plan) string { return plan.Hash(p) }
-
-func lastLines(s string, n int) string {
-	l := strings.Split(strings.TrimRight(s, "\n"), "\n")
-	if len(l) > n {
-		l = l[len(l)-n:]
-	}
-	return strings.Join(l, "\n")
-}
 
 // What Hurl's --report-json writes, as far as a run needs.
 type hurlFileResult struct {
@@ -286,7 +278,7 @@ func (c converter) fill(s *run.Step, st plan.Step, lines []int, entries []hurlEn
 				res.Status = run.Failed
 				res.Message = c.mask.Text(firstLine(a.Message, line))
 				if act := actualFrom(a.Message); act != "" {
-					res.Actual = actualJSON(c.mask.Text(act))
+					res.Actual = run.JSONValue(c.mask.Text(act))
 				}
 			}
 		}
@@ -301,13 +293,6 @@ func isString(v any) bool { _, ok := v.(string); return ok }
 
 // actualJSON keeps Hurl's actual value as JSON when it is JSON, and as a
 // string otherwise.
-func actualJSON(s string) json.RawMessage {
-	if json.Valid([]byte(s)) {
-		return json.RawMessage(s)
-	}
-	b, _ := json.Marshal(s)
-	return b
-}
 
 // firstLine pulls the useful line out of Hurl's multi-line failure message.
 func firstLine(msg string, line int) string {
