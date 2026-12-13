@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core"
@@ -66,6 +68,7 @@ func (a *app) emit(args []string) error {
 	if gaps == nil {
 		gaps = []backend.Gap{}
 	}
+	cleared := keepReview(*out, written, a.log)
 	if err := backend.Write(*out, written); err != nil {
 		return err
 	}
@@ -73,9 +76,16 @@ func (a *app) emit(args []string) error {
 	for _, f := range written {
 		names = append(names, filepath.Join(*out, f.Name))
 	}
-	err = a.result(map[string]any{"dir": *out, "files": names, "gaps": gaps}, func(w io.Writer) {
+	doc := map[string]any{"dir": *out, "files": names, "gaps": gaps}
+	if cleared != "" {
+		doc["status_cleared"] = cleared
+	}
+	err = a.result(doc, func(w io.Writer) {
 		for _, n := range names {
 			fmt.Fprintf(w, "wrote %s\n", n)
+		}
+		if cleared != "" {
+			fmt.Fprintf(w, "cleared status %q: the tests changed, so the plan needs a new review\n", cleared)
 		}
 		for _, g := range gaps {
 			fmt.Fprintf(w, "skipped %s\n", g)
@@ -85,6 +95,64 @@ func (a *app) emit(args []string) error {
 		return done(2)
 	}
 	return err
+}
+
+// keepReview carries the review fields of an existing proofstack.json over
+// to the one being emitted, so emitting the same plan again doesn't undo an
+// approval. The note always stays. The status stays only when every test
+// file and the rest of proofstack.json (title, target, variables) come out
+// unchanged; otherwise it is dropped and returned, because what was reviewed
+// is no longer what will run.
+func keepReview(dir string, files []backend.File, log io.Writer) (cleared string) {
+	at := -1
+	for i, f := range files {
+		if f.Name == plan.MetaFile {
+			at = i
+		}
+	}
+	if at < 0 {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(dir, plan.MetaFile))
+	if err != nil {
+		return "" // a new folder: nothing to keep
+	}
+	var old plan.Meta
+	if err := json.Unmarshal(b, &old); err != nil {
+		fmt.Fprintf(log, "proofstack: replacing %s, which isn't valid JSON (%v)\n", filepath.Join(dir, plan.MetaFile), err)
+		return ""
+	}
+	if old.Status == "" && old.Note == "" {
+		return ""
+	}
+	var m plan.Meta
+	dec := json.NewDecoder(bytes.NewReader(files[at].Data))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&m) != nil {
+		return old.Status // a format's own fields this tool can't carry over: write its file as is
+	}
+	same := true
+	for i, f := range files {
+		if i != at {
+			b, err := os.ReadFile(filepath.Join(dir, f.Name))
+			same = same && err == nil && bytes.Equal(b, f.Data)
+		}
+	}
+	rest := func(m plan.Meta) plan.Meta { m.Status, m.Note = "", ""; return m }
+	same = same && reflect.DeepEqual(rest(old), rest(m))
+	if m.Note == "" {
+		m.Note = old.Note
+	}
+	if m.Status == "" {
+		if same {
+			m.Status = old.Status
+		} else {
+			cleared = old.Status
+		}
+	}
+	out, _ := json.MarshalIndent(m, "", "  ") // a Meta always encodes
+	files[at].Data = append(out, '\n')
+	return cleared
 }
 
 func (a *app) read(args []string) error {
@@ -244,11 +312,11 @@ func (a *app) run(args []string) error {
 		}
 		if err != nil {
 			// Still write the page, but don't let a missing gaps box read as full coverage.
-			fmt.Fprintf(os.Stderr, "proofstack: could not check coverage for the evidence page: %v\n", err)
+			fmt.Fprintf(a.log, "proofstack: could not check coverage for the evidence page: %v\n", err)
 		}
 		if err := writeEvidence(*htmlOut, r, res.plan, gaps, dir); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
-			fmt.Fprintf(os.Stderr, "proofstack: could not write the evidence page: %v\n", err)
+			fmt.Fprintf(a.log, "proofstack: could not write the evidence page: %v\n", err)
 			*htmlOut = ""
 		} else {
 			doc["html"] = *htmlOut

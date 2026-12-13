@@ -1,0 +1,20 @@
+{
+  "title": "Clear errors for sync lookups",
+  "ticket": "DEMO-150",
+  "spec": "examples/sync-errors/spec.md",
+  "target": {
+    "base_url": "{{base_url}}"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8099"
+    },
+    {
+      "name": "api_token",
+      "secret": true
+    }
+  ],
+  "status": "Approved",
+  "note": "Approve by adding the plan-approved label to the ticket. Ask for changes in chat."
+}

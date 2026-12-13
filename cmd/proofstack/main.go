@@ -16,6 +16,9 @@
 //	proofstack conformance --format NAME                hold a test format to the kitchen-sink suite
 //	proofstack validate FILE...                         check Spec, Plan or Run IR files against their schemas
 //	proofstack schema NAME                              print a schema: spec, plan or run
+//	proofstack lint [--to FORMAT] DIR                   check ids, secrets in files and what a format can run
+//	proofstack guide                                    a short how-to for agents
+//	proofstack mcp                                      serve the commands as MCP tools over stdio
 //
 // Exit codes: 0 ok, 1 tests failed, 2 bad input, 3 a tool is missing.
 package main
@@ -44,6 +47,8 @@ func main() {
 
 const usageText = `usage: proofstack COMMAND [--json] [flags] [args]
 
+New here? proofstack guide prints the whole loop in a few lines.
+
 Where things stand:
   status [DIR]                          where the loop stands and the next command to run
   show ID [DIR]                         one requirement, scenario or step in full, with its latest result
@@ -66,6 +71,8 @@ Tests:
   evidence [-o FILE] [--plan DIR] RUN.json
                                         write the evidence page for a saved run
   serve [-addr 127.0.0.1:8088] DIR      browse the plan and run single steps
+  lint [--to FORMAT] DIR                check for missing or repeated ids, secrets written in files, and steps
+                                        a format can't run; exits 1 on errors
   formats                               list spec and test formats, built in and plugins on PATH
   conformance --format NAME [--keep DIR]
                                         hold a test format to the kitchen-sink suite; exits 1 on a problem
@@ -74,6 +81,10 @@ Sharing:
   publish [--site DIR] [--ticket KEY] [--base-url URL] PAGE...
                                         copy plan and evidence pages into a static site folder (default site),
                                         with stable links and an index page per ticket
+
+For agents:
+  guide                                 a short how-to for the whole loop
+  mcp                                   serve these commands as MCP tools over stdio (same answers as --json)
 
 Models:
   validate FILE...                      check Spec, Plan or Run IR files against their schemas
@@ -147,6 +158,12 @@ func (a *app) dispatch(args []string) error {
 		return a.conformance(args)
 	case "formats":
 		return a.formats(args)
+	case "guide":
+		return a.guide(args)
+	case "mcp":
+		return a.mcp(args)
+	case "lint":
+		return a.lint(args)
 	case "publish":
 		return a.publish(args)
 	case "validate":

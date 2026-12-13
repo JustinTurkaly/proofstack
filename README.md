@@ -106,6 +106,21 @@ proofstack --json show SC-1.2 tests/e2e/campaign-sync
 proofstack --json run tests/e2e/campaign-sync      # → exit 0, all passed
 ```
 
+Three commands exist for agents in particular:
+
+- `proofstack guide` prints the loop (scope, plan, verify, share) and its rules in under 30 lines. An agent reads it once per session.
+- `proofstack lint DIR` checks a test folder before review: ids that are missing or repeated, scenarios that cover no requirement or one the spec lacks, secret values in `proofstack.json` or `vars.env` and credential headers written into a test, and steps the chosen format can't run (`--to curl` checks another format too). Every finding comes with a fix, and errors exit 1.
+- `proofstack mcp` serves the CLI as MCP tools over stdio. Each tool takes the command's flags as arguments and answers with the same JSON as `--json`.
+
+The repo is also a Claude Code plugin marketplace. The plugin adds three skills, scope, plan and verify, which call only proofstack commands, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:
+
+```sh
+/plugin marketplace add JustinTurkaly/proofstack
+/plugin install proofstack@proofstack
+```
+
+`examples/sync-errors` was made by following those skills from a blank folder: requirements, then Plan IR, then Hurl, approval and a run against the mock API. Emitting an approved plan again keeps the approval when the tests come out the same, and drops it when they changed.
+
 Variables come from `vars.env` (or `--vars FILE`), then the values in `proofstack.json`, then `PROOFSTACK_VAR_<name>` environment variables for the variables it lists, which is how CI passes secrets. Variables marked secret in `proofstack.json`, or named like a secret (`token`, `password`, `api_key` and so on), are passed with Hurl's `--secret` and replaced with `••••` everywhere in the report, as are tokens the tests capture.
 
 ### What the plan page shows
@@ -172,7 +187,10 @@ formats/test/junit/      JUnit XML reports read into Run IR
 formats/test/plugin/     outside test formats: proofstack-NAME executables on PATH
 adapters/playwright/     Playwright back end (TypeScript plugin): browser steps
 examples/campaign-sync/  sample spec (spec.md, and spec.feature as Gherkin) and plan: 3 scenarios, 7 steps, as Hurl and in curl/
+examples/sync-errors/    a feature taken through the skills end to end: spec, Plan IR, Hurl, approved
 examples/mockapi/        fake API the sample plan runs against
+agents/claude-code/      Claude Code plugin: scope, plan and verify skills, and the MCP server config
+.claude-plugin/          plugin marketplace entry
 examples/plugins/pyhttp/ example plugin in Python: HTTP checks as Python scripts
 examples/order-form/     browser plan for a made-up shop page, as Plan IR and as Playwright tests
 docs/design.md           the design
