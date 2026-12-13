@@ -1,0 +1,159 @@
+// Package plan is the Plan IR: what the tests will do, typed enough to
+// emit native test files from and to render as a plan page.
+package plan
+
+import "encoding/json"
+
+// Schema is the version string every Plan IR document carries.
+const Schema = "proofstack.plan/v1"
+
+// Step kinds.
+const (
+	KindHTTP   = "http"
+	KindUI     = "ui"
+	KindCLI    = "cli"
+	KindWait   = "wait"
+	KindNative = "native"
+)
+
+// Plan is a test plan: scenarios made of typed steps.
+type Plan struct {
+	Schema    string     `json:"schema"`
+	Title     string     `json:"title"`
+	Ticket    string     `json:"ticket,omitempty"`
+	Spec      string     `json:"spec,omitempty"` // path of the spec it was planned from
+	Target    *Target    `json:"target,omitempty"`
+	Vars      []Var      `json:"vars,omitempty"`
+	Scenarios []Scenario `json:"scenarios"`
+}
+
+// Target is what the tests run against.
+type Target struct {
+	BaseURL string `json:"base_url,omitempty"`
+}
+
+// Var is a variable the tests use. Secret values are never written to
+// pages or reports.
+type Var struct {
+	Name   string `json:"name"`
+	Value  string `json:"value,omitempty"`
+	Secret bool   `json:"secret,omitempty"`
+}
+
+// Scenario is one end-to-end case, usually one native test file.
+type Scenario struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Summary string   `json:"summary,omitempty"`
+	Covers  []string `json:"covers,omitempty"`
+	Source  *Source  `json:"source,omitempty"`
+	Steps   []Step   `json:"steps"`
+}
+
+// Source points at where a scenario or step lives in a native file.
+type Source struct {
+	File string `json:"file"`
+	Line int    `json:"line,omitempty"`
+}
+
+// Step is one action and what it should produce. Kind says which of
+// Request, UI, CLI, Wait or Native is set.
+type Step struct {
+	ID      string    `json:"id"`
+	Kind    string    `json:"kind"`
+	Name    string    `json:"name"`
+	Covers  []string  `json:"covers,omitempty"`
+	Request *Request  `json:"request,omitempty"`
+	UI      *UI       `json:"ui,omitempty"`
+	CLI     *CLI      `json:"cli,omitempty"`
+	Wait    *Wait     `json:"wait,omitempty"`
+	Native  *Native   `json:"native,omitempty"`
+	Expect  []Expect  `json:"expect,omitempty"`
+	Capture []Capture `json:"capture,omitempty"`
+	Retry   *Retry    `json:"retry,omitempty"`
+	Source  *Source   `json:"source,omitempty"`
+}
+
+// Pair is a name and value, kept in order (headers can repeat).
+type Pair struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// Request is an HTTP request.
+type Request struct {
+	Method  string `json:"method"`
+	URL     string `json:"url"`
+	Headers []Pair `json:"headers,omitempty"`
+	Query   []Pair `json:"query,omitempty"`
+	Body    *Body  `json:"body,omitempty"`
+}
+
+// Body is a request body: JSON or plain text.
+type Body struct {
+	JSON json.RawMessage `json:"json,omitempty"`
+	Text string          `json:"text,omitempty"`
+}
+
+// UI is a browser action.
+type UI struct {
+	Action string    `json:"action"` // goto, click, fill, select, press
+	Target *UITarget `json:"target,omitempty"`
+	Value  string    `json:"value,omitempty"`
+	URL    string    `json:"url,omitempty"`
+}
+
+// UITarget finds an element the way a person would: by role and name,
+// by visible text, or by test id.
+type UITarget struct {
+	Role   string `json:"role,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Text   string `json:"text,omitempty"`
+	TestID string `json:"test_id,omitempty"`
+}
+
+// CLI is a command to run.
+type CLI struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args,omitempty"`
+	Env     []Pair   `json:"env,omitempty"`
+	Dir     string   `json:"dir,omitempty"`
+}
+
+// Wait repeats another step until this step's expects pass.
+type Wait struct {
+	Step       string `json:"step"`
+	TimeoutMs  int    `json:"timeout_ms"`
+	IntervalMs int    `json:"interval_ms,omitempty"`
+}
+
+// Native is raw code for one back end, for what the typed fields can't say.
+type Native struct {
+	Format string `json:"format"`
+	Code   string `json:"code"`
+}
+
+// Expect is one check: subject, operator and value.
+type Expect struct {
+	Subject string          `json:"subject"`        // status, header, json, text, element, exit_code, stdout, stderr, duration, native
+	Name    string          `json:"name,omitempty"` // header name
+	Path    string          `json:"path,omitempty"` // JSONPath for json, selector for element
+	Op      string          `json:"op"`
+	Value   json.RawMessage `json:"value,omitempty"`
+	Not     bool            `json:"not,omitempty"`
+	Raw     string          `json:"raw,omitempty"` // the native check, when subject or op is native
+}
+
+// Capture saves a value from a step for later steps.
+type Capture struct {
+	Name    string `json:"name"`
+	Subject string `json:"subject"`
+	Path    string `json:"path,omitempty"`
+	Raw     string `json:"raw,omitempty"`
+}
+
+// Retry repeats a step until its expects pass.
+type Retry struct {
+	Count      int `json:"count"`
+	IntervalMs int `json:"interval_ms,omitempty"`
+}

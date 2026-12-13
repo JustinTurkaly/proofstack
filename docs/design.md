@@ -82,26 +82,27 @@ EARS fills `requirements` (pattern is ubiquitous, event, state, unwanted or opti
 {
   "schema": "proofstack.plan/v1",
   "target": {"base_url": "{{base_url}}"},
-  "vars": {"base_url": "http://localhost:8099", "api_token": {"secret": true}},
+  "vars": [{"name": "base_url", "value": "http://localhost:8099"}, {"name": "api_token", "secret": true}],
   "scenarios": [{
     "id": "SC-2", "title": "Invalid budget is rejected", "covers": ["REQ-2"],
     "steps": [{
       "id": "SC-2.1", "kind": "http", "name": "Request a sync with a negative budget",
       "request": {"method": "POST", "url": "{{base_url}}/v1/campaign-syncs",
-                  "headers": {"Authorization": "Bearer {{api_token}}"},
+                  "headers": [{"name": "Authorization", "value": "Bearer {{api_token}}"}],
                   "body": {"json": {"advertiser_id": "{{advertiser_id}}", "budget": -5}}},
       "expect": [
         {"subject": "status", "op": "equals", "value": 422},
         {"subject": "json", "path": "$.error.field", "op": "equals", "value": "budget"}
       ],
-      "capture": [],
-      "retry": null
+      "capture": []
     }]
   }]
 }
 ```
 
-Step kinds are the heart of the design. v1 has four:
+Vars and headers are lists, not maps, so their order is kept and a header can repeat. The full shapes are in `schema/plan.v1.json`, and `examples/campaign-sync/ir/` has one worked example of each model.
+
+Step kinds are the heart of the design. v1 has four, plus `native`:
 
 | Kind | Fields | Example |
 |---|---|---|
@@ -109,8 +110,9 @@ Step kinds are the heart of the design. v1 has four:
 | `ui` | action (`goto`, `click`, `fill`, `select`, `press`), target (role + name, or test id), expect | Click "Save" and see a toast |
 | `cli` | command, args, env, expect (exit code, stdout, stderr) | Run a migration and check its output |
 | `wait` | until (another step's expect), timeout, interval | Poll until the job is COMPLETED |
+| `native` | format, code | Raw code for one back end (see below) |
 
-`expect` uses one small vocabulary everywhere: a subject (`status`, `header`, `json`, `text`, `element`, `exit_code`, `stdout`, `duration`), an operator (`equals`, `contains`, `matches`, `exists`, `count`, `less_than`, `greater_than`, `is_type`), and a value. That vocabulary is what the pages put into plain words, so "expected 422, got 500" reads the same for every format.
+`expect` uses one small vocabulary everywhere: a subject (`status`, `header`, `json`, `text`, `element`, `exit_code`, `stdout`, `stderr`, `duration`), an operator (`equals`, `contains`, `matches`, `exists`, `count`, `less_than`, `greater_than`, `at_least`, `at_most`, `starts_with`, `ends_with`, `is_type`, `is_empty`), and a value. A check a back end can't map keeps its original text with subject or op `native`. That vocabulary is what the pages put into plain words, so "expected 422, got 500" reads the same for every format.
 
 A step that a format can't express in its typed fields can carry `native`: raw code for one specific back end. Emitters for other formats refuse it, and the page shows it as code. This is the escape hatch that keeps the model small.
 
