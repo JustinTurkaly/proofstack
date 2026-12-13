@@ -56,7 +56,7 @@ func TestEvidencePage(t *testing.T) {
 	if strings.Contains(s, "s3cr3t-value") {
 		t.Error("page shows a masked value")
 	}
-	if !strings.Contains(s, "2 of 4 steps did not pass") {
+	if !strings.Contains(s, "2 of 4 steps failed") {
 		t.Error("verdict line is wrong")
 	}
 	if i, j := strings.Index(s, `href="#SC-1.2"`), strings.Index(s, `href="#SC-2.1"`); i < 0 || j < i {
@@ -84,5 +84,34 @@ func TestEvidencePagePassing(t *testing.T) {
 	s := string(out)
 	if !strings.Contains(s, "All 1 step passed") || strings.Contains(s, `class="fails"`) {
 		t.Error("passing page should say all passed and list no failures")
+	}
+}
+
+func TestEvidencePageNothingRan(t *testing.T) {
+	r := &run.Report{Schema: run.Schema, Status: run.Skipped, Summary: run.Summary{Skipped: 2},
+		Scenarios: []run.Scenario{{ID: "SC-1", Title: "Happy path", Status: run.Skipped, Steps: []run.Step{
+			{ID: "SC-1.1", Status: run.Skipped}, {ID: "SC-1.2", Status: run.Skipped},
+		}}}}
+	out, err := EvidencePage(r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(out); !strings.Contains(s, "No steps ran") || strings.Contains(s, "steps failed") {
+		t.Error("a run where nothing ran needs its own verdict")
+	}
+}
+
+func TestEvidencePageUnnamedStep(t *testing.T) {
+	r := failingRun()
+	r.Scenarios[0].Steps[1].Name = ""
+	out, err := EvidencePage(r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{`<a href="#SC-1.2">SC-1.2</a>`, `skipped: SC-1.2 failed first`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("an unnamed step should show its ID: page lacks %q", want)
+		}
 	}
 }

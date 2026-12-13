@@ -217,8 +217,7 @@ func (a *app) run(args []string) error {
 	failing := failingSteps(r)
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
 	if *htmlOut != "" {
-		p, _ := hurl.ReadPlan(dir) // best effort: the page shows requests when it has the plan
-		if err := writeEvidence(*htmlOut, r, p); err != nil {
+		if err := writeEvidence(*htmlOut, r, res.Plan); err != nil {
 			return err
 		}
 		doc["html"] = *htmlOut
@@ -259,10 +258,8 @@ func writeEvidence(path string, r *run.Report, p *plan.Plan) error {
 	if err != nil {
 		return err
 	}
-	if dir := filepath.Dir(path); dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
 	}
 	return os.WriteFile(path, html, 0o644)
 }

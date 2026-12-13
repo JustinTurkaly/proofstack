@@ -17,7 +17,6 @@ import (
 var evidencePage string
 
 var evidenceTmpl = template.Must(template.New("evidence").Funcs(template.FuncMap{
-	"add": func(a, b int) int { return a + b },
 	"sym": func(status string) string {
 		switch status {
 		case run.Passed:
@@ -27,20 +26,7 @@ var evidenceTmpl = template.Must(template.New("evidence").Funcs(template.FuncMap
 		}
 		return "–"
 	},
-	"stepName": func(v evView, id string) string {
-		for _, sc := range v.Scenarios {
-			for _, st := range sc.Steps {
-				if st.ID == id {
-					return st.Name
-				}
-			}
-		}
-		return id
-	},
 }).Parse(evidencePage))
-
-// Masked is what the page shows in place of a hidden value.
-const Masked = "••••"
 
 // EvidencePage renders a run as one self-contained HTML page: no scripts, no
 // fonts or files from elsewhere. p is optional; with it, steps also show the
@@ -54,31 +40,32 @@ func EvidencePage(r *run.Report, p *plan.Plan) ([]byte, error) {
 }
 
 type evView struct {
-	Title, Ticket, Format, Target, Commit, When, Duration string
-	Status                                                string
-	Passed, Failed, Skipped, Errored, Total               int
-	Failures                                              []evFailure
-	Scenarios                                             []evScenario
+	Title, Ticket, Format, Commit, When, Duration string
+	Status                                        string
+	Passed, Failed, Skipped, Errored, Total       int
+	NotPassed                                     int // failed plus errored
+	Failures                                      []evFailure
+	Scenarios                                     []evScenario
 }
 
 type evFailure struct {
-	ID, Name, Scenario, Status, Why string
+	ID, Name, Scenario, Why string
 }
 
 type evScenario struct {
-	ID, Title, Status, Duration string
-	Passed, Total               int
-	Steps                       []evStep
+	Title, Status, Duration string
+	Passed, Total           int
+	Steps                   []evStep
 }
 
 type evStep struct {
 	ID, Name, Status, Duration string
 	Method, URL                string
 	Tries                      int
-	StoppedBy                  string // for a skipped step: the step that stopped it
+	StoppedBy, StoppedByName   string // for a skipped step: the step that stopped it
 	Checks                     []evCheck
-	Captures                   []evCapture
-	Response                   *evResponse
+	Captures                   []run.Captured
+	Response                   *run.Response // body pretty-printed
 	Error                      string
 	Open                       bool
 }
@@ -87,21 +74,9 @@ type evCheck struct {
 	What, Expected, Got, Status, Message string
 }
 
-type evCapture struct {
-	Name, Value string
-	Hidden      bool
-}
-
-type evResponse struct {
-	Status    int
-	Headers   []run.Pair
-	Body      string
-	Truncated bool
-}
-
 func evidenceModel(r *run.Report, p *plan.Plan) evView {
 	v := evView{
-		Title: r.Plan.Title, Ticket: r.Plan.Ticket, Format: r.Format, Target: r.Target, Commit: short(r.Commit),
+		Title: r.Plan.Title, Ticket: r.Plan.Ticket, Format: r.Format, Commit: short(r.Commit),
 		When: r.StartedAt.UTC().Format("Jan 2, 2006 at 15:04 UTC"), Duration: dur(r.DurationMs), Status: r.Status,
 		Passed: r.Summary.Passed, Failed: r.Summary.Failed, Skipped: r.Summary.Skipped, Errored: r.Summary.Errored,
 	}
@@ -111,7 +86,8 @@ func evidenceModel(r *run.Report, p *plan.Plan) evView {
 	if v.Title == "" {
 		v.Title = "Test run"
 	}
-	v.Total = v.Passed + v.Failed + v.Skipped + v.Errored
+	v.NotPassed = v.Failed + v.Errored
+	v.Total = v.Passed + v.NotPassed + v.Skipped
 	steps := map[string]plan.Step{}
 	if p != nil {
 		for _, sc := range p.Scenarios {
@@ -121,10 +97,13 @@ func evidenceModel(r *run.Report, p *plan.Plan) evView {
 		}
 	}
 	for _, sc := range r.Scenarios {
-		es := evScenario{ID: sc.ID, Title: sc.Title, Status: sc.Status, Duration: dur(sc.DurationMs), Total: len(sc.Steps)}
-		lastBad := ""
+		es := evScenario{Title: sc.Title, Status: sc.Status, Duration: dur(sc.DurationMs), Total: len(sc.Steps)}
+		var lastBad *evStep
 		for _, st := range sc.Steps {
 			s := evStep{ID: st.ID, Name: st.Name, Status: st.Status, Duration: dur(st.DurationMs), Tries: st.Tries, Error: st.Error}
+			if s.Name == "" {
+				s.Name = st.ID // never an empty, unclickable link
+			}
 			if ps, ok := steps[st.ID]; ok && ps.Request != nil {
 				s.Method, s.URL = ps.Request.Method, ps.Request.URL
 			}
@@ -132,26 +111,31 @@ func evidenceModel(r *run.Report, p *plan.Plan) evView {
 			case run.Passed:
 				es.Passed++
 			case run.Skipped:
-				s.StoppedBy = lastBad
+				if lastBad != nil {
+					s.StoppedBy, s.StoppedByName = lastBad.ID, lastBad.Name
+				}
 			case run.Failed, run.Errored:
-				lastBad = st.ID
 				s.Open = true
-				v.Failures = append(v.Failures, evFailure{ID: st.ID, Name: st.Name, Scenario: sc.Title, Status: st.Status, Why: why(st)})
+				v.Failures = append(v.Failures, evFailure{ID: st.ID, Name: s.Name, Scenario: sc.Title, Why: why(st)})
 			}
 			for _, e := range st.Expects {
 				s.Checks = append(s.Checks, evCheck{What: checkName(e), Expected: value(e.Expected), Got: value(e.Actual), Status: e.Status, Message: e.Message})
 			}
 			for _, c := range st.Captures {
-				ec := evCapture{Name: c.Name, Value: c.Value, Hidden: c.Masked}
 				if c.Masked {
-					ec.Value = Masked // never show a masked value, whatever the file holds
+					c.Value = run.Masked // never show a masked value, whatever the file holds
 				}
-				s.Captures = append(s.Captures, ec)
+				s.Captures = append(s.Captures, c)
 			}
 			if st.Response != nil {
-				s.Response = &evResponse{Status: st.Response.Status, Headers: st.Response.Headers, Body: prettyBody(st.Response.Body), Truncated: st.Response.Truncated}
+				resp := *st.Response
+				resp.Body = prettyBody(resp.Body)
+				s.Response = &resp
 			}
 			es.Steps = append(es.Steps, s)
+			if s.Open {
+				lastBad = &es.Steps[len(es.Steps)-1]
+			}
 		}
 		v.Scenarios = append(v.Scenarios, es)
 	}
@@ -166,7 +150,11 @@ func why(st run.Step) string {
 			if got == "" {
 				got = "nothing"
 			}
-			return fmt.Sprintf("%s: expected %s, got %s", checkName(e), orEmpty(value(e.Expected)), got)
+			want := value(e.Expected)
+			if want == "" {
+				want = "a value"
+			}
+			return fmt.Sprintf("%s: expected %s, got %s", checkName(e), want, got)
 		}
 	}
 	if st.Error != "" {
@@ -217,13 +205,6 @@ func value(b json.RawMessage) string {
 	return string(b)
 }
 
-func orEmpty(s string) string {
-	if s == "" {
-		return "a value"
-	}
-	return s
-}
-
 func prettyBody(body string) string {
 	var buf bytes.Buffer
 	if json.Indent(&buf, []byte(body), "", "  ") != nil {
@@ -236,7 +217,7 @@ func dur(ms int64) string {
 	if ms <= 0 {
 		return ""
 	}
-	return (time.Duration(ms) * time.Millisecond).Round(time.Millisecond).String()
+	return (time.Duration(ms) * time.Millisecond).String()
 }
 
 func short(sha string) string {

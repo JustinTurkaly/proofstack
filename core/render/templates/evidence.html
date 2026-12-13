@@ -82,7 +82,7 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
       <h1>{{.Title}}</h1>
       <div class="meta">{{if .Ticket}}{{.Ticket}} · {{end}}Ran {{.When}}{{if .Duration}} · took {{.Duration}}{{end}}{{if .Commit}} · commit <span class="mono">{{.Commit}}</span>{{end}}{{if .Format}} · {{.Format}}{{end}}</div>
     </div>
-    <span class="verdict v-{{.Status}}">{{if eq .Status "passed"}}All {{.Total}} {{if eq .Total 1}}step{{else}}steps{{end}} passed{{else}}{{add .Failed .Errored}} of {{.Total}} {{if eq .Total 1}}step{{else}}steps{{end}} did not pass{{end}}</span>
+    <span class="verdict v-{{.Status}}">{{if eq .Status "passed"}}All {{.Total}} {{if eq .Total 1}}step{{else}}steps{{end}} passed{{else if .NotPassed}}{{.NotPassed}} of {{.Total}} {{if eq .Total 1}}step{{else}}steps{{end}} failed{{else}}No steps ran{{end}}</span>
     <div class="stats">
       <div class="stat ok"><b>{{.Passed}}</b><span>passed</span></div>
       <div class="stat{{if .Failed}} bad{{end}}"><b>{{.Failed}}</b><span>failed</span></div>
@@ -113,12 +113,12 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
           <summary>
             <span class="mark m-{{.Status}}" aria-label="{{.Status}}">{{sym .Status}}</span>
             <span class="what"><b>{{.Name}}</b>
-              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .StoppedBy}}<span>skipped: {{stepName $ .StoppedBy}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
+              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .StoppedBy}}<span>skipped: {{.StoppedByName}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
             </span>
             <svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </summary>
           {{if eq .Status "skipped"}}
-          <div class="note">Didn't run{{if .StoppedBy}} because <a href="#{{.StoppedBy}}">{{stepName $ .StoppedBy}}</a> failed first{{end}}.</div>
+          <div class="note">Didn't run{{if .StoppedBy}} because <a href="#{{.StoppedBy}}">{{.StoppedByName}}</a> failed first{{end}}.</div>
           {{else}}
           <div class="panel">
             <div class="pane">
