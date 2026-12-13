@@ -318,3 +318,47 @@ jobs:
           go-version: stable
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  release:
+    name: Release dry run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Check the GoReleaser config
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: check
+      - name: Build every platform as a snapshot (nothing is published)
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean
+      - name: Check the archives and checksums
+        run: |
+          ls -l dist
+          for target in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+            ls dist/proofstack_*_${target}.tar.gz
+          done
+          ls dist/proofstack_*_windows_amd64.zip dist/proofstack_*_windows_arm64.zip
+          (cd dist && sha256sum -c checksums.txt)
+          tar -xzf dist/proofstack_*_linux_amd64.tar.gz -C /tmp proofstack
+          /tmp/proofstack version | tee /tmp/version.txt
+          grep -q 'SNAPSHOT' /tmp/version.txt
+          /tmp/proofstack --json version | jq -e '.schemas.plan == "proofstack.plan/v1"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dry-run
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+          retention-days: 7

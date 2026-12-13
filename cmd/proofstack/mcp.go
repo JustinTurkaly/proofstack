@@ -17,9 +17,6 @@ import (
 // mcpProtocols are the protocol versions this server answers to.
 var mcpProtocols = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
 
-// version is set at build time with -ldflags "-X main.version=...".
-var version = "dev"
-
 // mcpParam is one tool argument and how it becomes a command-line argument.
 type mcpParam struct {
 	Name     string
@@ -89,6 +86,7 @@ var mcpTools = []mcpTool{
 			{Name: "keep", Type: "string", Flag: "keep", About: "folder to keep the emitted tests in"}}},
 	{Name: "validate", Command: []string{"validate"}, About: "Check Spec, Plan or Run IR files against their schemas.",
 		Params: []mcpParam{pFiles("IR files")}},
+	{Name: "version", Command: []string{"version"}, About: "This build's version and the model schema versions it reads and writes."},
 	{Name: "schema", Command: []string{"schema"}, About: "Print a JSON Schema: spec, plan or run.",
 		Params: []mcpParam{{Name: "name", Type: "string", Required: true, Enum: []string{"spec", "plan", "run"}, About: "which schema"}}},
 }
@@ -294,7 +292,7 @@ func mcpHandle(method string, params json.RawMessage, log io.Writer) (any, *rpcE
 		return map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "proofstack", "version": version},
+			"serverInfo":      map[string]any{"name": "proofstack", "version": buildVersion()},
 			"instructions":    "Call the guide tool first: it explains the loop from requirements to evidence in a few lines.",
 		}, nil
 	case "ping":
