@@ -41,6 +41,8 @@ const usageText = `usage: proofstack COMMAND [--json] [flags] [args]
 Where things stand:
   status [DIR]                          where the loop stands and the next command to run
   show ID [DIR]                         one requirement, scenario or step in full, with its latest result
+  coverage [--spec FILE] [--run FILE] [--plan] DIR
+                                        every requirement, what covers it and how it did; exits 1 on gaps
 
 Specs:
   spec read [--from ears] [--strict] FILE...   read requirements into Spec IR
@@ -107,6 +109,8 @@ func (a *app) dispatch(args []string) error {
 		return a.status(args)
 	case "show":
 		return a.show(args)
+	case "coverage":
+		return a.coverage(args)
 	case "spec":
 		return a.spec(args)
 	case "emit":

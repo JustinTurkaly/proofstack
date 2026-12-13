@@ -137,7 +137,7 @@ func (a *app) plan(args []string) error {
 	if err != nil {
 		return err
 	}
-	html, err := render.PlanPage(p.Title, p, false)
+	html, err := planPage(dir, p, false)
 	if err != nil {
 		return err
 	}
@@ -217,7 +217,8 @@ func (a *app) run(args []string) error {
 	failing := failingSteps(r)
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
 	if *htmlOut != "" {
-		if err := writeEvidence(*htmlOut, r, res.Plan); err != nil {
+		gaps, _ := gapsFor(dir, res.Plan) // best effort: a page without gaps is still worth writing
+		if err := writeEvidence(*htmlOut, r, res.Plan, gaps); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
 			fmt.Fprintf(os.Stderr, "proofstack: could not write the evidence page: %v\n", err)
 			*htmlOut = ""
@@ -256,8 +257,22 @@ func (a *app) run(args []string) error {
 		Fix: "check the .hurl files with hurl --test FILE, then run again"}
 }
 
-func writeEvidence(path string, r *run.Report, p *plan.Plan) error {
-	html, err := render.EvidencePage(r, p)
+// planPage renders the plan page, with the coverage gaps against the
+// folder's spec at the top when it has one.
+func planPage(dir string, p *hurl.Plan, live bool) ([]byte, error) {
+	gaps, err := gapsFor(dir, nil)
+	if err != nil {
+		return nil, err
+	}
+	data := struct {
+		*hurl.Plan
+		Gaps []string `json:"gaps,omitempty"`
+	}{p, gaps}
+	return render.PlanPage(p.Title, data, live)
+}
+
+func writeEvidence(path string, r *run.Report, p *plan.Plan, gaps []string) error {
+	html, err := render.EvidencePage(r, p, gaps)
 	if err != nil {
 		return err
 	}
@@ -284,15 +299,19 @@ func (a *app) evidence(args []string) error {
 		return err
 	}
 	var p *plan.Plan
+	var gaps []string
 	if *planDir != "" {
 		if p, err = hurl.ReadPlan(*planDir); err != nil {
+			return err
+		}
+		if gaps, err = gapsFor(*planDir, p); err != nil {
 			return err
 		}
 	}
 	if *out == "" {
 		*out = filepath.Join(filepath.Dir(pos[0]), "evidence.html")
 	}
-	if err := writeEvidence(*out, &r, p); err != nil {
+	if err := writeEvidence(*out, &r, p, gaps); err != nil {
 		return err
 	}
 	return a.result(map[string]any{"file": *out, "status": r.Status, "summary": r.Summary}, func(w io.Writer) {
@@ -337,7 +356,7 @@ func (a *app) serve(args []string) error {
 	if _, err := exec.LookPath("hurl"); err != nil {
 		logger.Printf("warning: hurl is not on PATH, so Run will not work until it is installed")
 	}
-	page := func(p *hurl.Plan) ([]byte, error) { return render.PlanPage(p.Title, p, true) }
+	page := func(p *hurl.Plan) ([]byte, error) { return planPage(dir, p, true) }
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {

@@ -33,7 +33,7 @@ func failingRun() *run.Report {
 }
 
 func TestEvidencePage(t *testing.T) {
-	out, err := EvidencePage(failingRun(), nil)
+	out, err := EvidencePage(failingRun(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestEvidencePage(t *testing.T) {
 	if !strings.Contains(s, "&#34;state&#34;: &#34;COMPLETED&#34;,\n  &#34;b&#34;: 1") {
 		t.Error("response body is not pretty-printed in its own key order")
 	}
-	again, _ := EvidencePage(failingRun(), nil)
+	again, _ := EvidencePage(failingRun(), nil, nil)
 	if !bytes.Equal(out, again) {
 		t.Error("same run gave a different page")
 	}
@@ -77,7 +77,7 @@ func TestEvidencePage(t *testing.T) {
 func TestEvidencePagePassing(t *testing.T) {
 	r := &run.Report{Schema: run.Schema, Plan: run.PlanRef{Title: "x"}, Status: run.Passed, Summary: run.Summary{Passed: 1},
 		Scenarios: []run.Scenario{{ID: "SC-1", Title: "One", Status: run.Passed, Steps: []run.Step{{ID: "SC-1.1", Name: "a", Status: run.Passed}}}}}
-	out, err := EvidencePage(r, nil)
+	out, err := EvidencePage(r, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestEvidencePageNothingRan(t *testing.T) {
 		Scenarios: []run.Scenario{{ID: "SC-1", Title: "Happy path", Status: run.Skipped, Steps: []run.Step{
 			{ID: "SC-1.1", Status: run.Skipped}, {ID: "SC-1.2", Status: run.Skipped},
 		}}}}
-	out, err := EvidencePage(r, nil)
+	out, err := EvidencePage(r, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestEvidencePageNothingRan(t *testing.T) {
 func TestEvidencePageUnnamedStep(t *testing.T) {
 	r := failingRun()
 	r.Scenarios[0].Steps[1].Name = ""
-	out, err := EvidencePage(r, nil)
+	out, err := EvidencePage(r, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,5 +132,20 @@ func TestVerdict(t *testing.T) {
 		if got := verdict(c.v); got != c.want {
 			t.Errorf("verdict(%+v) = %q, want %q", c.v, got, c.want)
 		}
+	}
+}
+
+func TestEvidencePageGaps(t *testing.T) {
+	out, err := EvidencePage(failingRun(), nil, []string{"REQ-4 <is> not covered by any scenario"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	gap := strings.Index(s, "REQ-4 &lt;is&gt; not covered")
+	if gap < 0 || gap > strings.Index(s, `aria-label="Failures"`) {
+		t.Error("coverage gaps should be listed, escaped, above the failures")
+	}
+	if clean, _ := EvidencePage(failingRun(), nil, nil); strings.Contains(string(clean), "Coverage gaps") {
+		t.Error("a page with no gaps shows the gaps box")
 	}
 }

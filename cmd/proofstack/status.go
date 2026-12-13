@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/JustinTurkaly/proofstack/core/coverage"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/spec"
@@ -89,14 +90,21 @@ func loadLoop(dir, runPath string) (*loop, error) {
 	return l, nil
 }
 
-// findSpec looks for the spec the folder's proofstack.json names (relative to
-// where proofstack runs, or to the folder), then for spec.md in the folder.
+// findSpec looks for the spec the folder's proofstack.json names. A spec
+// inside the folder wins (by that path, by its file name, or as spec.md), so a
+// copied folder uses its own spec; then the named path as given, relative to
+// where proofstack runs.
 func findSpec(dir, named string) string {
 	var tries []string
-	if named != "" {
-		tries = append(tries, named, filepath.Join(dir, named), filepath.Join(dir, filepath.Base(named)))
+	if filepath.IsAbs(named) {
+		tries = append(tries, named)
+	} else if named != "" {
+		tries = append(tries, filepath.Join(dir, named), filepath.Join(dir, filepath.Base(named)))
 	}
 	tries = append(tries, filepath.Join(dir, "spec.md"))
+	if named != "" && !filepath.IsAbs(named) {
+		tries = append(tries, named)
+	}
 	for _, p := range tries {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return filepath.Clean(p)
@@ -217,21 +225,10 @@ func (l *loop) uncovered() []string {
 	if l.spec == nil || l.plan == nil {
 		return nil
 	}
-	covered := map[string]bool{}
-	for _, sc := range l.plan.Scenarios {
-		for _, c := range sc.Covers {
-			covered[c] = true
-		}
-		for _, st := range sc.Steps {
-			for _, c := range st.Covers {
-				covered[c] = true
-			}
-		}
-	}
 	var out []string
-	for _, r := range l.spec.Requirements {
-		if !covered[r.ID] {
-			out = append(out, r.ID)
+	for _, q := range coverage.Build(l.spec, l.plan, nil).Requirements {
+		if !q.Covered {
+			out = append(out, q.ID)
 		}
 	}
 	return out

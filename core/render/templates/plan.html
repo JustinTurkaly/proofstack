@@ -70,6 +70,9 @@ body{margin:0;background:#0B0D11;color:#E6E8EB;font:13px/1.45 Inter,system-ui,-a
 .hint{border-radius:10px;border:1px dashed #2A313C;padding:14px;font-size:12px;color:#9AA3AF}
 .err{border-radius:10px;border:1px solid #5C2B2B;background:#1E1416;padding:12px 14px;font-size:12px;color:#FFB4AE;white-space:pre-wrap}
 .right{display:flex;flex-direction:column;gap:12px;min-width:0}
+.gaps{border-radius:10px;border:1px solid #5C4A1E;background:#1E1A12;padding:14px 18px}
+.gaps h2{margin:0 0 8px;font-size:14px;color:#F0C674}
+.gaps ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;color:#E3CFA0;font-size:13px}
 .foot{max-width:1360px;margin:14px auto 0;font-size:12px;color:#6B7482;text-align:center}
 </style>
 </head>
@@ -247,7 +250,12 @@ function renderStep(sc, st) {
 }
 
 function render() {
-  document.getElementById('plan').innerHTML = PLAN.scenarios.map((sc) => `
+  const gaps = PLAN.gaps && PLAN.gaps.length ? `
+    <section class="gaps" aria-label="Coverage gaps">
+      <h2>Not fully tested: ${PLAN.gaps.length} gap${PLAN.gaps.length === 1 ? '' : 's'} in coverage</h2>
+      <ul>${PLAN.gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
+    </section>` : '';
+  document.getElementById('plan').innerHTML = gaps + PLAN.scenarios.map((sc) => `
     <section style="display:flex;flex-direction:column;gap:10px">
       <div class="sch"><span class="chip">${sc.n}</span><h2>${esc(sc.title)}</h2>
         <span class="mono muted" style="font-size:12px">${esc(sc.file)}</span>

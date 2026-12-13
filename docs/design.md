@@ -174,7 +174,7 @@ A universal fallback reads **JUnit XML**, which nearly every runner can produce.
 
 ### Coverage
 
-With ids flowing through all three models, `proofstack coverage` answers the reviewer's real question: is every requirement tested, and did those tests pass? Requirements with no scenario, scenarios with no steps, and requirements whose only tests failed show at the top of the plan and evidence pages.
+With ids flowing through all three models, `proofstack coverage` answers the reviewer's real question: is every requirement tested, and did those tests pass? Requirements with no scenario, scenarios with no steps, and covered ids the spec doesn't have are listed first, make the command exit 1, and show at the top of the plan and evidence pages. Failed requirements show on the evidence page's own failure list.
 
 ## CLI
 
