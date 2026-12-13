@@ -1,0 +1,56 @@
+# Claude reads each pull request's diff and suggests simplifications in one
+# comment. It never pushes. Whoever owns the PR (you or the agent) decides what
+# to take. Needs the same app and secret as claude-review.yml.
+name: Claude simplify
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+concurrency:
+  group: claude-simplify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  simplify:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: >-
+            --max-turns 30
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr comment:*)"
+          prompt: |
+            You are a simplification reviewer for pull request #${{ github.event.pull_request.number }}
+            in ${{ github.repository }}. Do not edit files and do not push.
+
+            1. Read the change with: git diff origin/${{ github.event.pull_request.base.ref }}...HEAD
+               Read surrounding code where you need context. Only judge lines this PR adds or changes.
+            2. Look for things a careful senior engineer would cut or simplify:
+               - code that duplicates something already in the repo or the standard library
+               - needless abstraction: one-use helpers, interfaces with one implementation, config nobody sets
+               - dead code, unused parameters, leftover debug output, commented-out code
+               - defensive checks that can't fail, redundant error wrapping, over-broad error handling
+               - comments that restate the code, filler prose in docs, marketing tone, repeated explanations
+               - long functions or nested branches that read better flattened or split
+               - names that hide what a thing does
+               Correctness bugs are out of scope (another check covers them) unless a simplification fixes one.
+            3. Keep only suggestions that clearly make the code shorter or easier to read without changing
+               behavior. Skip taste-only nits. At most 10, most valuable first.
+            4. Write the comment to /tmp/simplify.md in this shape:
+               ## Simplify
+               One line saying how much there is to trim, or "Nothing worth simplifying." if none.
+               Then for each suggestion: a numbered bold title, `path:line`, one or two sentences on why,
+               and a short ```suggestion or diff block with the simpler version.
+               End with: _Suggestions only. Take what makes sense._
+            5. Post it, replacing your earlier comment on this PR if there is one:
+               gh pr comment ${{ github.event.pull_request.number }} --edit-last --create-if-none --body-file /tmp/simplify.md
