@@ -218,9 +218,12 @@ func (a *app) run(args []string) error {
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
 	if *htmlOut != "" {
 		if err := writeEvidence(*htmlOut, r, res.Plan); err != nil {
-			return err
+			// The run itself is saved; keep its exit code and say what went wrong.
+			fmt.Fprintf(os.Stderr, "proofstack: could not write the evidence page: %v\n", err)
+			*htmlOut = ""
+		} else {
+			doc["html"] = *htmlOut
 		}
-		doc["html"] = *htmlOut
 	}
 	err = a.result(doc, func(w io.Writer) {
 		fmt.Fprintf(w, "%s: %d passed, %d failed, %d skipped, %d errored. Saved %s\n",

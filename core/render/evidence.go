@@ -42,8 +42,8 @@ func EvidencePage(r *run.Report, p *plan.Plan) ([]byte, error) {
 type evView struct {
 	Title, Ticket, Format, Commit, When, Duration string
 	Status                                        string
+	Verdict                                       string
 	Passed, Failed, Skipped, Errored, Total       int
-	NotPassed                                     int // failed plus errored
 	Failures                                      []evFailure
 	Scenarios                                     []evScenario
 }
@@ -86,8 +86,8 @@ func evidenceModel(r *run.Report, p *plan.Plan) evView {
 	if v.Title == "" {
 		v.Title = "Test run"
 	}
-	v.NotPassed = v.Failed + v.Errored
-	v.Total = v.Passed + v.NotPassed + v.Skipped
+	v.Total = v.Passed + v.Failed + v.Errored + v.Skipped
+	v.Verdict = verdict(v)
 	steps := map[string]plan.Step{}
 	if p != nil {
 		for _, sc := range p.Scenarios {
@@ -98,7 +98,7 @@ func evidenceModel(r *run.Report, p *plan.Plan) evView {
 	}
 	for _, sc := range r.Scenarios {
 		es := evScenario{Title: sc.Title, Status: sc.Status, Duration: dur(sc.DurationMs), Total: len(sc.Steps)}
-		var lastBad *evStep
+		var stoppedBy, stoppedByName string // the last step in this scenario that failed
 		for _, st := range sc.Steps {
 			s := evStep{ID: st.ID, Name: st.Name, Status: st.Status, Duration: dur(st.DurationMs), Tries: st.Tries, Error: st.Error}
 			if s.Name == "" {
@@ -111,11 +111,10 @@ func evidenceModel(r *run.Report, p *plan.Plan) evView {
 			case run.Passed:
 				es.Passed++
 			case run.Skipped:
-				if lastBad != nil {
-					s.StoppedBy, s.StoppedByName = lastBad.ID, lastBad.Name
-				}
+				s.StoppedBy, s.StoppedByName = stoppedBy, stoppedByName
 			case run.Failed, run.Errored:
 				s.Open = true
+				stoppedBy, stoppedByName = s.ID, s.Name
 				v.Failures = append(v.Failures, evFailure{ID: st.ID, Name: s.Name, Scenario: sc.Title, Why: why(st)})
 			}
 			for _, e := range st.Expects {
@@ -133,13 +132,31 @@ func evidenceModel(r *run.Report, p *plan.Plan) evView {
 				s.Response = &resp
 			}
 			es.Steps = append(es.Steps, s)
-			if s.Open {
-				lastBad = &es.Steps[len(es.Steps)-1]
-			}
 		}
 		v.Scenarios = append(v.Scenarios, es)
 	}
 	return v
+}
+
+// verdict sums up a run in one line: what passed, failed and was skipped.
+func verdict(v evView) string {
+	bad := v.Failed + v.Errored
+	switch {
+	case v.Total == 0 || v.Skipped == v.Total:
+		return "No steps ran"
+	case bad == 0 && v.Skipped == 0:
+		return fmt.Sprintf("All %s passed", plural(v.Total, "step"))
+	case bad == 0:
+		return fmt.Sprintf("%d of %s passed, %d skipped", v.Passed, plural(v.Total, "step"), v.Skipped)
+	}
+	return fmt.Sprintf("%d of %s failed", bad, plural(v.Total, "step"))
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
 }
 
 // why says in one line what went wrong with a step.

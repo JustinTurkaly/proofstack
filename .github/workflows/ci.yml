@@ -63,6 +63,14 @@ jobs:
         with:
           go-version: stable
 
+      # Build once and run the binary: go run reports every nonzero exit as 1,
+      # which would hide the difference between exit codes 1, 2 and 3.
+      - name: Build the CLI
+        run: |
+          mkdir -p /tmp/bin
+          go build -o /tmp/bin/proofstack ./cmd/proofstack
+          echo /tmp/bin >> "$GITHUB_PATH"
+
       - name: Install Hurl
         run: |
           curl -fsSL -o /tmp/hurl.deb "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/hurl_${HURL_VERSION}_amd64.deb"
@@ -80,14 +88,6 @@ jobs:
           done
           echo "mock API did not start"; cat /tmp/mockapi.log; exit 1
 
-      # Build once and run the binary: go run reports every nonzero exit as 1,
-      # which would hide the difference between exit codes 1, 2 and 3.
-      - name: Build the CLI
-        run: |
-          mkdir -p /tmp/bin
-          go build -o /tmp/bin/proofstack ./cmd/proofstack
-          echo /tmp/bin >> "$GITHUB_PATH"
-
       - name: Run the example plan
         run: |
           mkdir -p out
@@ -101,10 +101,8 @@ jobs:
         run: |
           cp -r examples/campaign-sync /tmp/broken
           sed -i '0,/"COMPLETED"/s//"DONE"/' /tmp/broken/01-happy-path.hurl
-          set +e
-          proofstack run -o out/run-failing.json --html out/evidence-failing.html --commit "$GITHUB_SHA" /tmp/broken
-          code=$?
-          set -e
+          code=0
+          proofstack run -o out/run-failing.json --html out/evidence-failing.html --commit "$GITHUB_SHA" /tmp/broken || code=$?
           test "$code" = 1
           grep -q 'href="#SC-1.2"' out/evidence-failing.html
           grep -q 'failed first' out/evidence-failing.html

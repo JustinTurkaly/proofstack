@@ -115,3 +115,22 @@ func TestEvidencePageUnnamedStep(t *testing.T) {
 		}
 	}
 }
+
+func TestVerdict(t *testing.T) {
+	for _, c := range []struct {
+		v    evView
+		want string
+	}{
+		{evView{Passed: 7, Total: 7}, "All 7 steps passed"},
+		{evView{Passed: 1, Total: 1}, "All 1 step passed"},
+		{evView{Passed: 3, Skipped: 2, Total: 5}, "3 of 5 steps passed, 2 skipped"},
+		{evView{Passed: 5, Failed: 1, Skipped: 1, Total: 7}, "1 of 7 steps failed"},
+		{evView{Failed: 1, Errored: 2, Total: 3}, "3 of 3 steps failed"},
+		{evView{Skipped: 2, Total: 2}, "No steps ran"},
+		{evView{}, "No steps ran"},
+	} {
+		if got := verdict(c.v); got != c.want {
+			t.Errorf("verdict(%+v) = %q, want %q", c.v, got, c.want)
+		}
+	}
+}

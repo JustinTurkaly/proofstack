@@ -82,7 +82,7 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
       <h1>{{.Title}}</h1>
       <div class="meta">{{if .Ticket}}{{.Ticket}} · {{end}}Ran {{.When}}{{if .Duration}} · took {{.Duration}}{{end}}{{if .Commit}} · commit <span class="mono">{{.Commit}}</span>{{end}}{{if .Format}} · {{.Format}}{{end}}</div>
     </div>
-    <span class="verdict v-{{.Status}}">{{if eq .Status "passed"}}All {{.Total}} {{if eq .Total 1}}step{{else}}steps{{end}} passed{{else if .NotPassed}}{{.NotPassed}} of {{.Total}} {{if eq .Total 1}}step{{else}}steps{{end}} failed{{else}}No steps ran{{end}}</span>
+    <span class="verdict v-{{.Status}}">{{.Verdict}}</span>
     <div class="stats">
       <div class="stat ok"><b>{{.Passed}}</b><span>passed</span></div>
       <div class="stat{{if .Failed}} bad{{end}}"><b>{{.Failed}}</b><span>failed</span></div>
