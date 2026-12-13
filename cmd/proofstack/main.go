@@ -12,6 +12,7 @@
 //	proofstack plan [-o plan.html] DIR                  write the plan page as one HTML file
 //	proofstack run [-o FILE] [--vars FILE] DIR          run the tests and save Run IR
 //	proofstack serve [-addr :8088] DIR                  browse the plan and run single steps
+//	proofstack conformance --format NAME                hold a back end to the kitchen-sink suite
 //	proofstack validate FILE...                         check Spec, Plan or Run IR files against their schemas
 //	proofstack schema NAME                              print a schema: spec, plan or run
 //
@@ -62,6 +63,8 @@ Tests:
   evidence [-o FILE] [--plan DIR] RUN.json
                                         write the evidence page for a saved run
   serve [-addr 127.0.0.1:8088] DIR      browse the plan and run single steps
+  conformance --format hurl|curl [--keep DIR]
+                                        hold a back end to the kitchen-sink suite; exits 1 on a problem
 
 Models:
   validate FILE...                      check Spec, Plan or Run IR files against their schemas
@@ -131,6 +134,8 @@ func (a *app) dispatch(args []string) error {
 		return a.evidence(args)
 	case "json":
 		return a.pageModel(args)
+	case "conformance":
+		return a.conformance(args)
 	case "validate":
 		return a.validate(args)
 	case "schema":

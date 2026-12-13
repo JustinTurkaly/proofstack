@@ -11,27 +11,6 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/plan"
 )
 
-// File is one file Emit writes.
-type File struct {
-	Name string
-	Data []byte
-}
-
-// Gap is something in a plan that Hurl can't express.
-type Gap struct {
-	Scenario string `json:"scenario"`
-	Step     string `json:"step,omitempty"`
-	Message  string `json:"message"`
-}
-
-func (g Gap) String() string {
-	where := g.Scenario
-	if g.Step != "" {
-		where = g.Step
-	}
-	return where + ": " + g.Message
-}
-
 // Emit turns a plan into one .hurl file per scenario, plus proofstack.json.
 // A scenario with anything Hurl can't express gets no file; its gaps say why.
 func Emit(p *plan.Plan) ([]File, []Gap) {
@@ -169,10 +148,18 @@ func emitHTTP(b *bytes.Buffer, st plan.Step) []string {
 			b.Write(out.Bytes())
 			b.WriteString("\n")
 		case r.Body.Text != "":
-			if strings.Contains(r.Body.Text, "```") {
-				gaps = append(gaps, "a text body can't contain ```")
+			text := r.Body.Text
+			switch {
+			case strings.Contains(text, "`"):
+				gaps = append(gaps, "a text body can't contain a backtick")
+			case oneLine(text):
+				b.WriteString("`" + text + "`\n")
+			case strings.HasSuffix(text, "\n"):
+				// A multi-line string sends a newline after its last line.
+				b.WriteString("```\n" + strings.TrimSuffix(text, "\n") + "\n```\n")
+			default:
+				gaps = append(gaps, "Hurl ends a multi-line text body with a newline, so this one must end with one too")
 			}
-			b.WriteString("```\n" + r.Body.Text + "\n```\n")
 		}
 	}
 

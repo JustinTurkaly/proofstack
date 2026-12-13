@@ -1,0 +1,771 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Conformance kitchen sink",
+  "target": {
+    "base_url": "http://localhost:8098/pass"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8098/pass"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "KS-1",
+      "title": "Status, headers and body text",
+      "summary": "Checks a plain-text response by status, header, body and time.",
+      "steps": [
+        {
+          "id": "KS-1.1",
+          "kind": "http",
+          "name": "Read the text endpoint",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/text"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "header",
+              "name": "X-Kit",
+              "op": "equals",
+              "value": "alpha-beta"
+            },
+            {
+              "subject": "header",
+              "name": "X-Kit",
+              "op": "equals",
+              "value": "zeta",
+              "not": true
+            },
+            {
+              "subject": "header",
+              "name": "X-Kit",
+              "op": "starts_with",
+              "value": "alpha"
+            },
+            {
+              "subject": "header",
+              "name": "X-Kit",
+              "op": "ends_with",
+              "value": "beta"
+            },
+            {
+              "subject": "header",
+              "name": "X-Kit",
+              "op": "contains",
+              "value": "ha-b"
+            },
+            {
+              "subject": "header",
+              "name": "X-Kit",
+              "op": "matches",
+              "value": "^alpha-[a-z]+$"
+            },
+            {
+              "subject": "header",
+              "name": "X-Missing",
+              "op": "exists",
+              "not": true
+            },
+            {
+              "subject": "text",
+              "op": "contains",
+              "value": "conformance"
+            },
+            {
+              "subject": "duration",
+              "op": "less_than",
+              "value": 10000
+            },
+            {
+              "subject": "duration",
+              "op": "at_least",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KS-2",
+      "title": "JSON checks",
+      "summary": "Every operator on JSON values.",
+      "steps": [
+        {
+          "id": "KS-2.1",
+          "kind": "http",
+          "name": "Read the JSON endpoint",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/json"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.name",
+              "op": "equals",
+              "value": "Kit"
+            },
+            {
+              "subject": "json",
+              "path": "$.active",
+              "op": "equals",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "path": "$.ratio",
+              "op": "equals",
+              "value": 0.5
+            },
+            {
+              "subject": "json",
+              "path": "$.count",
+              "op": "greater_than",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "path": "$.count",
+              "op": "less_than",
+              "value": 4
+            },
+            {
+              "subject": "json",
+              "path": "$.count",
+              "op": "at_least",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "path": "$.count",
+              "op": "at_most",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "path": "$.items",
+              "op": "count",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "path": "$.name",
+              "op": "is_type",
+              "value": "string"
+            },
+            {
+              "subject": "json",
+              "path": "$.count",
+              "op": "is_type",
+              "value": "integer"
+            },
+            {
+              "subject": "json",
+              "path": "$.ratio",
+              "op": "is_type",
+              "value": "float"
+            },
+            {
+              "subject": "json",
+              "path": "$.ratio",
+              "op": "is_type",
+              "value": "number"
+            },
+            {
+              "subject": "json",
+              "path": "$.active",
+              "op": "is_type",
+              "value": "boolean"
+            },
+            {
+              "subject": "json",
+              "path": "$.items",
+              "op": "is_type",
+              "value": "collection"
+            },
+            {
+              "subject": "json",
+              "path": "$.empty",
+              "op": "is_empty"
+            },
+            {
+              "subject": "json",
+              "path": "$.meta",
+              "op": "is_empty"
+            },
+            {
+              "subject": "json",
+              "path": "$.name",
+              "op": "exists"
+            },
+            {
+              "subject": "json",
+              "path": "$.missing",
+              "op": "exists",
+              "not": true
+            },
+            {
+              "subject": "json",
+              "path": "$.name",
+              "op": "starts_with",
+              "value": "K"
+            },
+            {
+              "subject": "json",
+              "path": "$.name",
+              "op": "ends_with",
+              "value": "t"
+            },
+            {
+              "subject": "json",
+              "path": "$.name",
+              "op": "contains",
+              "value": "i"
+            },
+            {
+              "subject": "json",
+              "path": "$.name",
+              "op": "matches",
+              "value": "^K.t$"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KS-3",
+      "title": "JSON types some formats name",
+      "summary": "Array, object and null as their own types.",
+      "steps": [
+        {
+          "id": "KS-3.1",
+          "kind": "http",
+          "name": "Read the types endpoint",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/types"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.list",
+              "op": "is_type",
+              "value": "array"
+            },
+            {
+              "subject": "json",
+              "path": "$.obj",
+              "op": "is_type",
+              "value": "object"
+            },
+            {
+              "subject": "json",
+              "path": "$.none",
+              "op": "is_type",
+              "value": "null"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KS-4",
+      "title": "Request parts",
+      "summary": "Headers, query, a JSON body and a text body reach the server.",
+      "steps": [
+        {
+          "id": "KS-4.1",
+          "kind": "http",
+          "name": "Post JSON with a header and a query",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/echo",
+            "headers": [
+              {
+                "name": "X-Echo",
+                "value": "hi"
+              }
+            ],
+            "query": [
+              {
+                "name": "a",
+                "value": "1"
+              }
+            ],
+            "body": {
+              "json": {
+                "n": 1
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.method",
+              "op": "equals",
+              "value": "POST"
+            },
+            {
+              "subject": "json",
+              "path": "$.header",
+              "op": "equals",
+              "value": "hi"
+            },
+            {
+              "subject": "json",
+              "path": "$.query.a",
+              "op": "equals",
+              "value": "1"
+            },
+            {
+              "subject": "json",
+              "path": "$.json.n",
+              "op": "equals",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "KS-4.2",
+          "kind": "http",
+          "name": "Put plain text",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/echo",
+            "body": {
+              "text": "plain words"
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.method",
+              "op": "equals",
+              "value": "PUT"
+            },
+            {
+              "subject": "json",
+              "path": "$.text",
+              "op": "equals",
+              "value": "plain words"
+            }
+          ]
+        },
+        {
+          "id": "KS-4.3",
+          "kind": "http",
+          "name": "Post two lines of text",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/echo",
+            "body": {
+              "text": "two\nlines\n"
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.text",
+              "op": "equals",
+              "value": "two\nlines\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KS-5",
+      "title": "Capture from JSON and headers",
+      "summary": "Values saved from one step are sent by the next.",
+      "steps": [
+        {
+          "id": "KS-5.1",
+          "kind": "http",
+          "name": "Get a token",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/token"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.token",
+              "op": "equals",
+              "value": "tok-123"
+            }
+          ],
+          "capture": [
+            {
+              "name": "token",
+              "subject": "json",
+              "path": "$.token"
+            },
+            {
+              "name": "next",
+              "subject": "header",
+              "path": "X-Next"
+            }
+          ]
+        },
+        {
+          "id": "KS-5.2",
+          "kind": "http",
+          "name": "Send the captured values back",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/echo",
+            "query": [
+              {
+                "name": "token",
+                "value": "{{token}}"
+              },
+              {
+                "name": "next",
+                "value": "{{next}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.query.token",
+              "op": "equals",
+              "value": "tok-123"
+            },
+            {
+              "subject": "json",
+              "path": "$.query.next",
+              "op": "equals",
+              "value": "/next"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KS-6",
+      "title": "Capture status, text and time",
+      "summary": "Captures that are not JSON or headers.",
+      "steps": [
+        {
+          "id": "KS-6.1",
+          "kind": "http",
+          "name": "Read the text endpoint",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/text"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            }
+          ],
+          "capture": [
+            {
+              "name": "code",
+              "subject": "status"
+            },
+            {
+              "name": "body",
+              "subject": "text"
+            },
+            {
+              "name": "took",
+              "subject": "duration"
+            }
+          ]
+        },
+        {
+          "id": "KS-6.2",
+          "kind": "http",
+          "name": "Send them back",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/echo",
+            "query": [
+              {
+                "name": "code",
+                "value": "{{code}}"
+              },
+              {
+                "name": "body",
+                "value": "{{body}}"
+              },
+              {
+                "name": "took",
+                "value": "{{took}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "json",
+              "path": "$.query.code",
+              "op": "equals",
+              "value": "200"
+            },
+            {
+              "subject": "json",
+              "path": "$.query.body",
+              "op": "equals",
+              "value": "hello conformance"
+            },
+            {
+              "subject": "json",
+              "path": "$.query.took",
+              "op": "matches",
+              "value": "^[0-9]+$"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KS-7",
+      "title": "Retry until ready",
+      "summary": "The endpoint is ready on the third call.",
+      "steps": [
+        {
+          "id": "KS-7.1",
+          "kind": "http",
+          "name": "Ask until ready",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/retry"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.ready",
+              "op": "equals",
+              "value": true
+            }
+          ],
+          "retry": {
+            "count": 3,
+            "interval_ms": 50
+          }
+        }
+      ]
+    },
+    {
+      "id": "KS-8",
+      "title": "Wait for a job",
+      "summary": "A wait repeats an earlier step until the job is done.",
+      "steps": [
+        {
+          "id": "KS-8.1",
+          "kind": "http",
+          "name": "Read the job",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/job"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            }
+          ]
+        },
+        {
+          "id": "KS-8.2",
+          "kind": "wait",
+          "name": "Wait until the job is done",
+          "wait": {
+            "step": "KS-8.1",
+            "timeout_ms": 2000,
+            "interval_ms": 50
+          },
+          "expect": [
+            {
+              "subject": "json",
+              "path": "$.state",
+              "op": "equals",
+              "value": "done"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KS-9",
+      "title": "Native Hurl",
+      "summary": "A native check, a native capture and a native step.",
+      "steps": [
+        {
+          "id": "KS-9.1",
+          "kind": "http",
+          "name": "Read the text with native parts",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/text"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "native",
+              "op": "native",
+              "raw": "bytes count == 17"
+            }
+          ],
+          "capture": [
+            {
+              "name": "greeting",
+              "subject": "native",
+              "raw": "body"
+            }
+          ]
+        },
+        {
+          "id": "KS-9.2",
+          "kind": "native",
+          "name": "Echo the greeting in Hurl",
+          "native": {
+            "format": "hurl",
+            "code": "GET {{base_url}}/echo\n[Query]\ng: {{greeting}}\n[Cookies]\nkit: 1\nHTTP 200\n[Asserts]\njsonpath \"$.query.g\" == \"hello conformance\""
+          }
+        }
+      ]
+    },
+    {
+      "id": "KS-10",
+      "title": "Native curl",
+      "summary": "A step written as bash.",
+      "steps": [
+        {
+          "id": "KS-10.1",
+          "kind": "native",
+          "name": "Check the text in bash",
+          "native": {
+            "format": "curl",
+            "code": "ps_request GET '{{base_url}}/text'\nps_expect text '' contains '\"hello\"'"
+          }
+        }
+      ]
+    },
+    {
+      "id": "KS-11",
+      "title": "Browser page",
+      "summary": "Open a page and press its button.",
+      "steps": [
+        {
+          "id": "KS-11.1",
+          "kind": "ui",
+          "name": "Open the page",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/page"
+          }
+        },
+        {
+          "id": "KS-11.2",
+          "kind": "ui",
+          "name": "Press Save",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Save"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "role=button[name=\"Save\"]",
+              "op": "exists"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "KS-12",
+      "title": "Command line",
+      "summary": "Run a command and check its output.",
+      "steps": [
+        {
+          "id": "KS-12.1",
+          "kind": "cli",
+          "name": "Echo a word",
+          "cli": {
+            "command": "echo",
+            "args": [
+              "kit"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "kit"
+            },
+            {
+              "subject": "stderr",
+              "op": "is_empty"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

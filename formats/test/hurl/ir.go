@@ -156,6 +156,12 @@ func readScenario(file, text string, n int, lines assertLines) plan.Scenario {
 
 var reRequestSection = regexp.MustCompile(`^\[([A-Za-z]+)\]\s*$`)
 
+// startsBody reports whether a trimmed line after the headers and request
+// sections starts the body.
+func startsBody(t string) bool {
+	return strings.HasPrefix(t, "`") || (strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[")) && !reRequestSection.MatchString(t)
+}
+
 // readStep turns one entry into a typed http step, or, when it uses Hurl
 // features the typed fields can't hold, a native step that keeps the code.
 func readStep(st Step) (plan.Step, []int) {
@@ -173,7 +179,7 @@ func readStep(st Step) (plan.Step, []int) {
 	section := ""
 	for _, l := range strings.Split(st.Source, "\n")[1:] {
 		t := strings.TrimSpace(l)
-		if reResponse.MatchString(t) {
+		if reResponse.MatchString(t) || startsBody(t) {
 			break
 		}
 		if m := reRequestSection.FindStringSubmatch(t); m != nil {
@@ -200,8 +206,11 @@ func readStep(st Step) (plan.Step, []int) {
 	case st.Body == "":
 	case st.BodyKind == "json" && json.Valid([]byte(st.Body)):
 		req.Body = &plan.Body{JSON: json.RawMessage(st.Body)}
-	case st.BodyKind == "text" && strings.Contains(st.Source, "\n```\n"):
+	case st.BodyKind == "oneline":
 		req.Body = &plan.Body{Text: st.Body}
+	case st.BodyKind == "text" && strings.Contains(st.Source, "\n```\n"):
+		// A multi-line string sends its last newline too.
+		req.Body = &plan.Body{Text: st.Body + "\n"}
 	default:
 		return native, lines
 	}

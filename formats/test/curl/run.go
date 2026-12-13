@@ -14,12 +14,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 )
 
 // ErrNoTools means bash, curl or jq isn't installed.
-var ErrNoTools = errors.New("the curl back end needs bash, curl and jq on PATH")
+var ErrNoTools = backend.MissingTool("the curl back end needs bash, curl and jq on PATH")
 
 // RunOptions says how to run a folder of curl tests.
 type RunOptions struct {

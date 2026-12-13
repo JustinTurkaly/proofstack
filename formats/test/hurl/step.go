@@ -184,6 +184,9 @@ func allOK(a []AssertState) bool {
 
 var reActual = regexp.MustCompile(`actual(?: value is|:)\s*(?:(\w+)\s+)?<(.*)>`)
 
+// reActualCount is how Hurl reports a failed isEmpty: the size it found.
+var reActualCount = regexp.MustCompile(`actual:\s*count equals to (\d+)`)
+
 // actualFrom pulls the actual value out of a hurl error message.
 func actualFrom(msg string) string {
 	if m := reActual.FindStringSubmatch(msg); m != nil {
@@ -191,6 +194,9 @@ func actualFrom(msg string) string {
 			return strconv.Quote(m[2])
 		}
 		return m[2]
+	}
+	if m := reActualCount.FindStringSubmatch(msg); m != nil {
+		return m[1]
 	}
 	if strings.Contains(msg, "does not exist") || strings.Contains(msg, "none") {
 		return "nothing"

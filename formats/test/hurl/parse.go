@@ -395,7 +395,12 @@ func parseEntry(lines []string, base int) Step {
 			section = mm[1]
 			continue
 		}
-		if !inResponse && section == "" && len(body) == 0 {
+		// The body comes after the headers and any request sections.
+		if !inResponse && len(body) == 0 {
+			if inner, ok := oneLineString(t); ok {
+				body, st.BodyKind = append(body, inner), "oneline"
+				continue
+			}
 			if strings.HasPrefix(t, "```") {
 				fence = true
 				st.BodyKind = strings.TrimSpace(strings.TrimPrefix(t, "```"))
@@ -693,4 +698,13 @@ func valueKind(v string) string {
 		return "number"
 	}
 	return "other"
+}
+
+// oneLineString is the text of a Hurl one-line string body: `text`.
+func oneLineString(t string) (string, bool) {
+	if len(t) < 2 || t[0] != '`' || t[len(t)-1] != '`' || strings.HasPrefix(t, "```") {
+		return "", false
+	}
+	inner := t[1 : len(t)-1]
+	return inner, !strings.Contains(inner, "`")
 }

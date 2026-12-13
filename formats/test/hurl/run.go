@@ -12,12 +12,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 )
 
 // ErrNoHurl means the hurl binary isn't installed.
-var ErrNoHurl = errors.New("hurl is not installed or not on PATH (see https://hurl.dev)")
+var ErrNoHurl = backend.MissingTool("hurl is not installed or not on PATH (see https://hurl.dev)")
 
 // ErrNoTests means a folder has no .hurl files.
 var ErrNoTests = errors.New("no .hurl files")
