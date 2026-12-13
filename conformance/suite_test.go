@@ -3,6 +3,7 @@ package conformance_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -19,8 +20,11 @@ func TestBuiltIns(t *testing.T) {
 	for _, b := range []backend.Backend{hurl.Backend{}, curl.Backend{}} {
 		t.Run(b.Name(), func(t *testing.T) {
 			rep, err := conformance.Run(context.Background(), b, t.TempDir())
-			if err != nil {
+			if errors.Is(err, backend.ErrToolMissing) {
 				t.Skipf("can't run %s here: %v", b.Name(), err)
+			}
+			if err != nil {
+				t.Fatal(err)
 			}
 			if os.Getenv("CONFORMANCE_DUMP") != "" {
 				out, _ := json.MarshalIndent(rep, "", "  ")
@@ -47,8 +51,11 @@ func (o overclaim) Caps() plan.Caps {
 // R4: a claim no scenario confirms fails the back end and is named.
 func TestOverclaimFails(t *testing.T) {
 	rep, err := conformance.Run(context.Background(), overclaim{}, t.TempDir())
-	if err != nil {
+	if errors.Is(err, backend.ErrToolMissing) {
 		t.Skipf("can't run curl here: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 	if rep.Passed {
 		t.Fatal("a back end claiming kind ui and feature teleport passed")

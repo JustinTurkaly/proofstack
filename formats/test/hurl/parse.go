@@ -700,11 +700,35 @@ func valueKind(v string) string {
 	return "other"
 }
 
-// oneLineString is the text of a Hurl one-line string body: `text`.
+// oneLineString is the text of a Hurl one-line string body: `text`, with
+// its escapes undone.
 func oneLineString(t string) (string, bool) {
 	if len(t) < 2 || t[0] != '`' || t[len(t)-1] != '`' || strings.HasPrefix(t, "```") {
 		return "", false
 	}
+	var out strings.Builder
 	inner := t[1 : len(t)-1]
-	return inner, !strings.Contains(inner, "`")
+	for i := 0; i < len(inner); i++ {
+		switch c := inner[i]; c {
+		case '`':
+			return "", false
+		case '\\':
+			if i+1 == len(inner) {
+				return "", false
+			}
+			i++
+			e, ok := oneLineEscapes[inner[i]]
+			if !ok {
+				return "", false
+			}
+			out.WriteByte(e)
+		default:
+			out.WriteByte(c)
+		}
+	}
+	return out.String(), true
 }
+
+// oneLineEscapes are the escapes a Hurl one-line string can hold, and what
+// each sends.
+var oneLineEscapes = map[byte]byte{'\\': '\\', '`': '`', '"': '"', '#': '#', 'n': '\n', 'r': '\r', 't': '\t', 'b': '\b', 'f': '\f'}

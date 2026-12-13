@@ -72,7 +72,11 @@ func Write(dir string, files []File) error {
 		if f.Exec {
 			mode = 0o755
 		}
-		if err := os.WriteFile(filepath.Join(dir, f.Name), f.Data, mode); err != nil {
+		path := filepath.Join(dir, f.Name)
+		if err := os.WriteFile(path, f.Data, mode); err != nil {
+			return err
+		}
+		if err := os.Chmod(path, mode); err != nil { // WriteFile keeps an existing file's mode
 			return err
 		}
 	}

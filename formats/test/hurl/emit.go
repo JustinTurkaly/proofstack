@@ -68,6 +68,10 @@ func metaComment(kind, id string, covers []string) string {
 
 func oneLine(s string) bool { return !strings.ContainsAny(s, "\r\n") }
 
+// oneLineEscaper escapes text for a Hurl one-line string, which reads a
+// backslash as the start of an escape.
+var oneLineEscaper = strings.NewReplacer(`\`, `\\`, "`", "\\`")
+
 func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 	var b bytes.Buffer
 	var gaps []Gap
@@ -150,10 +154,10 @@ func emitHTTP(b *bytes.Buffer, st plan.Step) []string {
 		case r.Body.Text != "":
 			text := r.Body.Text
 			switch {
-			case strings.Contains(text, "`"):
-				gaps = append(gaps, "a text body can't contain a backtick")
 			case oneLine(text):
-				b.WriteString("`" + text + "`\n")
+				b.WriteString("`" + oneLineEscaper.Replace(text) + "`\n")
+			case strings.HasPrefix(text, "```") || strings.Contains(text, "\n```"):
+				gaps = append(gaps, "a multi-line text body can't have a line that starts with ```")
 			case strings.HasSuffix(text, "\n"):
 				// A multi-line string sends a newline after its last line.
 				b.WriteString("```\n" + strings.TrimSuffix(text, "\n") + "\n```\n")

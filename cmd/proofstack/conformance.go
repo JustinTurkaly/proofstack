@@ -16,7 +16,7 @@ import (
 func (a *app) conformance(args []string) error {
 	fs := newFlags("conformance")
 	format := fs.String("format", "", "test format to check, such as hurl or curl")
-	keep := fs.String("keep", "", "folder to keep the emitted tests in (default: a temporary folder)")
+	keep := fs.String("keep", "", "folder to keep the emitted tests in, under a subfolder named for the format (default: a temporary folder)")
 	rest, err := a.flags(fs, args)
 	if err != nil {
 		return err

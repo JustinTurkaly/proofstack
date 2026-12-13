@@ -3,7 +3,7 @@
     "KS-5.1": {
       "status": "passed",
       "captures": {
-        "token": "••••",
+        "token": "\u2022\u2022\u2022\u2022",
         "next": "/next"
       }
     },
@@ -202,6 +202,12 @@
     "KS-4.3": {
       "status": "skipped"
     },
+    "KS-4.4": {
+      "status": "skipped"
+    },
+    "KS-4.5": {
+      "status": "skipped"
+    },
     "KS-5.1": {
       "status": "failed",
       "expects": [
@@ -210,7 +216,7 @@
         },
         {
           "status": "failed",
-          "actual": "••••"
+          "actual": "\u2022\u2022\u2022\u2022"
         }
       ]
     },

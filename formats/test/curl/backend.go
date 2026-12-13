@@ -49,6 +49,9 @@ func (Backend) Run(ctx context.Context, dir string, vars map[string]string) (*ru
 	if err != nil {
 		return nil, err
 	}
+	if res.Exit == 3 {
+		return res.Report, fmt.Errorf("%w: %s", ErrNoTools, res.Stderr)
+	}
 	if res.Exit > 1 {
 		return res.Report, fmt.Errorf("a script exited %d: %s", res.Exit, res.Stderr)
 	}

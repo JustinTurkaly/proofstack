@@ -166,8 +166,8 @@ jobs:
       - name: Conformance, every built-in back end
         run: |
           for f in hurl curl; do
-            proofstack conformance --format "$f"
-            proofstack conformance --json --format "$f" > "out/conformance-$f.json"
+            proofstack conformance --json --format "$f" > "out/conformance-$f.json" || { jq . "out/conformance-$f.json"; exit 1; }
+            jq -r '"\(.format): \(.confirmed | length) claims confirmed"' "out/conformance-$f.json"
           done
 
       - name: Render the plan page

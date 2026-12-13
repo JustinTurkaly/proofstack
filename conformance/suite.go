@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -121,9 +122,14 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 		order = append(order, r)
 		results[sc.ID] = r
 	}
+	var general []string // problems not tied to a kitchen-sink scenario
 	problem := func(id, format string, args ...any) {
-		r := results[id]
-		r.Problems = append(r.Problems, fmt.Sprintf(format, args...))
+		msg := fmt.Sprintf(format, args...)
+		if r := results[id]; r != nil {
+			r.Problems = append(r.Problems, msg)
+		} else {
+			general = append(general, fmt.Sprintf("%q: %s", id, msg))
+		}
 	}
 
 	// Emit, then read back: the round trip must give the same plan.
@@ -131,17 +137,28 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 	for _, g := range gaps {
 		problem(g.Scenario, "emit: %s", g)
 	}
+	// Scenarios the back end couldn't write already failed; the rest go on.
+	emitted := sub
+	emitted.Scenarios = nil
+	for _, sc := range sub.Scenarios {
+		if len(results[sc.ID].Problems) == 0 {
+			emitted.Scenarios = append(emitted.Scenarios, sc)
+		}
+	}
 	dir := filepath.Join(work, b.Name())
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return nil, fmt.Errorf("%s already holds files; give an empty folder", dir)
+	}
 	if err := backend.Write(dir, files); err != nil {
 		return nil, err
 	}
 	got, err := b.Read(dir)
 	if err != nil {
-		for _, sc := range sub.Scenarios {
+		for _, sc := range emitted.Scenarios {
 			problem(sc.ID, "read: %v", err)
 		}
 	} else {
-		roundTrip(&sub, got, results, problem)
+		roundTrip(&emitted, got, problem)
 	}
 
 	// Run in both modes and compare with the expected results.
@@ -153,12 +170,12 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 			return nil, err
 		}
 		if err != nil {
-			for _, sc := range sub.Scenarios {
+			for _, sc := range emitted.Scenarios {
 				problem(sc.ID, "%s run: %v", mode, err)
 			}
 			continue
 		}
-		compareRun(mode, &sub, r, want[mode], problem)
+		compareRun(mode, &emitted, r, want[mode], problem)
 	}
 
 	// Each scenario that held up confirms every claim it uses.
@@ -181,6 +198,7 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 			rep.Unconfirmed = append(rep.Unconfirmed, c)
 		}
 	}
+	rep.Problems = append(rep.Problems, general...)
 	for _, r := range order {
 		rep.Scenarios = append(rep.Scenarios, *r)
 		for _, pr := range r.Problems {
@@ -195,7 +213,7 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 }
 
 // roundTrip compares each scenario read back with the one emitted.
-func roundTrip(want, got *plan.Plan, results map[string]*ScenarioResult, problem func(string, string, ...any)) {
+func roundTrip(want, got *plan.Plan, problem func(string, string, ...any)) {
 	read := map[string]plan.Scenario{}
 	for _, sc := range got.Scenarios {
 		sc.Source = nil
@@ -205,9 +223,6 @@ func roundTrip(want, got *plan.Plan, results map[string]*ScenarioResult, problem
 		read[sc.ID] = sc
 	}
 	for _, sc := range want.Scenarios {
-		if len(results[sc.ID].Problems) > 0 {
-			continue // its emit already failed
-		}
 		back, ok := read[sc.ID]
 		if !ok {
 			problem(sc.ID, "round trip: the scenario was not read back")

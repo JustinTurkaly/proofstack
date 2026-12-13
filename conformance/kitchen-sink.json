@@ -402,6 +402,56 @@
               "value": "two\nlines\n"
             }
           ]
+        },
+        {
+          "id": "KS-4.4",
+          "kind": "http",
+          "name": "Put text with a backslash and backticks",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/echo",
+            "body": {
+              "text": "C:\\tmp `x` \\\\ y"
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.text",
+              "op": "equals",
+              "value": "C:\\tmp `x` \\\\ y"
+            }
+          ]
+        },
+        {
+          "id": "KS-4.5",
+          "kind": "http",
+          "name": "Post lines with a backslash and backticks",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/echo",
+            "body": {
+              "text": "a\\tb `c`\nnext\n"
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.text",
+              "op": "equals",
+              "value": "a\\tb `c`\nnext\n"
+            }
+          ]
         }
       ]
     },
