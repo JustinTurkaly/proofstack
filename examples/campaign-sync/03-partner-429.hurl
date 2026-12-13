@@ -5,7 +5,7 @@ POST {{base_url}}/v1/test/partner-mock/responses
 Authorization: Bearer {{api_token}}
 Content-Type: application/json
 {
-  "partner": "pinterest",
+  "partner": "acme-ads",
   "responses": [429, 429, 200]
 }
 HTTP 201
@@ -18,7 +18,7 @@ Authorization: Bearer {{api_token}}
 Content-Type: application/json
 {
   "advertiser_id": "{{advertiser_id}}",
-  "partner": "pinterest",
+  "partner": "acme-ads",
   "campaign": {
     "name": "Rate Limit Check",
     "daily_budget_cents": 10000

@@ -163,7 +163,7 @@ function renderHead() {
       <div class="stat"><b>${PLAN.steps}</b><span>step${PLAN.steps === 1 ? '' : 's'}</span></div>
       ${PLAN.target ? `<div class="stat"><b class="mono" style="font-size:16px;line-height:30px">${esc(PLAN.target)}</b><span>${LIVE ? 'Run sends to' : 'Written for'}</span></div>` : ''}
     </div>`;
-  document.getElementById('foot').textContent = LIVE ? 'Served by hurl-ui. Run sends real requests.' : 'Read-only copy rendered by hurl-ui.';
+  document.getElementById('foot').textContent = LIVE ? 'Served by proofstack. Run sends real requests.' : 'Read-only copy rendered by proofstack.';
 }
 
 function renderChecks(st, res) {
@@ -277,7 +277,7 @@ async function run(key) {
     const j = await r.json();
     state.results[key] = r.ok ? j : { error: j.error || 'Run failed' };
   } catch (e) {
-    state.results[key] = { error: 'Could not reach hurl-ui: ' + e.message };
+    state.results[key] = { error: 'Could not reach proofstack: ' + e.message };
   }
   state.running = null; render();
 }

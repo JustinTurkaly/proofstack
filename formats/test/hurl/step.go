@@ -1,21 +1,11 @@
-// Command hurl-ui shows a folder of .hurl files as a readable test plan.
-//
-//	hurl-ui serve  [-addr :8088] DIR          # browse the plan and run single steps
-//	hurl-ui render [-o plan.html] DIR         # write the plan as one self-contained HTML file
-//	hurl-ui json   DIR                        # print the parsed plan as JSON
-package main
+package hurl
 
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
-	"html/template"
-	"log"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,180 +14,6 @@ import (
 	"strings"
 	"time"
 )
-
-//go:embed web/plan.html
-var planPage string
-
-func main() {
-	if len(os.Args) < 2 {
-		usage()
-	}
-	cmd, args := os.Args[1], os.Args[2:]
-	var err error
-	switch cmd {
-	case "serve":
-		err = serveCmd(args)
-	case "render":
-		err = renderCmd(args)
-	case "json":
-		err = jsonCmd(args)
-	default:
-		usage()
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "hurl-ui:", err)
-		os.Exit(1)
-	}
-}
-
-func usage() {
-	fmt.Fprintln(os.Stderr, `usage:
-  hurl-ui serve  [-addr :8088] DIR    browse the plan and run single steps
-  hurl-ui render [-o plan.html] DIR   write the plan as one self-contained HTML file
-  hurl-ui json   DIR                  print the parsed plan as JSON`)
-	os.Exit(2)
-}
-
-func oneDir(fs *flag.FlagSet) (string, error) {
-	if fs.NArg() != 1 {
-		return "", errors.New("give exactly one folder of .hurl files")
-	}
-	return filepath.Clean(fs.Arg(0)), nil
-}
-
-func jsonCmd(args []string) error {
-	fs := flag.NewFlagSet("json", flag.ExitOnError)
-	fs.Parse(args)
-	dir, err := oneDir(fs)
-	if err != nil {
-		return err
-	}
-	p, err := LoadPlan(dir)
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(p)
-}
-
-func renderCmd(args []string) error {
-	fs := flag.NewFlagSet("render", flag.ExitOnError)
-	out := fs.String("o", "plan.html", "file to write")
-	fs.Parse(args)
-	dir, err := oneDir(fs)
-	if err != nil {
-		return err
-	}
-	p, err := LoadPlan(dir)
-	if err != nil {
-		return err
-	}
-	html, err := page(p, false)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(*out, html, 0o644); err != nil {
-		return err
-	}
-	fmt.Printf("wrote %s (%d scenarios, %d steps)\n", *out, len(p.Scenarios), p.Steps)
-	return nil
-}
-
-// page fills the HTML template with the plan. live turns on the Run buttons.
-func page(p *Plan, live bool) ([]byte, error) {
-	data, err := json.Marshal(p)
-	if err != nil {
-		return nil, err
-	}
-	t, err := template.New("plan").Delims("[[", "]]").Parse(planPage)
-	if err != nil {
-		return nil, err
-	}
-	var buf bytes.Buffer
-	err = t.Execute(&buf, map[string]any{
-		"Title": p.Title,
-		// html/template escapes this safely for a <script> context.
-		"Data": template.JS(escapeScript(data)),
-		"Live": live,
-	})
-	return buf.Bytes(), err
-}
-
-// escapeScript keeps the JSON from closing the <script> tag it sits in.
-func escapeScript(b []byte) string {
-	s := string(b)
-	s = strings.ReplaceAll(s, "<", `<`)
-	s = strings.ReplaceAll(s, ">", `>`)
-	s = strings.ReplaceAll(s, "&", `&`)
-	s = strings.ReplaceAll(s, " ", ` `)
-	s = strings.ReplaceAll(s, " ", ` `)
-	return s
-}
-
-func serveCmd(args []string) error {
-	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8088", "address to listen on")
-	fs.Parse(args)
-	dir, err := oneDir(fs)
-	if err != nil {
-		return err
-	}
-	if _, err := LoadPlan(dir); err != nil {
-		return err
-	}
-	if _, err := exec.LookPath("hurl"); err != nil {
-		log.Printf("warning: hurl is not on PATH, so Run will not work until it is installed")
-	}
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		p, err := LoadPlan(dir) // re-read so edits show on reload
-		if err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		html, err := page(p, true)
-		if err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(html)
-	})
-	mux.HandleFunc("GET /api/plan", func(w http.ResponseWriter, r *http.Request) {
-		p, err := LoadPlan(dir)
-		if err != nil {
-			writeJSON(w, 500, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, 200, p)
-	})
-	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			File  string `json:"file"`
-			Entry int    `json:"entry"`
-		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
-			writeJSON(w, 400, map[string]string{"error": "bad request"})
-			return
-		}
-		res, err := runStep(r.Context(), dir, in.File, in.Entry)
-		if err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, 200, res)
-	})
-	log.Printf("hurl-ui: %s on http://%s", dir, *addr)
-	return http.ListenAndServe(*addr, mux)
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(v)
-}
 
 // RunResult is what the page shows after Run.
 type RunResult struct {
@@ -225,9 +41,9 @@ type AssertState struct {
 	Message string `json:"message,omitempty"`
 }
 
-// runStep runs entries 1..entry of one file, so captures from earlier
+// RunStep runs entries 1..entry of one file, so captures from earlier
 // steps are set, and reports on the last one.
-func runStep(ctx context.Context, dir, file string, entry int) (*RunResult, error) {
+func RunStep(ctx context.Context, dir, file string, entry int) (*RunResult, error) {
 	// Only plain names of .hurl files that are in the folder.
 	if file != filepath.Base(file) || !strings.HasSuffix(file, ".hurl") {
 		return nil, errors.New("unknown file")
@@ -243,7 +59,7 @@ func runStep(ctx context.Context, dir, file string, entry int) (*RunResult, erro
 	if err != nil {
 		return nil, errors.New("hurl is not installed or not on PATH")
 	}
-	tmp, err := os.MkdirTemp("", "hurl-ui-run-")
+	tmp, err := os.MkdirTemp("", "proofstack-run-")
 	if err != nil {
 		return nil, err
 	}

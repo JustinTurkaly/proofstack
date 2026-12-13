@@ -1,4 +1,4 @@
-package main
+package hurl
 
 import (
 	"strings"
@@ -83,7 +83,7 @@ jsonpath "$.state" == "REFUNDED"
 }
 
 func TestExamplesLoad(t *testing.T) {
-	p, err := LoadPlan("../../examples/campaign-sync")
+	p, err := LoadPlan("../../../examples/campaign-sync")
 	if err != nil {
 		t.Fatal(err)
 	}

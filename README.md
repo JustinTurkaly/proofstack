@@ -1,38 +1,39 @@
-# Agent verification loop
+# Proofstack
 
-A package for letting an agent prove its own work:
+Proofstack lets an agent prove its own work, in four layers:
 
-1. **Scope to requirements:** turn a conversation, scope and context into a ticket with EARS-format requirements.
-2. **Requirements to tests:** turn those requirements into end-to-end tests written as `.hurl` files, one file per scenario.
-3. **Tests to evidence:** show the test plan and each run as pages a reviewer can read at a glance.
+1. **Scope to requirements:** turn a conversation, scope and context into a ticket with requirements (EARS first).
+2. **Requirements to a plan:** the agent writes a test plan in one shared model (Plan IR).
+3. **Plan to tests:** a back end writes native tests from the plan and runs them (Hurl first).
+4. **Runs to evidence:** plan and evidence pages a reviewer can read at a glance, posted to tickets and PRs.
 
-Only step 3 exists so far, as **hurl-ui**. It proves that a folder of plain `.hurl` files can be rendered as a readable test plan.
+The design is in [docs/design.md](docs/design.md). v0.1 ships EARS to Hurl. Today the CLI renders a folder of plain `.hurl` files as a readable plan page; the rest lands ticket by ticket.
 
-## hurl-ui
+## Try it
 
 ```sh
 # a fake API so the example tests have something to hit (port 8099)
 go run ./examples/mockapi
 
-# browse the plan, open any step, press Run
-go run ./tools/hurl-ui serve examples/campaign-sync      # http://127.0.0.1:8088
+# write the plan as one self-contained, read-only HTML file
+go run ./cmd/proofstack plan -o plan.html examples/campaign-sync
 
-# write the same page as one self-contained, read-only HTML file
-go run ./tools/hurl-ui render -o plan.html examples/campaign-sync
+# browse the plan, open any step, press Run
+go run ./cmd/proofstack serve examples/campaign-sync      # http://127.0.0.1:8088
 
 # print the parsed plan as JSON
-go run ./tools/hurl-ui json examples/campaign-sync
+go run ./cmd/proofstack json examples/campaign-sync
 ```
 
 Run needs [Hurl](https://hurl.dev) on your `PATH`. Rendering and browsing don't.
 
-### What the page shows
+### What the plan page shows
 
 - One section per `.hurl` file (a scenario), one row per entry (a step).
 - Each row: what the step does, method and path, what it expects, and what it saves for later steps.
 - Open a row for the request in its own window, with JSON highlighting, Copy (the step as Hurl) and Run.
 - Checks are written out in plain words: `state equals "QUEUED"`, `Location header is present`.
-- After Run, each check gets a ✓ or ✕ with the value hurl actually got, plus the response.
+- After Run, each check gets a ✓ or ✕ with the value Hurl actually got, plus the response.
 
 Run on step 3 runs steps 1 to 3 of that file, so values saved by earlier steps are set.
 
@@ -53,18 +54,19 @@ POST {{base_url}}/v1/campaign-syncs
 - The first comment block in a file is the scenario title, and an optional summary after a blank `#`.
 - The comment right above a request is the step's name.
 - `plan.json` next to the files sets the page title, ticket, status and a note.
-- `vars.env` (or `.env.test`) holds `name=value` lines passed to hurl. `base_url` is shown in the header.
+- `vars.env` (or `.env.test`) holds `name=value` lines passed to Hurl. `base_url` is shown in the header.
 
 ## Layout
 
 ```
-tools/hurl-ui/          Go server, render command and the page (stdlib only)
-examples/campaign-sync/ sample plan: 3 scenarios, 7 steps
-examples/mockapi/       fake API the sample plan runs against
+cmd/proofstack/          the CLI
+core/render/             plan pages (embedded templates)
+formats/test/hurl/       Hurl back end: parse and run single steps
+examples/campaign-sync/  sample plan: 3 scenarios, 7 steps
+examples/mockapi/        fake API the sample plan runs against
+docs/design.md           the design
 ```
 
-## Next
+## Development
 
-- Evidence page built from `hurl --test --report-json` output.
-- Publish plan and evidence pages to GitHub Pages, one URL per plan version and per run.
-- The scope-to-EARS and EARS-to-Hurl steps.
+CI runs gofmt, go vet, staticcheck, race tests, govulncheck, and the example plan against the mock API with Hurl. Every PR links its Linear ticket and attaches its evidence.
