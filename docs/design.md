@@ -291,15 +291,17 @@ The name should not mention Hurl, since Hurl is now one of several back ends. Ch
 | **Sworn** | The agent swears its work passes, with evidence | Open (largest is a small blockchain tool) |
 | **Countersign** | The agent signs, then a person signs off | Open |
 | **Showwork** | "Show your work" | Open |
+| **Polyspec** | Many spec and test formats, one tool | Open (largest is a small astronomy library) |
 | **Affidavit** | A statement backed by evidence | Open, but long to type |
 | **Earful** | EARS pun | Open, reads as a joke |
 | ~~Prove It~~ | | `searlsco/prove_it` is a Claude Code verification harness |
+| ~~Specproof, Specdown, Tribunal~~ | | Small tools in the same space already use them |
 | ~~Vouch, Earshot, Evidently, Testify, Notarize, Proofloop~~ | | Taken by large or same-space projects |
 
 ## Decisions for you
 
 1. **Name.**
-2. **What v0.1 ships:** EARS to Hurl only (fast), or two by two (EARS and Gherkin in, Hurl and Playwright out) so the release video can show the "any to any" idea.
+2. ~~What v0.1 ships~~ **Decided Dec 13:** EARS to Hurl first. The second pair follows to prove the middle model.
 3. **License:** MIT or Apache-2.0.
 4. **Plan IR first or native first** (open question 1).
 5. **When to go public:** at v0.1, or earlier once the second pair works.
