@@ -31,9 +31,16 @@ site/
 - **Links.** `--base-url` (or `PROOFSTACK_SITE_URL`) is where the site is
   served; with it, the command prints full links, and `--json` gives each
   page's `url` and `latest_url` plus the ticket's `index`.
+- **Newest means the latest run.** Evidence pages carry the time their run
+  started, so publishing an older run later doesn't make it the newest. Plans
+  are ordered by when they were published.
 - **Keep the folder between runs.** The index pages are rebuilt from each
   ticket's `pages.json`, so publish into the same folder each time: a
   checked-out branch, a cache, or a bucket you sync down first.
+- **One publish at a time.** Two publishes into the same ticket folder at once
+  can lose an entry, because each rewrites `pages.json`. Run them one after
+  another (in GitHub Actions, a `concurrency` group does this); a lost entry
+  comes back the next time its page is published.
 
 ## Hosting
 
@@ -51,7 +58,9 @@ public unless your GitHub plan offers private Pages.
 
 1. In the repo's settings, under Pages, set the source to GitHub Actions.
 2. In the workflow, replace the "Build the site" step with your own runs, each
-   followed by `proofstack publish --site _site ...`.
-3. Run the workflow. Each run deploys the whole `_site` folder, so to keep
-   older versions, restore the folder before publishing (for example from a
-   `gh-pages` branch or a cache) and save it after.
+   followed by `proofstack publish --site _site ...`. The site's address comes
+   from GitHub, so links are right with a custom domain too.
+3. Run the workflow. It restores `_site` from the Actions cache, publishes into
+   it, saves it, and deploys it, so older versions stay listed. GitHub drops a
+   cache that goes unused for 7 days; if your runs are further apart, keep the
+   folder on a branch or in a bucket instead.

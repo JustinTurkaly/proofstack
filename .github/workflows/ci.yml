@@ -186,7 +186,9 @@ jobs:
           proofstack --json publish --site out/site out/plan.html out/evidence.html out/evidence-failing.html > out/publish-again.json
           test "$(jq '[.pages[] | select(.new)] | length' out/publish-again.json)" = 0
           test "$(jq '.pages | length' out/site/DEMO-142/pages.json)" = 3
-          cmp out/evidence.html out/site/DEMO-142/evidence.html
+          # The broken copy ran last, so it is the newest evidence even
+          # though it was published first.
+          cmp out/evidence-failing.html out/site/DEMO-142/evidence.html
           cmp out/plan.html out/site/DEMO-142/plan.html
           grep -q 'href="DEMO-142/index.html"' out/site/index.html
 

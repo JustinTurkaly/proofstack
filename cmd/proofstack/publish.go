@@ -33,6 +33,7 @@ func (a *app) publish(args []string) error {
 	if len(files) == 0 {
 		return badInput("give the pages to publish, such as plan.html and evidence.html", "no pages given")
 	}
+	var pages []publish.Page
 	var metas []render.Meta
 	for _, f := range files {
 		b, err := os.ReadFile(f)
@@ -43,9 +44,13 @@ func (a *app) publish(args []string) error {
 		if errors.Is(err, publish.ErrNotAPage) {
 			return badInput("publish pages written by proofstack plan, run --html or evidence", "%s is not a proofstack page", f)
 		}
+		pages = append(pages, publish.Page{Source: f, Data: b, Meta: m})
 		metas = append(metas, m)
 	}
 	key, err := publish.TicketFor(*ticket, metas)
+	if errors.Is(err, publish.ErrMixedTickets) {
+		return badInput("publish each ticket's pages separately", "%v", err)
+	}
 	if err != nil {
 		return badInput("pass --ticket KEY", "%v", err)
 	}
@@ -55,7 +60,7 @@ func (a *app) publish(args []string) error {
 			return badInput("give the site's address, such as https://you.github.io/repo/", "--base-url %q is not a web address", *base)
 		}
 	}
-	results, err := publish.Publish(*site, key, files, time.Now())
+	results, err := publish.Publish(*site, key, pages, time.Now())
 	if err != nil {
 		return err
 	}
@@ -65,13 +70,13 @@ func (a *app) publish(args []string) error {
 		}
 		return strings.TrimRight(*base, "/") + "/" + p
 	}
-	pages := make([]publishPage, len(results))
+	out := make([]publishPage, len(results))
 	for i, r := range results {
-		pages[i] = publishPage{Result: r, URL: link(r.Path), LatestURL: link(r.Latest)}
+		out[i] = publishPage{Result: r, URL: link(r.Path), LatestURL: link(r.Latest)}
 	}
 	index := link(key + "/index.html")
-	return a.result(map[string]any{"ticket": key, "site": *site, "index": index, "pages": pages}, func(w io.Writer) {
-		for _, p := range pages {
+	return a.result(map[string]any{"ticket": key, "site": *site, "index": index, "pages": out}, func(w io.Writer) {
+		for _, p := range out {
 			state := "published"
 			if !p.New {
 				state = "already published"

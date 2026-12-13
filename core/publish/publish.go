@@ -5,6 +5,7 @@
 package publish
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"fmt"
 	"html"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -32,19 +34,29 @@ const (
 
 // Entry is one published page version.
 type Entry struct {
-	Kind      string `json:"kind"`
-	File      string `json:"file"`
-	SHA256    string `json:"sha256"`
-	Title     string `json:"title,omitempty"`
-	Status    string `json:"status,omitempty"`
-	Summary   string `json:"summary,omitempty"`
-	Commit    string `json:"commit,omitempty"`
+	Kind    string `json:"kind"`
+	File    string `json:"file"`
+	SHA256  string `json:"sha256"`
+	Title   string `json:"title,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Summary string `json:"summary,omitempty"`
+	Commit  string `json:"commit,omitempty"`
+	// When orders the versions: the run's start for evidence, else when it
+	// was published.
+	When      string `json:"when"`
 	Published string `json:"published"`
 }
 
 type manifest struct {
 	Ticket string  `json:"ticket"`
-	Pages  []Entry `json:"pages"`
+	Pages  []Entry `json:"pages"` // in publish order
+}
+
+// Page is a page to publish, already read.
+type Page struct {
+	Source string
+	Data   []byte
+	Meta   render.Meta
 }
 
 // Result says where one page went.
@@ -57,8 +69,11 @@ type Result struct {
 }
 
 var (
-	reKey  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	reMeta = regexp.MustCompile(`<meta name="proofstack-([a-z]+)" content="([^"]*)">`)
+	reKey   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	reMeta  = regexp.MustCompile(`<meta name="proofstack-([a-z]+)" content="([^"]*)">`)
+	reFile  = regexp.MustCompile(`^(plan|evidence)-[0-9a-f]{12}\.html$`)
+	reHash  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	headEnd = []byte("</head>")
 )
 
 // ErrNotAPage is returned for a file that no proofstack command wrote.
@@ -67,7 +82,7 @@ var ErrNotAPage = errors.New("not a proofstack page")
 // ReadMeta reads what a page says about itself.
 func ReadMeta(page []byte) (render.Meta, error) {
 	head := page
-	if i := strings.Index(string(page), "</head>"); i >= 0 {
+	if i := bytes.Index(page, headEnd); i >= 0 {
 		head = page[:i]
 	}
 	var m render.Meta
@@ -86,6 +101,8 @@ func ReadMeta(page []byte) (render.Meta, error) {
 			m.Summary = v
 		case "commit":
 			m.Commit = v
+		case "when":
+			m.When = v
 		}
 	}
 	if m.Page != KindPlan && m.Page != KindEvidence {
@@ -93,6 +110,9 @@ func ReadMeta(page []byte) (render.Meta, error) {
 	}
 	return m, nil
 }
+
+// ErrMixedTickets is returned when the pages name more than one ticket.
+var ErrMixedTickets = errors.New("the pages name different tickets")
 
 // TicketFor picks the ticket for a set of pages: the one given, or the one
 // every page names.
@@ -106,7 +126,7 @@ func TicketFor(given string, metas []render.Meta) (string, error) {
 		case m.Ticket == "":
 			return "", fmt.Errorf("the %s page %q names no ticket", m.Page, m.Title)
 		case key != "" && m.Ticket != key:
-			return "", fmt.Errorf("the pages name different tickets (%s and %s)", key, m.Ticket)
+			return "", fmt.Errorf("%w (%s and %s)", ErrMixedTickets, key, m.Ticket)
 		}
 		key = m.Ticket
 	}
@@ -118,8 +138,8 @@ func TicketFor(given string, metas []render.Meta) (string, error) {
 
 // CheckKey makes sure a ticket key is safe to use as a folder name.
 func CheckKey(key string) error {
-	if !reKey.MatchString(key) || strings.Contains(key, "..") {
-		return fmt.Errorf("ticket %q can't be a folder name: use letters, digits, '.', '_' and '-'", key)
+	if !reKey.MatchString(key) || strings.Contains(key, "..") || strings.HasSuffix(key, ".html") || strings.HasSuffix(key, ".json") {
+		return fmt.Errorf("ticket %q can't be a folder name: use letters, digits, '.', '_' and '-', not ending in .html or .json", key)
 	}
 	return nil
 }
@@ -127,7 +147,7 @@ func CheckKey(key string) error {
 // Publish copies pages into site under ticket and rewrites the ticket's
 // and the site's index pages. Publishing a page that is already there
 // changes nothing.
-func Publish(site, ticket string, sources []string, now time.Time) ([]Result, error) {
+func Publish(site, ticket string, pages []Page, now time.Time) ([]Result, error) {
 	if err := CheckKey(ticket); err != nil {
 		return nil, err
 	}
@@ -139,42 +159,40 @@ func Publish(site, ticket string, sources []string, now time.Time) ([]Result, er
 	if err != nil {
 		return nil, err
 	}
+	stamp := now.UTC().Format(time.RFC3339)
 	var out []Result
-	for _, src := range sources {
-		page, err := os.ReadFile(src)
-		if err != nil {
+	for _, pg := range pages {
+		sum := sha256.Sum256(pg.Data)
+		hash := hex.EncodeToString(sum[:])
+		e, isNew := find(man.Pages, hash), false
+		if e == nil {
+			when := pg.Meta.When
+			if _, err := time.Parse(time.RFC3339, when); err != nil {
+				when = stamp
+			}
+			man.Pages = append(man.Pages, Entry{
+				Kind: pg.Meta.Page, File: fmt.Sprintf("%s-%s.html", pg.Meta.Page, hash[:12]), SHA256: hash,
+				Title: pg.Meta.Title, Status: pg.Meta.Status, Summary: pg.Meta.Summary, Commit: pg.Meta.Commit,
+				When: when, Published: stamp,
+			})
+			e, isNew = &man.Pages[len(man.Pages)-1], true
+		}
+		// Write the version even when it was published before, in case its
+		// file went missing; the bytes are the same.
+		if err := writeFile(filepath.Join(dir, e.File), pg.Data); err != nil {
 			return nil, err
 		}
-		meta, err := ReadMeta(page)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", src, err)
-		}
-		sum := sha256.Sum256(page)
-		hash := hex.EncodeToString(sum[:])
-		r := Result{Source: src, Kind: meta.Page}
-		if e := find(man.Pages, hash); e != nil {
-			r.Path = filepath.ToSlash(filepath.Join(ticket, e.File))
-		} else {
-			e := Entry{
-				Kind: meta.Page, File: fmt.Sprintf("%s-%s.html", meta.Page, hash[:12]), SHA256: hash,
-				Title: meta.Title, Status: meta.Status, Summary: meta.Summary, Commit: meta.Commit,
-				Published: now.UTC().Format(time.RFC3339),
-			}
-			if err := writeFile(filepath.Join(dir, e.File), page); err != nil {
-				return nil, err
-			}
-			man.Pages = append(man.Pages, e)
-			r.Path, r.New = filepath.ToSlash(filepath.Join(ticket, e.File)), true
-		}
-		r.Latest = ticket + "/" + meta.Page + ".html"
-		out = append(out, r)
+		out = append(out, Result{
+			Source: pg.Source, Kind: e.Kind, New: isNew,
+			Path: path.Join(ticket, e.File), Latest: path.Join(ticket, e.Kind+".html"),
+		})
 	}
 	// The newest page of each kind also lives at a path that never changes.
 	for _, kind := range []string{KindPlan, KindEvidence} {
 		if e := newest(man.Pages, kind); e != nil {
 			page, err := os.ReadFile(filepath.Join(dir, e.File))
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("%s is in %s but its file is missing: publish that page again", e.File, Manifest)
 			}
 			if err := writeFile(filepath.Join(dir, kind+".html"), page); err != nil {
 				return nil, err
@@ -195,8 +213,11 @@ func Publish(site, ticket string, sources []string, now time.Time) ([]Result, er
 	return out, writeFile(filepath.Join(site, "index.html"), idx)
 }
 
+// readManifest reads a ticket's record, refusing entries that could point
+// outside the folder.
 func readManifest(dir, ticket string) (*manifest, error) {
-	b, err := os.ReadFile(filepath.Join(dir, Manifest))
+	file := filepath.Join(dir, Manifest)
+	b, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
 		return &manifest{Ticket: ticket}, nil
 	}
@@ -205,7 +226,13 @@ func readManifest(dir, ticket string) (*manifest, error) {
 	}
 	var m manifest
 	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Join(dir, Manifest), err)
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	for i, e := range m.Pages {
+		if !reFile.MatchString(e.File) || !strings.HasPrefix(e.File, e.Kind+"-") || !reHash.MatchString(e.SHA256) ||
+			!strings.HasPrefix(e.SHA256, e.File[len(e.Kind)+1:len(e.File)-len(".html")]) {
+			return nil, fmt.Errorf("%s: entry %d is not a page this tool wrote", file, i+1)
+		}
 	}
 	m.Ticket = ticket
 	return &m, nil
@@ -220,11 +247,21 @@ func find(pages []Entry, hash string) *Entry {
 	return nil
 }
 
-// newest is the last page of a kind published; the manifest is in publish order.
+// byNewest lists the versions newest first: by When, then the one
+// published later.
+func byNewest(pages []Entry) []Entry {
+	out := make([]Entry, len(pages))
+	for i := range pages {
+		out[i] = pages[len(pages)-1-i]
+	}
+	sort.SliceStable(out, func(a, b int) bool { return out[a].When > out[b].When })
+	return out
+}
+
 func newest(pages []Entry, kind string) *Entry {
-	for i := len(pages) - 1; i >= 0; i-- {
-		if pages[i].Kind == kind {
-			return &pages[i]
+	for _, e := range byNewest(pages) {
+		if e.Kind == kind {
+			return &e
 		}
 	}
 	return nil
@@ -257,11 +294,10 @@ func ticketIndex(m *manifest) []byte {
 			v.Latest = append(v.Latest, render.IndexLink{Label: "Latest " + kind, Href: kind + ".html", Note: e.Summary})
 		}
 	}
-	for i := len(m.Pages) - 1; i >= 0; i-- {
-		e := m.Pages[i]
+	for _, e := range byNewest(m.Pages) {
 		v.Rows = append(v.Rows, render.IndexRow{
 			Kind: e.Kind, Href: e.File, Title: e.Title, Status: e.Status, Summary: e.Summary,
-			Commit: e.Commit, When: when(e.Published),
+			Commit: e.Commit, When: when(e.When),
 		})
 	}
 	return render.IndexPage(v)
@@ -290,11 +326,11 @@ func siteIndex(site string) ([]byte, error) {
 		if len(m.Pages) == 0 {
 			continue
 		}
-		tks = append(tks, tk{d.Name(), m.Pages[len(m.Pages)-1], len(m.Pages)})
+		tks = append(tks, tk{d.Name(), byNewest(m.Pages)[0], len(m.Pages)})
 	}
 	sort.SliceStable(tks, func(a, b int) bool {
-		if tks[a].last.Published != tks[b].last.Published {
-			return tks[a].last.Published > tks[b].last.Published
+		if tks[a].last.When != tks[b].last.When {
+			return tks[a].last.When > tks[b].last.When
 		}
 		return tks[a].key < tks[b].key
 	})
@@ -302,7 +338,7 @@ func siteIndex(site string) ([]byte, error) {
 	for _, t := range tks {
 		v.Rows = append(v.Rows, render.IndexRow{
 			Kind: "ticket", Href: t.key + "/index.html", Title: t.key + " · " + t.last.Title,
-			Summary: plural(t.n, "page"), When: when(t.last.Published),
+			Summary: plural(t.n, "page"), When: when(t.last.When),
 		})
 	}
 	return render.IndexPage(v), nil

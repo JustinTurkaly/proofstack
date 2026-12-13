@@ -51,6 +51,7 @@ func EvidencePage(r *run.Report, p *plan.Plan, gaps []string, dir string) ([]byt
 
 type evView struct {
 	Title, Ticket, Format, Commit, When, Duration string
+	Started                                       string // RFC 3339, for the page's meta tag
 	Status                                        string
 	Verdict                                       string
 	Passed, Failed, Skipped, Errored, Total       int
@@ -98,7 +99,7 @@ type evCheck struct {
 func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 	v := evView{
 		Title: r.Plan.Title, Ticket: r.Plan.Ticket, Format: r.Format, Commit: short(r.Commit),
-		When: r.StartedAt.UTC().Format("Jan 2, 2006 at 15:04 UTC"), Duration: dur(r.DurationMs), Status: r.Status,
+		When: r.StartedAt.UTC().Format("Jan 2, 2006 at 15:04 UTC"), Started: r.StartedAt.UTC().Format(time.RFC3339), Duration: dur(r.DurationMs), Status: r.Status,
 		Passed: r.Summary.Passed, Failed: r.Summary.Failed, Skipped: r.Summary.Skipped, Errored: r.Summary.Errored,
 	}
 	if v.Title == "" && p != nil {

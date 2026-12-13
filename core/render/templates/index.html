@@ -44,8 +44,8 @@ td{padding:9px 10px;border-bottom:1px solid #20262F;vertical-align:top}
       <tr><th>Page</th><th>Title</th><th>Result</th><th>Published</th></tr>
       {{range .Rows}}<tr>
         <td><span class="k k-{{.Kind}}">{{.Kind}}</span></td>
-        <td><a href="{{.Href}}">{{.Title}}</a>{{if .Commit}} <span class="muted mono">{{.Commit}}</span>{{end}}</td>
-        <td>{{if .Status}}<span class="s-{{.Status}}">{{.Status}}</span>{{if .Summary}} · {{end}}{{end}}<span class="muted">{{.Summary}}</span></td>
+        <td><a href="{{.Href}}">{{or .Title .Href}}</a>{{if .Commit}} <span class="muted mono">{{.Commit}}</span>{{end}}</td>
+        <td>{{if .Status}}<span{{if or (eq .Status "passed") (eq .Status "failed") (eq .Status "errored")}} class="s-{{.Status}}"{{end}}>{{.Status}}</span>{{if .Summary}} · {{end}}{{end}}<span class="muted">{{.Summary}}</span></td>
         <td class="muted">{{.When}}</td>
       </tr>{{end}}
     </table>

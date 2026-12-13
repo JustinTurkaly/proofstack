@@ -20,6 +20,7 @@ type Meta struct {
 	Status  string
 	Summary string
 	Commit  string
+	When    string // RFC 3339; when the run started (evidence only)
 }
 
 // PlanPage fills the plan template with data. live turns on the Run buttons.
