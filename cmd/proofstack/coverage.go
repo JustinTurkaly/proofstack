@@ -146,7 +146,8 @@ func readFeaturePlan(path string) (*plan.Plan, error) {
 	if err := readJSONFile(path, plan.Schema, p); err != nil {
 		return nil, err
 	}
-	return p, nil
+	// A scenario's setup blocks are steps too, as they are once emitted.
+	return plan.Expand(p)
 }
 
 func printFeatures(w io.Writer, fr *coverage.FeatureReport) {
