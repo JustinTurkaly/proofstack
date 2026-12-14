@@ -393,6 +393,19 @@ jobs:
           test "$(jq -r .status out/run-envstack-reset.json)" = passed
           proofstack plan -o out/plan-envstack-reset.html "$d/curl"
 
+      - name: Envstack writes to every store through one interface, tested by Proofstack (HONEY-205)
+        run: |
+          d=examples/envstack-stores
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-stores "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-stores
+          proofstack run -o out/run-envstack-stores.json --html out/evidence-envstack-stores.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-stores.json
+          test "$(jq -r .status out/run-envstack-stores.json)" = passed
+          proofstack plan -o out/plan-envstack-stores.html "$d/curl"
+
       # The Hurl installed above is moved aside, so the plan runs on a
       # machine with no Hurl and exec has to bring the pinned one.
       - name: Envstack hands a healthy stack to Proofstack with pinned Hurl, tested by Proofstack (HONEY-200)

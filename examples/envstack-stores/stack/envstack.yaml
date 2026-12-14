@@ -1,0 +1,24 @@
+# The envstack stores example: a Postgres with advertisers and campaigns,
+# a Redis, a mocked ad platform and a service with its own API. Each one
+# is a store that envstack data can list, describe, write to and clear.
+version: 1
+name: stores
+compose: compose.yaml
+
+dependencies:
+  db:
+    url: postgres://ads:ads@${host}:${port.5432}/ads?sslmode=disable
+  cache:
+    url: redis://${host}:${port.6379}
+  platforms:
+    mock: { wiremock: mocks/platforms }
+
+services:
+  api:
+    go: ./cmd/adsapi
+    env:
+      ADDR: "127.0.0.1:${port}"
+    ready: { http: /healthz }
+
+outputs:
+  platforms_url: ${platforms.url}

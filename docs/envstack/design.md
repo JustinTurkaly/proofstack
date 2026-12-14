@@ -770,3 +770,13 @@ Settled while building reset points (HONEY-199):
 - Aerospike and Pulsar are listed as `not_reset` until datasets (M5) give them a way to load.
 - `reset`, `data snapshot` and `data restore` write the health report with a `reset` section, check every service and surface again, and restart nothing. A service has to open a new connection when its old one was closed; a pool does this by itself.
 - `down` without `--keep-data` forgets the points. `--keep-data` only keeps Postgres data in a named volume: an anonymous volume is replaced on the next `up`.
+
+Settled while building store adapters, part 1 (HONEY-205):
+
+- `data stores`, `data schema STORE`, `data insert STORE RECORD` and `data clear STORE` work on an instance that is up. They change no file of the instance, so they hold its lock only to read it.
+- A Postgres store is one table, named `<dependency>.<database>.<table>` (`<database>.<schema>.<table>` outside `public`). Values go in as text cast to the column's own type, so uuid, numeric, enum, array and json columns all take plain JSON. The row comes back with `to_jsonb`, so generated keys and defaults show. Clear is `TRUNCATE ... RESTART IDENTITY CASCADE`. Postgres's own error is the refusal.
+- A Redis store is a database, or a key pattern after the dot (`cache.session:*`). A record is `{key, value, ttl_ms}`: a string value is a string, an object a hash, a list a set. Clear deletes the matching keys only.
+- A mock's store is its WireMock stubs: a record is a stub mapping, and clear puts the stubs back to the mapping files and empties the request log.
+- A host service's store is its HTTP API: a record is `{method, path, body, headers}`, a status of 400 or more is a refusal, and it has nothing to clear.
+- Exit codes: a refused record or a store that doesn't exist exits 2; a store on a part that isn't healthy exits 1 and points to `envstack health`.
+- Aerospike and Pulsar come in part 2, with a stack that has every kind (HONEY-197).

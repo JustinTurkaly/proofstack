@@ -1,0 +1,864 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack writes to every store through one interface",
+  "ticket": "HONEY-205",
+  "spec": "examples/envstack-stores/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Listing the stores and reading a schema",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the stack",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "List the stores",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "stores",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.stores",
+              "value": 5
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[0].name",
+              "value": "api"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[0].kind",
+              "value": "http"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[1].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[1].kind",
+              "value": "redis"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[2].name",
+              "value": "db.ads.advertisers"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[3].name",
+              "value": "db.ads.campaigns"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[3].kind",
+              "value": "postgres"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[4].name",
+              "value": "platforms"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[4].kind",
+              "value": "wiremock"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Read the campaigns schema",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "schema",
+              "db.ads.campaigns",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kind",
+              "value": "postgres"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.key[0]",
+              "value": "id"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[0].default",
+              "value": "generated"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[3].name",
+              "value": "status"
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields[3].enum",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[3].enum[1]",
+              "value": "live"
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields",
+              "value": 6
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[4].nullable",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[5].type",
+              "value": "text[]"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.references[0].fields[0]",
+              "value": "advertiser_id"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.references[0].store",
+              "value": "db.ads.advertisers"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.references[0].to[0]",
+              "value": "id"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "cli",
+          "name": "Read the advertisers schema",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "schema",
+              "db.ads.advertisers",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.fields[0].default",
+              "value": "gen_random_uuid"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[2].name",
+              "value": "currency"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.fields[2].check",
+              "value": "EUR"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Writing to Postgres and clearing it",
+      "covers": [
+        "REQ-3",
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Insert an advertiser",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "insert",
+              "db.ads.advertisers",
+              "{\"name\":\"Acme\"}",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.store",
+              "value": "db.ads.advertisers"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.name",
+              "value": "Acme"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.currency",
+              "value": "USD"
+            },
+            {
+              "subject": "json",
+              "op": "matches",
+              "path": "$.record.id",
+              "value": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Insert a campaign",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "id=$(envstack data insert db.ads.advertisers '{\"name\":\"Acme\"}' --json --file examples/envstack-stores/stack/envstack.yaml | jq -r .record.id) && envstack data insert db.ads.campaigns \"{\\\"advertiser_id\\\":\\\"$id\\\",\\\"name\\\":\\\"Spring\\\",\\\"tags\\\":[\\\"video\\\",\\\"retail\\\"],\\\"budget\\\":12.5}\" --json --file examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.id",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.status",
+              "value": "draft"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.tags[1]",
+              "value": "retail"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.budget",
+              "value": 12.5
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Insert a campaign with a bad reference",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "insert",
+              "db.ads.campaigns",
+              "{\"advertiser_id\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"Lost\"}",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "violates foreign key constraint"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "envstack data schema db.ads.campaigns"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.4",
+          "kind": "cli",
+          "name": "Insert a campaign with a bad status",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "id=$(envstack data insert db.ads.advertisers '{\"name\":\"Acme\"}' --json --file examples/envstack-stores/stack/envstack.yaml | jq -r .record.id) && envstack data insert db.ads.campaigns \"{\\\"advertiser_id\\\":\\\"$id\\\",\\\"name\\\":\\\"x\\\",\\\"status\\\":\\\"sold\\\"}\" --json --file examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "invalid input value for enum campaign_status"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.5",
+          "kind": "cli",
+          "name": "Insert a list of records",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "insert",
+              "db.ads.advertisers",
+              "[{\"name\":\"Bolt\"},{\"name\":\"Cove\",\"currency\":\"EUR\"}]",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.records",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.records[1].currency",
+              "value": "EUR"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.6",
+          "kind": "cli",
+          "name": "Clear the advertisers",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data clear db.ads.advertisers --file examples/envstack-stores/stack/envstack.yaml >/dev/null && id=$(envstack data insert db.ads.advertisers '{\"name\":\"Acme\"}' --json --file examples/envstack-stores/stack/envstack.yaml | jq -r .record.id) && envstack data insert db.ads.campaigns \"{\\\"advertiser_id\\\":\\\"$id\\\",\\\"name\\\":\\\"Spring\\\",\\\"tags\\\":[\\\"video\\\",\\\"retail\\\"],\\\"budget\\\":12.5}\" --json --file examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.id",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Redis keys, mock stubs and a service's API",
+      "covers": [
+        "REQ-6",
+        "REQ-7",
+        "REQ-8"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Write two Redis keys",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data insert cache '{\"key\":\"session:1\",\"value\":{\"user\":\"ada\"},\"ttl_ms\":60000}' --file examples/envstack-stores/stack/envstack.yaml >/dev/null && envstack data insert cache '{\"key\":\"flags\",\"value\":[\"a\",\"b\"]}' --file examples/envstack-stores/stack/envstack.yaml >/dev/null && envstack data schema cache --json --file examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[0].name",
+              "value": "flags"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[0].type",
+              "value": "set"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[1].name",
+              "value": "session:1"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[1].type",
+              "value": "hash"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Clear one key pattern",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data clear 'cache.session:*' --file examples/envstack-stores/stack/envstack.yaml >/dev/null && envstack data schema cache --json --file examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.note",
+              "value": "keys matching *: 1"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Add a WireMock stub",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data insert platforms '{\"request\":{\"method\":\"GET\",\"url\":\"/budgets\"},\"response\":{\"status\":200,\"jsonBody\":{\"left\":5}}}' --file examples/envstack-stores/stack/envstack.yaml >/dev/null && envstack exec --file examples/envstack-stores/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_platforms_url/budgets\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"left\":5"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.4",
+          "kind": "cli",
+          "name": "Read the mock's stubs",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "schema",
+              "platforms",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.note",
+              "value": "2 stubs"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.5",
+          "kind": "cli",
+          "name": "Clear the mock",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data clear platforms --file examples/envstack-stores/stack/envstack.yaml >/dev/null && envstack exec --file examples/envstack-stores/stack/envstack.yaml -- sh -c 'curl -s -o /dev/null -w \"%{http_code} \" \"$PROOFSTACK_VAR_platforms_url/budgets\"; curl -s -o /dev/null -w \"%{http_code}\" \"$PROOFSTACK_VAR_platforms_url/campaigns\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "404 200"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.6",
+          "kind": "cli",
+          "name": "Insert through the service",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "insert",
+              "api",
+              "{\"path\":\"/advertisers\",\"body\":{\"name\":\"Acme\"}}",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kind",
+              "value": "http"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.status",
+              "value": 201
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.body.name",
+              "value": "Acme"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.7",
+          "kind": "cli",
+          "name": "Insert a record the service refuses",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "insert",
+              "api",
+              "{\"path\":\"/advertisers\",\"body\":{}}",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "answered 400"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "name is required"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.8",
+          "kind": "cli",
+          "name": "Clear the service",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "clear",
+              "api",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "nothing envstack can clear"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "Stores that can't be reached or don't exist",
+      "covers": [
+        "REQ-9"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Read a stopped store",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "docker compose -p stores-main stop cache >/dev/null 2>&1; envstack data schema cache --json --file examples/envstack-stores/stack/envstack.yaml; c=$?; docker compose -p stores-main start cache >/dev/null 2>&1; exit $c"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "store cache can't be reached"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "envstack health"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Read a missing table",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "schema",
+              "db.ads.nope",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "no store named db.ads.nope"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "envstack data stores"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.3",
+          "kind": "cli",
+          "name": "Take the stack down",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--json",
+              "--file",
+              "examples/envstack-stores/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
