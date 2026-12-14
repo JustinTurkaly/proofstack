@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JustinTurkaly/proofstack/schema/envstack/factory.v1.json",
+  "title": "Envstack factories file",
+  "description": "A file in envstack/factories/: each key names a factory that knows how to make one kind of record, with defaults for every field, traits that change some of them, and records to write beside it.",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]*$",
+    "x-fix": "name factories with lower case letters, digits and _, starting with a letter"
+  },
+  "additionalProperties": { "$ref": "#/$defs/factory" },
+  "$defs": {
+    "factory": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": { "type": "string", "description": "What the factory makes, for people and agents." },
+        "store": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the record goes, as envstack data stores names it: db.console.campaigns, bus.campaign-events, kv.test.users. With via: api, the service whose API makes it."
+        },
+        "extends": { "type": "string", "description": "Another factory to start from; its fields, traits and also records come first." },
+        "key": { "type": "string", "description": "The field a ref: to this factory uses. Default: id." },
+        "fields": {
+          "type": "object",
+          "description": "Every field's default: a plain value, a string with ${seq}, ${self.FIELD} or ${NAME.FIELD}, or one generator: {uuid: true}, {now: true}, {today: true}, {one_of: [...]}, {fake: KIND}, {int: [MIN, MAX]}, {ref: FACTORY}, {fn: COMMAND}. A field whose name starts with _ helps make the others and isn't written."
+        },
+        "traits": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$", "x-fix": "name traits with lower case letters, digits and _" },
+          "additionalProperties": { "$ref": "#/$defs/trait" },
+          "description": "Named changes to the defaults, applied in the order asked for."
+        },
+        "also": { "type": "array", "items": { "$ref": "#/$defs/also" }, "description": "Records to write after the main one." },
+        "via": { "enum": ["api"], "description": "api: make the record through the store's service API, so its own rules run." },
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path"],
+          "properties": {
+            "method": { "type": "string" },
+            "path": { "type": "string" },
+            "body": { "description": "The request body; \"${fields}\" sends every field." },
+            "headers": { "type": "object" }
+          },
+          "description": "With via: api, the request that makes the record."
+        },
+        "capture": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^\\$", "x-fix": "write a JSON path like $.id" },
+          "description": "With via: api, fields to take from the answer's body, as JSON paths."
+        }
+      }
+    },
+    "trait": {
+      "type": "object",
+      "description": "Fields to change, and optionally also: records to write.",
+      "properties": {
+        "also": { "type": "array", "items": { "$ref": "#/$defs/also" } }
+      }
+    },
+    "also": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["store", "record"],
+      "properties": {
+        "store": { "type": "string", "minLength": 1 },
+        "each": { "description": "A list, or \"${self.FIELD}\" naming one: one record per item, with ${item}." },
+        "record": { "type": "object", "description": "The record; ${self.FIELD} is the main record as its store kept it." }
+      }
+    }
+  }
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/JustinTurkaly/proofstack/envstack/health"
@@ -70,11 +71,16 @@ func (a *app) data(args []string) error {
 	case "snapshot", "restore":
 	case "stores", "schema", "insert", "clear":
 		return a.storeCmd(sub, rest)
-	case "load", "make", "infer", "lint":
-		return &cliError{Code: exitBadInput, Message: "envstack data " + sub + " isn't built yet; it comes in M5 (stores, factories and datasets)",
-			Fix: "for now envstack data snapshot NAME and data restore NAME work"}
+	case "make":
+		return a.makeCmd(rest)
+	case "factories":
+		return a.factoriesCmd(rest)
+	case "load", "infer", "lint":
+		ticket := map[string]string{"load": "HONEY-207 (datasets)", "infer": "HONEY-208 (infer and lint)", "lint": "HONEY-208 (infer and lint)"}[sub]
+		return &cliError{Code: exitBadInput, Message: "envstack data " + sub + " isn't built yet; it comes in " + ticket,
+			Fix: "for now envstack data make FACTORY makes records one factory at a time"}
 	default:
-		return badInput("run envstack data stores, schema, insert, clear, snapshot or restore", "unknown data subcommand %q", sub)
+		return badInput("run envstack data stores, schema, insert, clear, factories, make, snapshot or restore", "unknown data subcommand %q", sub)
 	}
 	var name string
 	var flagsOnly []string
@@ -134,6 +140,10 @@ func (a *app) point(cmd, action, name string, args []string) error {
 		}
 		if err != nil {
 			return err
+		}
+		if action == "restore" {
+			// Records made with data make --as may be gone now.
+			_ = os.Remove(s.inst.Path(recordsFile))
 		}
 		s.report.Reset = r
 	} else {

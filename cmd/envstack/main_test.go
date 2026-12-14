@@ -73,11 +73,11 @@ func TestErrors(t *testing.T) {
 	}{
 		{[]string{"nope"}, exitBadInput, `unknown command "nope"`, "envstack help"},
 		{nil, exitBadInput, "no command given", "envstack help"},
-		{[]string{"data", "load"}, exitBadInput, "comes in M5", "data snapshot NAME"},
+		{[]string{"data", "load"}, exitBadInput, "comes in HONEY-207", "data make"},
 		{[]string{"data", "snapshot", "Bad"}, exitBadInput, "must start with a letter", "after_login"},
 		{[]string{"ensure"}, exitBadInput, "comes in M6", "milestones"},
 		{[]string{"version", "--bogus"}, exitBadInput, "flag provided but not defined", "flags"},
-		{[]string{"schema", "factory"}, exitBadInput, `unknown schema "factory"`, "use one of: report, stack"},
+		{[]string{"schema", "factories"}, exitBadInput, `unknown schema "factories"`, "use one of: factory, report, stack"},
 		{[]string{"schema", "stack", "report"}, exitBadInput, "too many arguments", "name one schema"},
 	}
 	for _, c := range cases {

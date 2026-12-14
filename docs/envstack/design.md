@@ -787,3 +787,16 @@ Settled while building store adapters, part 2 (HONEY-205, HONEY-197):
 - A Pulsar store is one topic, named `<dependency>.<topic>` (`public/default`) or `<dependency>.<tenant>/<namespace>/<topic>`. It goes through the admin REST port, so no Pulsar client library is needed. A record is `{value, key, properties}`; insert makes the topic if it's missing and returns the message id. Clear skips every subscription's backlog, then truncates the topic. The schema comes from the topic's registered schema, with each subscription's backlog in the note. Topic names are escaped in every URL; a broker 404 is not found and a 5xx is unreachable.
 - Reset points don't snapshot Aerospike or Pulsar yet; `envstack reset` reports them as `not_reset` until datasets (HONEY-207) can load them again.
 - The kitchen-sink example runs one of every store with two Go services, and its surface check writes an order through one service and reads it back from every store through the other. CI takes it down after the plan, and on a failure shows and uploads its report and log tails.
+
+Settled while building factories (HONEY-206):
+
+- The package is `envstack/factory`. Factories live in `envstack/factories/*.yaml` beside the stack file, and each file is checked against `envstack schema factory`.
+- `envstack data factories` lists them without an instance. `envstack data make FACTORY[:TRAIT,...] [TRAIT...] [--set FIELD=VALUE]... [--count N] [--as NAME] [--seed N] [--now TIME]` writes records into an instance that is up.
+- Store names are the store adapters' own (`db.console.campaigns`, `bus.campaign-events`).
+- A field whose name starts with `_` is a helper: other fields can use it, but it isn't written.
+- Fields are made lazily, in sorted order, so `${self.F}` and a bare `${F}` both work whatever order they are written in. A string that is exactly one `${...}` keeps the value's type; `$${` writes a literal `${`.
+- Generators are `uuid`, `now`, `today`, `one_of`, `fake`, `int`, `ref` (`factory` or `factory:trait,trait`, with an optional `field`) and `fn`. A `--set` value replaces the generator, so a set `advertiser_id` makes no advertiser.
+- The instance keeps factory state (each factory's sequence, the records named with `--as`, and a load count) in `.envstack/<instance>/factory-state.json`. Reset and restore clear it. The same seed from the same state makes the same records; a seeded run fixes now to the start of today unless `--now` says otherwise.
+- A refusal names the factory, the trait or caller that set the field, and the field the store blamed.
+- `via: api` writes through a host service's HTTP store; its captures override the fields it returns.
+- Writing a dataset's records out as plan variables is left to datasets (HONEY-207).

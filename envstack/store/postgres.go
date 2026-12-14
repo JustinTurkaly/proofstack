@@ -229,11 +229,11 @@ func (s *pgStore) Insert(ctx context.Context, rec Record) (Record, error) {
 	for _, k := range sortedKeys(rec) {
 		t, ok := types[k]
 		if !ok {
-			return nil, &RefusedError{Store: s.name, Err: fmt.Errorf("table %s has no column %s", s.rel, k)}
+			return nil, &RefusedError{Store: s.name, Err: fmt.Errorf("table %s has no column %s", s.rel, k), Field: k}
 		}
 		v, err := pgText(rec[k], t)
 		if err != nil {
-			return nil, &RefusedError{Store: s.name, Err: fmt.Errorf("column %s: %w", k, err)}
+			return nil, &RefusedError{Store: s.name, Err: fmt.Errorf("column %s: %w", k, err), Field: k}
 		}
 		args = append(args, v)
 		cols = append(cols, pgx.Identifier{k}.Sanitize())
@@ -251,11 +251,29 @@ func (s *pgStore) Insert(ctx context.Context, rec Record) (Record, error) {
 			if pe.Detail != "" {
 				msg += " (" + pe.Detail + ")"
 			}
-			return nil, &RefusedError{Store: s.name, Err: errors.New(msg)}
+			return nil, &RefusedError{Store: s.name, Err: errors.New(msg), Field: blamed(pe, cols)}
 		}
 		return nil, err
 	}
 	return out, nil
+}
+
+// blamed names the column a Postgres error is about: the one it names, or
+// else the longest column whose name is in the constraint's name or the
+// detail, as in campaigns_daily_budget_cents_check.
+func blamed(pe *pgconn.PgError, cols []string) string {
+	if pe.ColumnName != "" {
+		return pe.ColumnName
+	}
+	hay := pe.ConstraintName + " " + pe.Detail
+	best := ""
+	for _, c := range cols {
+		name := strings.Trim(c, `"`)
+		if len(name) > len(best) && strings.Contains(hay, name) {
+			best = name
+		}
+	}
+	return best
 }
 
 // pgText writes a JSON value as Postgres's text form for type t.

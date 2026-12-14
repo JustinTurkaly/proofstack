@@ -1,0 +1,50 @@
+# Ad Tracer-like records: an advertiser, its campaigns, the rows that say a
+# campaign reached each platform, and the event the console publishes.
+advertiser:
+  description: An advertiser with a unique name, in Chicago time.
+  store: db.console.advertisers
+  fields:
+    id: { uuid: true }
+    name: "${_company} ${seq}"
+    _company: { fake: company }
+    currency: USD
+    time_zone: America/Chicago
+  traits:
+    west_coast: { time_zone: America/Los_Angeles }
+
+campaign:
+  description: An active campaign on social and search, for a new advertiser unless one is given.
+  store: db.console.campaigns
+  fields:
+    id: { uuid: true }
+    advertiser_id: { ref: advertiser }
+    name: { fake: catchphrase }
+    objective: { one_of: [awareness, traffic, conversions] }
+    daily_budget_cents: { int: [1000, 50000] }
+    start_date: { today: true }
+    platforms: [social, search]
+    status: active
+    version: 1
+  traits:
+    paused: { status: paused }
+    big_budget: { daily_budget_cents: 5000000 }
+    synced:
+      also:
+        - store: db.console.campaign_sync
+          each: "${self.platforms}"
+          record: { campaign_id: "${self.id}", platform: "${item}", status: synced, version: "${self.version}" }
+        - store: bus.campaign-events
+          record:
+            key: "${self.id}"
+            value: { type: campaign.synced, campaign_id: "${self.id}", platforms: "${self.platforms}" }
+
+campaign_via_api:
+  description: A campaign made through the console's API, so its own rules run.
+  extends: campaign
+  via: api
+  store: console
+  request:
+    method: POST
+    path: "/v1/advertisers/${advertiser_id}/campaigns"
+    body: { name: "${name}", objective: "${objective}", daily_budget_cents: "${daily_budget_cents}", start_date: "${start_date}", platforms: "${platforms}", status: "${status}" }
+  capture: { id: "$.campaign.id", status: "$.campaign.status" }

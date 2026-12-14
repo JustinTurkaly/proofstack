@@ -1,0 +1,5 @@
+{
+  "title": "Envstack factories make seed records",
+  "ticket": "HONEY-206",
+  "spec": "examples/envstack-factories/spec.md"
+}

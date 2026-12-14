@@ -16,15 +16,16 @@ var files embed.FS
 
 // The schema ids, as envstack version reports them.
 const (
-	Stack  = "envstack.stack/v1"
-	Report = "envstack.report/v1"
+	Stack   = "envstack.stack/v1"
+	Report  = "envstack.report/v1"
+	Factory = "envstack.factory/v1"
 )
 
 // Names maps each schema id to its file, and Short maps the names the CLI
 // takes (envstack schema stack) to ids.
 var (
-	Names = map[string]string{Stack: "stack.v1.json", Report: "report.v1.json"}
-	Short = map[string]string{"stack": Stack, "report": Report}
+	Names = map[string]string{Stack: "stack.v1.json", Report: "report.v1.json", Factory: "factory.v1.json"}
+	Short = map[string]string{"stack": Stack, "report": Report, "factory": Factory}
 )
 
 // Raw returns a schema file by id or short name.

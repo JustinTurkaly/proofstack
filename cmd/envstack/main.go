@@ -133,7 +133,8 @@ const usageText = `envstack: start a repo's running environment and prove it's h
 
 Works now:
   envstack version [--json]          the version, commit and schema versions
-  envstack schema [stack|report]     print a JSON Schema (default: stack)
+  envstack schema [stack|report|factory]
+                                     print a JSON Schema (default: stack)
   envstack up [--file F] [--instance NAME|auto] [--ports fixed|auto] [--wait 5m]
               [--profile P | --requires FILE]
                                      start the dependencies with Compose and the services on
@@ -167,6 +168,12 @@ Works now:
   envstack data insert STORE RECORD  write a JSON record (or a list, or - for stdin) and
                                      print it as the store kept it; exits 2 if refused
   envstack data clear STORE          empty one store
+  envstack data factories            list the factories in envstack/factories/*.yaml
+  envstack data make FACTORY[:TRAIT,...] [--set FIELD=VALUE]... [--count N] [--as NAME]
+              [--seed N] [--now TIME]
+                                     make records from a factory, its refs and also records;
+                                     --as keeps it for ${NAME.FIELD}; the same seed makes
+                                     the same records
   envstack logs NAME [--tail N]      one part's last log lines, container or host service
   envstack env [--format dotenv|json|shell]
                                      the healthy instance's outputs, for Proofstack or a shell
@@ -177,7 +184,7 @@ Works now:
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M5  data load|make|infer|lint
+  M5  data load (HONEY-207), data infer|lint (HONEY-208)
   M6  ensure
   M7  compose write|eject
   M8  init, lint, mcp
