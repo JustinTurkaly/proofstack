@@ -1,6 +1,6 @@
 # Design: Envstack, a running environment an agent can trust
 
-Status: draft, Dec 14, 2026 (third pass: leans on Docker Compose, picked by Justin; plus profiles, modes and service config). Planning only: nothing is built yet. Build tracked in the Linear project Proofstack, under the milestones that start with "Envstack".
+Status: draft, Dec 14, 2026 (third pass: leans on Docker Compose, picked by Justin; plus profiles, modes and service config; every open choice decided by Justin on Dec 14). Planning only: nothing is built yet. Build tracked in the Linear project Proofstack, under the milestones that start with "Envstack".
 
 Name: **Envstack**. It lives in the Proofstack repo as its own command, `envstack`, beside `proofstack`, with its code in its own folder. Proofstack still works on its own, without Docker.
 
@@ -21,7 +21,7 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
 - **Health an agent can read.** Every part has a readiness check, and the system's surfaces (the UI, each public API) have their own checks on top. The answer is one JSON report with a `fix` hint on every failure, plus the log lines that explain it.
 - **Seed data that composes.** Factories, traits and datasets make the data a test needs, consistent across Postgres, Aerospike, Redis, Pulsar and mocks, and reproducible from a seed.
 - **Fast, clean resets.** Postgres template databases bring a loaded dataset back in about a tenth of a second, so every test can start from the same state.
-- **Checks in each store's own words.** Named checks use real SQL, Aerospike keys, Redis keys, Pulsar messages and WireMock's recorded requests, with one shared way to say what is expected.
+- **Connection details for Proofstack's checks.** Envstack checks only health. Checking what a test wrote is Proofstack's job (HONEY-180), so Envstack hands it the connection details for every store it started, as vars.
 - **Hands off cleanly to Proofstack.** Envstack writes the URLs, ports and dataset ids as a vars file that `proofstack run --vars` reads, and pins the tools a run needs, such as Hurl.
 - **Only the environment a test needs.** A Proofstack plan names the services it tests; Envstack starts those for real, mocks or stubs what they call, leaves the rest off, and writes each service's config file to match.
 - **Safe to run side by side.** Two agents in two worktrees can each run their own copy of the stack without port clashes.
@@ -30,7 +30,7 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
 
 - Running without Docker. Plain local processes for every dependency are listed under Later, for when a machine has no Docker at all.
 - Our own way to run databases and brokers. Compose and the official images already do that well; Envstack doesn't wrap them in recipes of its own.
-- A query language that spans stores. Each store keeps its own query form; only expectations are shared.
+- Checking what a test wrote. That is Proofstack's job, after the test; Envstack starts the environment, seeds it and hands over the connection details.
 - Production or shared deployments, Kubernetes, Helm or Terraform.
 - Load testing, chaos testing and race scenarios. Those can come later on top of a stack Envstack started.
 
@@ -43,7 +43,7 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
                                instance
 ```
 
-1. **Read** `envstack.yaml` and the compose file it points at, and check both against Envstack's schema.
+1. **Read** `envstack.yaml` and the compose file it points at, or write that compose file from the stack file when the repo has none (see The stack file), and check both against Envstack's schema.
 2. **Plan** which parts run and in which mode (from a Proofstack plan, a profile, or the whole stack), the start order, give each instance its own Compose project name and ports, and resolve every `${...}` reference.
 3. **Make sure Docker answers.** If the daemon is installed but not running, start it. If the sandbox has a proxy with its own certificate, make it available where a build or a container needs it.
 4. **Start dependencies** with `docker compose up --wait` for the services the stack file lists, so Compose's own healthchecks decide when each is ready.
@@ -69,7 +69,14 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
 
 ## The stack file
 
-`envstack.yaml` sits beside the repo's compose file. It names the compose services the stack needs, describes the repo's own services, and declares surfaces and outputs. Ad Tracer's would look like this:
+Envstack supports two ways to describe a stack (decided by Justin on Dec 14: support either).
+
+- **Layered on a compose file** (the default, and built first). The repo keeps its own compose file for databases, brokers and mocks, and `envstack.yaml` sits beside it and adds only what Compose lacks: the repo's own services, profiles and modes, config files, surfaces, seed data and outputs. Envstack reads the compose file but never changes it, so people who already run `docker compose up` keep doing so.
+- **Generated compose file**, for a repo that has none. The stack file defines the dependencies itself and Envstack writes the compose file from it. See Generating the compose file, below.
+
+The stack file says which way it works: a `compose:` key means layered; dependencies with `image:` or `preset:` and no `compose:` key mean generated. `lint` stops on a file that mixes the two.
+
+Ad Tracer already has a compose file, so its stack file is layered and would look like this:
 
 ```yaml
 version: 1
@@ -151,6 +158,36 @@ outputs:
 Ad Tracer's compose file already has healthchecks on every service and a `pulsar-init` container that creates the tenant, namespaces, retention and topics, so it needs no change. The services and ports above are Ad Tracer's real ones (console 8081, integration 8082, platformsim 8090 and web 8080 when fixed); the smoke Hurl files are illustrative. When Ad Tracer's platform mocks move to WireMock (HONEY-131), `platformsim` becomes a `platforms` dependency in the compose file, which is what the WireMock examples below assume.
 
 A repo with no compose file can let `envstack init` draft a small one from a list of images, so the shape stays the same.
+
+
+### Generating the compose file
+
+When a repo has no compose file, its dependencies go straight into `envstack.yaml`:
+
+```yaml
+version: 1
+name: newapp
+
+dependencies:
+  postgres:
+    preset: postgres                 # image, port, healthcheck and data volume filled in
+    version: "16"
+    env: { POSTGRES_PASSWORD: dev }
+    url: postgres://postgres:dev@${host}:${port.5432}
+  pulsar:
+    preset: pulsar
+    url: pulsar://${host}:${port.6650}
+  billing-mock:
+    image: wiremock/wiremock:3.9.1   # any image, with the usual Compose fields
+    ports: [8080]
+    healthcheck: { http: /__admin/health }
+    volumes: ["./mocks/billing:/home/wiremock"]
+```
+
+- **Presets** for Postgres, Pulsar, Aerospike, Redis and WireMock fill in the official image, ports, a healthcheck and a data volume. Every field can be overridden. A preset is only a starting point for a Compose service, not a separate way to run the store, so the layered and generated modes run exactly the same way.
+- **Any image** works with a subset of Compose's own fields: `image`, `env`, `ports`, `volumes`, `command`, `healthcheck`, `depends_on`.
+- **The written file** is `compose.envstack.yaml` in the repo, with a header saying it was generated and a hash of the stack file it came from. `up` rewrites it when the stack file changes. If someone edited it by hand, `up` stops and says so rather than overwrite the edit. It is a normal compose file, so `docker compose -f compose.envstack.yaml up` works without Envstack.
+- **Switching to layered.** `envstack compose eject` adds a `compose:` key pointing at the written file and removes the header, so the repo owns the compose file from then on.
 
 ## Profiles, modes and service config
 
@@ -372,10 +409,10 @@ Built for agents first, with the same rules as Proofstack: `--json` on every com
 | `envstack tools` | Fetch and list pinned tools (Hurl, Playwright browsers). |
 | `envstack data load NAME` / `data make FACTORY [TRAITS] [--set k=v]` | Load a dataset, or make single records; captured ids join the vars. |
 | `envstack data snapshot [NAME]` / `data restore [NAME]` | Save the current data as a named reset point, or go back to one. |
-| `envstack data infer` / `data lint` | Draft factories from the live schemas; flag factories and checks that no longer match them. |
-| `envstack check NAME [--param k=v] [--expect JSON] [--count N] [--exists] [--eventually 10s]` | Run a named check and compare it with an expectation. |
+| `envstack data infer` / `data lint` | Draft factories from the live schemas; flag factories that no longer match them. |
 | `envstack ensure --requires JSON` | What Proofstack calls: bring up what is missing, load the dataset, return the vars. |
-| `envstack init` | Draft an `envstack.yaml` from the compose file, `cmd/` folders and `.env` files. |
+| `envstack init` | Draft an `envstack.yaml` from the compose file, `cmd/` folders and `.env` files; with no compose file, draft one with presets for the generated mode. |
+| `envstack compose write` / `compose eject` | Write `compose.envstack.yaml` from the stack file; or hand it over to the repo and switch to the layered mode. |
 | `envstack lint` / `envstack schema` / `envstack guide` | Check the stack file, print its schema, print a short how-to for agents. |
 | `envstack mcp` | Serve the commands as MCP tools. |
 
@@ -385,8 +422,7 @@ A typical agent session:
 envstack up --json                              # → healthy in 21 s, 3/3 surfaces, two_advertisers loaded
 # ...agent changes cmd/console...
 envstack restart console --json                 # → console ready in 2 s, surfaces still healthy
-envstack check sync_rows --param id="$SYNCED_CAMPAIGN_ID" --count 2 --json
-envstack exec -- proofstack run tests/e2e/HONEY-127 --vars .envstack/main/vars.env --json
+envstack exec -- proofstack run tests/e2e/HONEY-127 --vars .envstack/main/vars.env --json   # its checks read the stores via the vars
 envstack reset --json                           # → back to two_advertisers in 0.2 s
 envstack down --json
 ```
@@ -408,7 +444,7 @@ Seeding is the hard part of a test environment, and the part that rots first. Ev
 
 ### Stores
 
-A store is a place data lives, with a small, fixed interface: `insert`, `clear`, `schema`, and the native read that checks use. Built-in stores:
+A store is a place data lives, with a small, fixed interface: `insert`, `clear` and `schema`. Built-in stores:
 
 | Store | Backed by | Notes |
 |---|---|---|
@@ -423,7 +459,7 @@ A store is named `dependency.database.table` (or the store's equivalent), so a f
 
 ### Factories
 
-A factory knows how to make one kind of record with sensible defaults. They live in `envstack/factories/*.yaml` in the app repo.
+A factory knows how to make one kind of record with sensible defaults. Factories are written in YAML (decided by Justin on Dec 14), so agents and people can read and edit them, Proofstack plans can name them, and one file serves a repo in any language. They live in `envstack/factories/*.yaml` in the app repo.
 
 ```yaml
 # envstack/factories/console.yaml  (Ad Tracer's console tables)
@@ -479,6 +515,7 @@ What a factory gives you:
 - **Side effects across stores.** `also:` writes the records that would exist elsewhere, such as the per-platform sync rows and the Pulsar event, so the data is consistent the way the real system would leave it.
 - **Through the front door or the back door.** `via: store` writes straight to the database, which is fast. `via: api` goes through the service's own API, which is slower but runs the real rules.
 - **Captured values.** Every record a factory makes is kept by name for the rest of the load, so later records and outputs can refer to `${acme.id}`.
+- **An escape hatch for computed values.** When a field needs real logic, such as a budget split across platforms or a date that depends on another field, `fn:` calls a small script with the record so far as JSON on stdin and takes the value from stdout: `daily_budget_cents: { fn: scripts/split_budget.sh }`. The script runs with the same seed, so the data stays reproducible. Most factories never need it.
 
 ### Datasets
 
@@ -513,47 +550,50 @@ Tests that need isolation from each other inside one reset point use fresh ids f
 
 ### Starting factories from what already exists
 
-Writing factories by hand for every table is the reason seed data rots. `envstack data infer` reads the live schema of each store (Postgres tables, foreign keys, enums and check constraints; recent Aerospike records; a service's OpenAPI file) and drafts a factory per table with types, references and plausible defaults. The agent or a person then trims it. `envstack data lint` flags a factory or a check that no longer matches the schema after a migration, which is when hand-written fixtures usually break silently.
+Writing factories by hand for every table is the reason seed data rots. `envstack data infer` reads the live schema of each store (Postgres tables, foreign keys, enums and check constraints; recent Aerospike records; a service's OpenAPI file) and drafts a factory per table with types, references and plausible defaults. The agent or a person then trims it. `envstack data lint` flags a factory that no longer matches the schema after a migration, which is when hand-written fixtures usually break silently.
 
-## Checks
+## Checks belong to Proofstack
 
-Seeding and checking are two sides of the same thing: write the data, then read back what the system did with it. Instead of a query language of its own, Envstack lets each check use its store's own words, and shares only the part that is the same everywhere: what is expected.
+Decided by Justin on Dec 14: checking what a test did to the data is Proofstack's job, after the test, through HONEY-180 and the tickets that grow it to the other stores (HONEY-209, HONEY-210). Envstack seeds the data before the test and checks nothing but health.
 
-```yaml
-# envstack/checks/campaign.yaml
-campaign_by_id:
-  postgres: console
-  sql: SELECT id, status, version, platforms FROM campaigns WHERE id = :id
+What Envstack gives Proofstack for this is the connection details. For every store it started, it writes a var with the address and credentials of that instance, so a Proofstack check names a connection and never a hard-coded address:
 
-sync_rows:
-  postgres: console
-  sql: |
-    SELECT platform, status FROM campaign_sync
-    WHERE campaign_id = :id ORDER BY platform
-
-events_for_campaign:
-  pulsar: console/campaign-events
-  match: { campaign_id: "${id}" }          # JSON fields in the message body
-
-cached_budget:
-  aerospike: { namespace: test, set: budgets, key: "${id}" }
-
-platform_calls:
-  wiremock: platforms
-  match: { urlPath: "/social/campaigns", bodyPatterns: [{ matchesJsonPath: "$[?(@.campaign_id == '${id}')]" }] }
+```sh
+# .envstack/main/vars.env (excerpt)
+PG_CONSOLE_URL=postgres://postgres:adtracer@127.0.0.1:55432/console?sslmode=disable
+PULSAR_URL=pulsar://127.0.0.1:56650
+AEROSPIKE_HOSTS=127.0.0.1:53000
+WIREMOCK_PLATFORMS_URL=http://127.0.0.1:58080
 ```
 
-- **Native reads.** SQL with named parameters for Postgres, key lookups and scans for Aerospike, keys and patterns for Redis, JSON field matches on Pulsar messages, and WireMock's own request matching for recorded requests. Nothing new to learn, and nothing an agent has to translate.
-- **One expectation layer.** Every check returns rows (or messages, or requests) as JSON, and the same expectations apply to all of them: `--expect` (a partial match, with a diff on failure), `--count N`, `--exists` and `--eventually 10s` for things that arrive late, like messages and async writes.
-- **Read-only.** Postgres checks run in a read-only transaction; the other stores use only read calls. A check can never change the data it checks.
-- **Named and reusable.** Checks live next to factories and datasets, so a test plan, a debugging agent and a person at a terminal all ask the same question the same way: `envstack check sync_rows --param id=X --count 2`.
+A Proofstack plan then checks the stores after a step, in each store's own words. A sketch; the exact step format is Proofstack's to design in HONEY-180, HONEY-209 and HONEY-210:
+
+```yaml
+- id: sync-rows-written
+  kind: sql
+  connection: PG_CONSOLE_URL
+  query: SELECT platform, status FROM campaign_sync WHERE campaign_id = :id ORDER BY platform
+  params: { id: "{{synced_campaign_id}}" }
+  expect: { row_count: 2 }
+
+- id: campaign-event-published
+  kind: data
+  store: pulsar
+  connection: PULSAR_URL
+  topic: console/campaign-events
+  match: { campaign_id: "{{synced_campaign_id}}" }
+  expect: { count: 1 }
+  eventually: 10s
+```
+
+The ideas from the earlier passes carry over to Proofstack's side: native reads per store (SQL, Aerospike keys, Redis keys, Pulsar messages, WireMock's recorded requests), one shared expectation layer (partial match with a diff, counts, exists, eventually), and read-only access. Because the checks live in Proofstack, they show up as steps on the evidence page with Expected and Got, like every other step.
 
 ## Proofstack integration
 
 Envstack and Proofstack live in one repo but stay separate tools with separate CLIs, joined by small, written contracts. Each works without the other.
 
 - **Plans say what they need.** A Proofstack plan declares `requires`: the stack, the services under test, any modes that differ from the defaults, the dataset and the surfaces it uses (see Profiles, modes and service config). `proofstack run` calls `envstack ensure` with that block once per distinct environment in the plan, which works out the rest of the environment, brings up whatever is not already in that shape, resets to the dataset and returns the vars. If Envstack is not installed, Proofstack says so and runs against whatever `--vars` it was given, as today.
-- **Seed and data steps in plans.** Proofstack gets two step kinds backed by the Envstack CLI: `seed` (make records with factories or load a dataset inside a scenario) and `data` (run a named check with an expectation). That turns a requirement like "When a draft is submitted, the system shall mark each platform pending and publish a campaign event within 10 seconds" into four steps: `seed` an advertiser with an open draft, submit it with Hurl, `data` check `sync_rows`, then `data` check `events_for_campaign` with `eventually: 10s`. HONEY-180 (SQL checks in Proofstack) is the same idea for Postgres only; whether the `data` step replaces it is a decision for Justin.
+- **Seed steps from Envstack, checks from Proofstack.** Proofstack gets a `seed` step kind backed by the Envstack CLI, which makes records with factories or loads a dataset inside a scenario. Checking afterwards is Proofstack's own (see Checks belong to Proofstack). So a requirement like "When a draft is submitted, the system shall mark each platform pending and publish a campaign event within 10 seconds" becomes four steps: `seed` an advertiser with an open draft, submit it with Hurl, a Postgres check on the sync rows, then a Pulsar check with `eventually: 10s`, both through the connection details Envstack wrote.
 - **Evidence says what it ran against.** Every Proofstack run records an `environment` block in its Run IR: the stack name, instance, every part with its mode, image digests of the dependencies, the git commit of the services, the health report at the start of the run, and the dataset name with a hash of its factories. The evidence page shows it, so two runs on different data or different images can be told apart.
 - **Vars and tools.** `outputs` and dataset `outputs` become the vars file that `proofstack run --vars` reads, and pinned tools come through `envstack exec`, which is how a plan runs locally with the same Hurl as CI (HONEY-181).
 - **One loop for an agent.** `envstack up` → `proofstack run` → evidence page → `envstack reset` → next plan, with `stack-debug` when anything fails. CI runs the same commands.
@@ -563,9 +603,9 @@ Envstack and Proofstack live in one repo but stay separate tools with separate C
 Shipped in the same Claude Code plugin as Proofstack's skills. The skills stay thin because the CLI explains itself:
 
 - **stack-up:** bring the stack up, read the report, fix what the report points at, and confirm every surface is healthy before any test runs.
-- **stack-debug:** when a check fails, read the failing part's logs, find the cause, fix it in the repo, the compose file or the stack file, and try again with a cap.
+- **stack-debug:** when a health check or a test fails, read the failing part's logs, find the cause, fix it in the repo, the compose file or the stack file, and try again with a cap.
 - **stack-init:** draft an `envstack.yaml` for a new repo with `envstack init`, then lint it and bring it up once.
-- **stack-data:** draft factories with `data infer`, trim them, build the datasets a set of requirements needs, and write the named checks.
+- **stack-data:** draft factories with `data infer`, trim them, and build the datasets a set of requirements needs.
 
 ## Repo layout
 
@@ -574,6 +614,7 @@ Envstack is part of the Proofstack repo, in its own folders. Only the new paths 
 ```
 cmd/envstack/                the CLI
 envstack/stackfile/          parse, validate, resolve ${...}, start order
+envstack/composegen/         presets and the generated compose file, write and eject
 envstack/docker/             find or start the daemon, proxy certificate, install hints
 envstack/compose/            compose project per instance: up --wait, ports, override file, logs, down
 envstack/proc/               host services: go build, run, restart, logs, pid tracking
@@ -586,8 +627,7 @@ envstack/tools/              pinned tools: fetch, checksum, cache
 envstack/store/              store adapters: postgres, aerospike, redis, pulsar, http, wiremock
 envstack/factory/            factories, traits, refs, sequences, seeded fake data, also-effects
 envstack/dataset/            datasets, outputs, reset points (Postgres templates), infer
-envstack/check/              named checks, native reads, the expectation layer
-schema/envstack/             stack.v1, report.v1, factory.v1, dataset.v1, check.v1 JSON Schemas
+schema/envstack/             stack.v1, report.v1, factory.v1, dataset.v1 JSON Schemas
 agents/claude-code/          the same plugin, plus stack-up, stack-debug, stack-init and stack-data
 examples/envstack/           small stacks, including kitchen-sink (every store at once)
 docs/envstack/               this design, and later the CLI reference
@@ -598,11 +638,12 @@ One Go module and one release: GoReleaser builds both binaries for macOS and Lin
 ## How we keep it honest
 
 - **The kitchen-sink stack:** a compose file with Postgres, Pulsar, Aerospike, Redis and WireMock, two small Go services that use all of them, a surface check that writes through one and reads back through the other, and a dataset whose factories touch every store. It runs on every PR.
-- **Store conformance:** every store adapter inserts, clears, reports its schema and answers checks with every expectation the same way, in CI.
+- **Store conformance:** every store adapter inserts, clears and reports its schema the same way, in CI.
+- **Both stack file modes:** the kitchen-sink stack runs once layered on its own compose file and once generated from presets, and both must give the same health report.
 - **Same seed, same data:** loading a dataset twice with the same seed gives identical rows; a golden test guards it. Resetting from the Postgres templates gives the same rows as a fresh load.
 - **Cloud sandbox as a test bed:** CI on GitHub's runners covers Docker that is already running; a scripted run in a cloud sandbox covers starting the daemon and the proxy certificate.
-- **Ad Tracer as the real user:** once M1 lands, Ad Tracer runs healthy from a cloud sandbox with Envstack; once M7 lands, its E2E job switches to Envstack and its plans keep passing.
-- **Proofstack on itself:** every ticket in the Envstack Linear project carries EARS requirements, and its plan and evidence pages get attached once the CLI can run them.
+- **Ad Tracer as the real user:** once M1 lands, Ad Tracer runs healthy from a cloud sandbox with Envstack; once M6 lands, its E2E job switches to Envstack and its plans keep passing.
+- **Proofstack on itself:** every Envstack ticket in the Proofstack Linear project carries EARS requirements, and its plan and evidence pages get attached once the CLI can run them.
 
 ## Milestones
 
@@ -613,9 +654,9 @@ One Go module and one release: GoReleaser builds both binaries for macOS and Lin
 | M2 | Health report | Readiness and surface checks, the JSON report with first-failure diagnosis and fixes, `health`, `restart`. |
 | M3 | Profiles, modes and service config | Modes per part (real, mock with WireMock, stub), profiles, the environment worked out from a plan's `requires`, generated config files with `config show`, `plan`; Ad Tracer runs as console-only and integration-only. |
 | M4 | Instances and reset | A Compose project per instance, `--ports auto`, locks, reset points with Postgres templates, `reset`. |
-| M5 | Data: stores, factories and datasets | Store adapters, factories with traits, refs, sequences, seeded fake data and `also`, datasets with outputs, `data load/make/snapshot/restore`, `data infer` from Postgres, the kitchen-sink stack and store conformance; Ad Tracer's console seeded from factories. |
-| M6 | Checks | Named checks with native reads for every store, the expectation layer, `check`, `data lint`. |
-| M7 | Proofstack integration | Vars, pinned tools and `exec`; `ensure` for plans that declare `requires`; `seed` and `data` steps in Proofstack; `environment` in evidence; Ad Tracer's E2E job runs on Envstack. |
+| M5 | Data: stores, factories and datasets | Store adapters, YAML factories with traits, refs, sequences, seeded fake data, `also` and `fn:`, datasets with outputs, `data load/make/snapshot/restore`, `data infer` from Postgres, the kitchen-sink stack and store conformance; Ad Tracer's console seeded from factories. |
+| M6 | Proofstack integration | Vars, including connection details for every store; pinned tools and `exec`; `ensure` for plans that declare `requires`; the `seed` step in Proofstack; `environment` in evidence; Ad Tracer's E2E job runs on Envstack. |
+| M7 | Generated compose file | Presets, the generated mode, `compose write` and `compose eject`, `init` for a repo with no compose file; the kitchen-sink stack passes in both modes. |
 | M8 | Skills and v0.1.0 | `init`, `guide`, `lint`, `mcp`, the four skills tried end to end, release pipeline. |
 | Later | Run without Docker | Dependencies as plain local processes for machines with no Docker at all. Only if a real machine needs it. |
 | Later | Store plugins | A JSON-over-stdin protocol for stores Envstack doesn't ship, with the same conformance suite. |
@@ -627,7 +668,7 @@ Justin asked for a deeper look on Dec 14. Testing in the cloud sandbox showed th
 - **Uses Compose** for every dependency, through the repo's own compose file, instead of Envstack's own recipes and two drivers.
 - **Runs the repo's Go services on the host**, which is faster to build and restart and avoids the proxy certificate inside image builds.
 - **Resets with Postgres template databases** instead of tagging every row with a run id.
-- **Uses each store's own queries** for checks, with one shared expectation layer, instead of a query language that compiles to every store.
+- **Uses each store's own queries** for checks, with one shared expectation layer, instead of a query language that compiles to every store. (Those checks have since moved to Proofstack; see Decided on Dec 14.)
 - **Cuts** the native driver, fetched server binaries, recipes, the recipe plugin protocol and the cross-store query language. Running without Docker and store plugins move to Later.
 
 The cost: Envstack needs Docker wherever it runs, which on a Mac means Docker Desktop, OrbStack or Colima.
@@ -636,26 +677,30 @@ The cost: Envstack needs Docker wherever it runs, which on a Mac means Docker De
 
 Justin added two things on Dec 14. His work repos keep connection details in a config folder with a `local.yaml`, and a test often needs only part of the system: one service alone, or two services with external APIs mocked and unused stores stubbed. And the environment should come from the Proofstack plan, so Envstack knows exactly what a test needs. That became Profiles, modes and service config, milestone M3, with the later milestones moved down one. Because the plan format is now shared, Justin also agreed to move Envstack into the Proofstack repo, as its own folder and command, and its tickets into the Proofstack Linear project.
 
+### Decided on Dec 14
+
+- **Checks moved to Proofstack.** Proofstack checks the stores after a test (HONEY-180, HONEY-209, HONEY-210); Envstack seeds data and hands over connection details. The old M6 Checks milestone is gone, so Proofstack integration is now M6.
+- **Factories in YAML,** with `fn:` as the escape hatch for computed values.
+- **Either stack file shape.** Layered on an existing compose file first (M1), and a generated compose file for repos without one (new M7).
+
 ## Open design questions
 
-1. **Stack file shape.** This doc proposes `envstack.yaml` beside the repo's compose file, which Envstack reads but never changes. The other way is for Envstack to generate the compose file from its own stack file, which is one file to learn but takes the compose file away from people who already use it.
-2. **Services on the host or in Compose too.** Host processes are proposed for speed. A repo that wants its services in containers can list them as dependencies instead, at the cost of image builds.
-3. **Factories in YAML or in code?** YAML keeps them readable for agents and lets one file serve any language. The cost is that complex generators need an escape hatch: the proposal is a `fn:` field that calls a small script. Go or TypeScript factory code is the other way.
-4. **Direct writes or the API by default?** `via: store` is fast and can build states the API can't reach; `via: api` runs the real rules. The proposal is store by default and API per factory, with `lint` warning when a store-made record breaks a rule the schema can see.
-5. **What a stub may be.** The proposal allows a config switch (`set`), a TCP listener that accepts and logs, and an HTTP listener that answers 200. A TCP stub can't answer a real protocol, so a client that sends a request at startup will fail on it; the switch is the safer choice wherever the service has one.
-6. **When a plan's scenarios disagree.** The proposal groups scenarios by environment and brings the stack to each shape in turn. The other way is to run the union of what every scenario needs once, which is faster but tests less precisely.
-7. **UI builds:** build once on `up` and serve the files from the Go service (Ad Tracer's plan), or run a dev server with hot reload. v0.1 builds once; a dev mode can follow.
+1. **Services on the host or in Compose too.** Host processes are proposed for speed. A repo that wants its services in containers can list them as dependencies instead, at the cost of image builds.
+2. **Direct writes or the API by default?** `via: store` is fast and can build states the API can't reach; `via: api` runs the real rules. The proposal is store by default and API per factory, with `lint` warning when a store-made record breaks a rule the schema can see.
+3. **What a stub may be.** The proposal allows a config switch (`set`), a TCP listener that accepts and logs, and an HTTP listener that answers 200. A TCP stub can't answer a real protocol, so a client that sends a request at startup will fail on it; the switch is the safer choice wherever the service has one.
+4. **When a plan's scenarios disagree.** The proposal groups scenarios by environment and brings the stack to each shape in turn. The other way is to run the union of what every scenario needs once, which is faster but tests less precisely.
+5. **UI builds:** build once on `up` and serve the files from the Go service (Ad Tracer's plan), or run a dev server with hot reload. v0.1 builds once; a dev mode can follow.
 
 ## Name
 
 **Envstack**, picked by Justin on Dec 14: the environment stack that sits beside Proofstack. Other ideas on the way: Rigstack and Proofbench. Not yet checked against npm or trademarks.
 
-## Decisions for you
+## Decisions
 
 1. ~~Name~~ **Decided Dec 14:** Envstack.
-1a. ~~Own repo or Proofstack's~~ **Decided Dec 14:** in the Proofstack repo, as its own folder and command, because the plan format is now shared.
-2. ~~Build on Compose or our own drivers~~ **Decided Dec 14:** lean on Compose.
-3. Stack file: `envstack.yaml` beside the compose file (proposed), or Envstack generates the compose file.
-4. Whether HONEY-180 (SQL checks in Proofstack) becomes the `data` step backed by Envstack, so one check works for every store, or stays a Postgres-only `sql` step inside Proofstack.
-5. Factories in YAML (proposed) or in code.
-6. Whether HONEY-181 moves into this project now or stays in Proofstack.
+2. ~~Own repo or Proofstack's~~ **Decided Dec 14:** in the Proofstack repo, as its own folder and command, because the plan format is now shared.
+3. ~~Build on Compose or our own drivers~~ **Decided Dec 14:** lean on Compose.
+4. ~~Stack file shape~~ **Decided Dec 14:** support either. Layered on the repo's compose file first; a generated compose file for repos without one.
+5. ~~Who checks the data after a test~~ **Decided Dec 14:** Proofstack (HONEY-180, HONEY-209, HONEY-210). Envstack seeds data and hands over the connection details.
+6. ~~Factories in YAML or code~~ **Decided Dec 14:** YAML, with `fn:` for computed values.
+7. Whether HONEY-181 (running plans locally) becomes an Envstack ticket or stays as it is in Proofstack. Left alone until Justin says.
