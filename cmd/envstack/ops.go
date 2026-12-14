@@ -15,6 +15,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/envstack/docker"
 	"github.com/JustinTurkaly/proofstack/envstack/health"
 	"github.com/JustinTurkaly/proofstack/envstack/instance"
+	"github.com/JustinTurkaly/proofstack/envstack/points"
 	"github.com/JustinTurkaly/proofstack/envstack/proc"
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 )
@@ -139,10 +140,16 @@ func (a *app) down(args []string) error {
 	if err := t.inst.Remove("vars.env"); err != nil {
 		return err
 	}
+	if !*keep {
+		// The Postgres copies went with the volumes.
+		if err := points.RemoveAll(t.inst.Path()); err != nil {
+			return err
+		}
+	}
 	return a.result(doc, func(w io.Writer) {
 		fmt.Fprintf(w, "Instance %s is down: %s stopped, Compose project %s.", *name, plural(len(doc.Stopped), "service"), doc.Compose)
 		if *keep {
-			fmt.Fprint(w, " Volumes kept.")
+			fmt.Fprint(w, " Volumes and saved points kept.")
 		}
 		fmt.Fprintln(w)
 	})

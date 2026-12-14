@@ -98,6 +98,10 @@ func (a *app) dispatch(args []string) error {
 		return a.health(args)
 	case "restart":
 		return a.restart(args)
+	case "reset":
+		return a.reset(args)
+	case "data":
+		return a.data(args)
 	case "plan":
 		return a.planCmd(args)
 	case "profiles":
@@ -118,8 +122,6 @@ func (a *app) dispatch(args []string) error {
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
 var planned = map[string]string{
-	"reset":   "M4 (instances and reset)",
-	"data":    "M5 (stores, factories and datasets)",
 	"ensure":  "M6 (Proofstack integration)",
 	"compose": "M7 (generated compose file)",
 	"init":    "M8 (skills and v0.1.0)",
@@ -147,13 +149,19 @@ Works now:
   envstack profiles                  the stack file's profiles and what each starts
   envstack config show NAME [--diff] the config file Envstack wrote for a service, or with
                                      --diff what changed from the committed one
-  envstack down [--keep-data]        stop the services and the instance's Compose project
+  envstack down [--keep-data]        stop the services and the instance's Compose project;
+                                     --keep-data keeps the volumes and the saved points
   envstack status                    what is running for an instance, every other instance,
                                      and what to run next
   envstack health                    check every part and surface again, restarting nothing;
                                      exits 1 when anything fails
   envstack restart NAME              build and start one host service again, then check it
                                      and every surface
+  envstack reset                     put every store back to the reset point that up saved
+                                     once the stack was healthy, then check it all again,
+                                     restarting nothing
+  envstack data snapshot NAME        save the stores as point NAME
+  envstack data restore NAME         put the stores back to point NAME, then check it all
   envstack logs NAME [--tail N]      one part's last log lines, container or host service
   envstack env [--format dotenv|json|shell]
                                      the healthy instance's outputs, for Proofstack or a shell
@@ -164,8 +172,7 @@ Works now:
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M4  reset
-  M5  data load|make|snapshot|restore|infer|lint
+  M5  data load|make|infer|lint
   M6  ensure
   M7  compose write|eject
   M8  init, lint, mcp

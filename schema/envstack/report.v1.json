@@ -28,6 +28,82 @@
       "type": "string",
       "description": "The service envstack restart started again, on a report from restart."
     },
+    "reset": {
+      "type": "object",
+      "description": "What reset, data snapshot or data restore did to each store, or what up did when it saved the reset point.",
+      "properties": {
+        "point": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "saved",
+            "restored"
+          ]
+        },
+        "took_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stores": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "description": "postgres, redis, wiremock, or a kind envstack can't save yet"
+              },
+              "state": {
+                "enum": [
+                  "saved",
+                  "restored",
+                  "not_reset",
+                  "failed"
+                ]
+              },
+              "databases": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "keys": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "closed_connections": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Connections envstack closed because they would have blocked the save or the restore."
+              },
+              "detail": {
+                "type": "string"
+              },
+              "fix": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "point",
+        "action",
+        "took_ms",
+        "stores"
+      ],
+      "additionalProperties": false
+    },
     "timings": {
       "type": "object",
       "description": "How long each layer took, in milliseconds.",

@@ -760,3 +760,13 @@ Justin added two things on Dec 14. His work repos keep connection details in a c
 5. ~~Who checks the data after a test~~ **Decided Dec 14:** Proofstack (HONEY-180, HONEY-209, HONEY-210). Envstack seeds data and hands over the connection details.
 6. ~~Factories in YAML or code~~ **Decided Dec 14:** YAML, with `fn:` for computed values.
 7. Whether HONEY-181 (running plans locally) becomes an Envstack ticket or stays as it is in Proofstack. Left alone until Justin says.
+
+Settled while building reset points (HONEY-199):
+
+- `up` saves point `reset` once every part is healthy, after the services start, so whatever they set up on start (migrations) is part of it. A point that already exists, as after `down --keep-data`, is kept. A failed save only warns, because the stack itself is fine.
+- Postgres: each user database is copied to `<db>__es_<point>` inside the same server with `CREATE DATABASE ... TEMPLATE`, so a restore is a file copy that takes well under a second for test-sized data. Connections to the database are refused and the open ones closed for the copy; the report counts them. The copies refuse connections, live in the same volume, and go when `down` removes the volumes. Names must fit Postgres's 63 bytes, so point names are 21 characters at most.
+- Redis: each key is saved with `DUMP` and its TTL to `.envstack/<instance>/points/<point>/`, and restored with `FLUSHDB` and `RESTORE ... REPLACE`.
+- WireMock mocks go back to their mapping files and lose their request log on restore.
+- Aerospike and Pulsar are listed as `not_reset` until datasets (M5) give them a way to load.
+- `reset`, `data snapshot` and `data restore` write the health report with a `reset` section, check every service and surface again, and restart nothing. A service has to open a new connection when its old one was closed; a pool does this by itself.
+- `down` without `--keep-data` forgets the points. `--keep-data` only keeps Postgres data in a named volume: an anonymous volume is replaced on the next `up`.

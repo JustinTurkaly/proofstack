@@ -539,6 +539,18 @@ func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan
 			failed = sv.Name
 		}
 	}
+	if failed == "" && s.savePoint(ctx, real) {
+		// Saving closed connections the services held: check that each
+		// opened a new one.
+		for i, sv := range real.Services {
+			if sv.Mode != stackfile.Real {
+				continue
+			}
+			if p := s.serviceCheck(ctx, sv, shownBy[sv.Name]); p.State != health.Healthy {
+				s.report.Services[i] = p
+			}
+		}
+	}
 	return s.finish(ctx, shown, real)
 }
 
@@ -733,6 +745,9 @@ func (s *starter) finish(ctx context.Context, shown, real *stackfile.Plan) error
 			healthy = false
 		}
 	}
+	if s.cmd != "" && s.report.Reset.Failed() {
+		healthy = false // a failed save at up only warns
+	}
 	if !s.tServices.IsZero() {
 		s.times.ServicesMS = time.Since(s.tServices).Milliseconds()
 	}
@@ -915,6 +930,7 @@ func printReport(w io.Writer, r *health.Report, inst *instance.Instance) {
 	}
 	section("Dependencies", r.Dependencies)
 	section("Services", r.Services)
+	printReset(w, r.Reset)
 	if len(r.Surfaces) > 0 {
 		fmt.Fprintln(w, "\nSurfaces:")
 		for _, sf := range r.Surfaces {
