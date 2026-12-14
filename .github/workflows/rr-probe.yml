@@ -1,0 +1,22 @@
+# Throwaway spike for HONEY-228: does rr record on a GitHub-hosted runner?
+# Lives only on this branch; never merged.
+name: rr probe
+on:
+  push:
+    branches: [spike/honey-228-rr-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          grep -m1 "model name" /proc/cpuinfo
+          cat /proc/sys/kernel/perf_event_paranoid
+          ls /sys/bus/event_source/devices/
+          sudo apt-get update -qq && sudo apt-get install -y -qq rr >/dev/null
+          rr --version
+          printf 'int main(){return 0;}\n' > h.c && gcc -o h h.c
+          sudo sysctl kernel.perf_event_paranoid=1
+          rr record ./h && echo "RR_OK" || echo "RR_FAILED"
