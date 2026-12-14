@@ -58,10 +58,13 @@ func fileName(sc plan.Scenario, n int, used map[string]bool) string {
 	return name
 }
 
-func metaComment(kind, id string, covers []string) string {
+func metaComment(kind, id string, covers []string, critical bool) string {
 	s := "# @" + kind + " " + id
 	if len(covers) > 0 {
 		s += " covers=" + strings.Join(covers, ",")
+	}
+	if critical {
+		s += " critical"
 	}
 	return s + "\n"
 }
@@ -77,7 +80,7 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 	var gaps []Gap
 	gap := func(step, msg string) { gaps = append(gaps, Gap{Scenario: sc.ID, Step: step, Message: msg}) }
 
-	b.WriteString(metaComment("scenario", sc.ID, sc.Covers))
+	b.WriteString(metaComment("scenario", sc.ID, sc.Covers, sc.Critical))
 	if !oneLine(sc.Title) || !oneLine(sc.Summary) {
 		gap("", "the title and summary must each be one line")
 	}
@@ -87,7 +90,7 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 	}
 	for _, st := range sc.Steps {
 		b.WriteString("\n")
-		b.WriteString(metaComment("step", st.ID, st.Covers))
+		b.WriteString(metaComment("step", st.ID, st.Covers, st.Critical))
 		if !oneLine(st.Name) {
 			gap(st.ID, "the step name must be one line")
 		}

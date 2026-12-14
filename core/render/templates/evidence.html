@@ -35,6 +35,10 @@ body{margin:0;background:#0B0D11;color:#E6E8EB;font:13px/1.45 system-ui,-apple-s
 .gaps{border-radius:10px;border:1px solid #5C4A1E;background:#1E1A12;padding:14px 18px}
 .gaps h2{margin:0 0 8px;font-size:14px;color:#F0C674}
 .gaps ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;color:#E3CFA0}
+.walk{border-radius:10px;border:1px solid #2A313C;background:#161B22;padding:14px 18px}
+.walk h2{margin:0 0 10px;font-size:14px}
+.walk img{display:block;max-width:100%;border-radius:6px;border:1px solid #2A313C}
+.walk p{margin:0;font-size:12px;color:#9AA3AF}.walk .note{margin-top:8px}
 .fails{border-radius:10px;border:1px solid #5C2B2B;background:#1E1416;padding:14px 18px}
 .fails h2{margin:0 0 8px;font-size:14px;color:#FFB4AE}
 .fails ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
@@ -120,8 +124,15 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
       </ol>
     </section>
     {{end}}
+    {{range .Recordings}}
+    <section class="walk" aria-label="Recorded walkthrough">
+      <h2>Recorded walkthrough</h2>
+      {{if .Src}}<img src="{{.Src}}" alt="A recording that scrolls through this page and opens the key steps">{{else if .Path}}<p>Saved as <span class="mono">{{.Path}}</span></p>{{end}}
+      {{if .Note}}<p class="note">{{.Note}}</p>{{end}}
+    </section>
+    {{end}}
     {{range .Scenarios}}
-    <section aria-label="{{.Title}}">
+    <section id="{{.Anchor}}" aria-label="{{.Title}}">
       <div class="sch">
         <span class="mark m-{{.Status}}" aria-label="{{.Status}}">{{sym .Status}}</span>
         <h2>{{.Title}}</h2>

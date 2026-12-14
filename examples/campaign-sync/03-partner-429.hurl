@@ -35,7 +35,7 @@ HTTP 202
 [Captures]
 job_id: jsonpath "$.job_id"
 
-# @step SC-3.3
+# @step SC-3.3 critical
 # Wait for it to complete after the retries
 GET {{base_url}}/v1/campaign-syncs/{{job_id}}
 Authorization: Bearer {{api_token}}

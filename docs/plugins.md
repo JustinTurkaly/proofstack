@@ -27,6 +27,8 @@ Proofstack runs the plugin once per subcommand. Input, when there is any, is one
 
 The schemas for both documents are in `schema/`.
 
+`proofstack-playwright` also answers `record`, which is not part of protocol 1: Proofstack calls it to film the evidence page for `run --record` (stdin `{"page", "out", "width", "height", "actions"}`, stdout `{"frames": [{"file", "ms"}]}`, exit 3 when the browser is missing). `PROOFSTACK_RECORDER` names another program that does the same.
+
 ## Exit codes and errors
 
 - Exit 0 with one JSON document on stdout: success. A run whose tests failed still exits 0; the failures are in the report.

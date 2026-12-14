@@ -49,6 +49,10 @@ func EvidencePage(r *run.Report, p *plan.Plan, gaps []string, dir string) ([]byt
 	return buf.Bytes(), nil
 }
 
+// ScenarioAnchor is the id the evidence page gives a scenario's section, so
+// a link or a recording can go straight to it.
+func ScenarioAnchor(id string) string { return "scenario-" + id }
+
 type evView struct {
 	Title, Ticket, Format, Commit, When, Duration string
 	Started                                       string // RFC 3339, for the page's meta tag
@@ -57,7 +61,15 @@ type evView struct {
 	Passed, Failed, Skipped, Errored, Total       int
 	Gaps                                          []string // coverage gaps against the spec
 	Failures                                      []evFailure
+	Recordings                                    []evRecording // walkthroughs of the whole run
 	Scenarios                                     []evScenario
+}
+
+// evRecording is a recorded walkthrough: shown in the page when it is a
+// GIF small enough to put in, otherwise named by its path.
+type evRecording struct {
+	Src        template.URL // a data: URI
+	Path, Note string
 }
 
 type evFailure struct {
@@ -65,6 +77,7 @@ type evFailure struct {
 }
 
 type evScenario struct {
+	Anchor                  string
 	Title, Status, Duration string
 	Passed, Total           int
 	Steps                   []evStep
@@ -110,6 +123,19 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 	}
 	v.Total = v.Passed + v.Failed + v.Errored + v.Skipped
 	v.Verdict = verdict(v)
+	for _, rec := range r.Recordings {
+		if rec.Scenario != "" {
+			continue // a scenario's own clip; shown with UI recordings (HONEY-179 R2)
+		}
+		er := evRecording{Path: rec.Path, Note: rec.Note}
+		if rec.Format == "gif" {
+			er.Src, _ = embedImage(dir, rec.Path)
+			if er.Src == "" && rec.Bytes > maxShot {
+				er.Note = strings.TrimSpace(er.Note + " It is too big to show in this page; open the file to watch it.")
+			}
+		}
+		v.Recordings = append(v.Recordings, er)
+	}
 	steps := map[string]plan.Step{}
 	if p != nil {
 		for _, sc := range p.Scenarios {
@@ -119,7 +145,7 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 		}
 	}
 	for _, sc := range r.Scenarios {
-		es := evScenario{Title: sc.Title, Status: sc.Status, Duration: dur(sc.DurationMs), Total: len(sc.Steps)}
+		es := evScenario{Anchor: ScenarioAnchor(sc.ID), Title: sc.Title, Status: sc.Status, Duration: dur(sc.DurationMs), Total: len(sc.Steps)}
 		var stoppedBy, stoppedByName string // the last step in this scenario that failed
 		for _, st := range sc.Steps {
 			s := evStep{ID: st.ID, Name: st.Name, Status: st.Status, Duration: dur(st.DurationMs), Tries: st.Tries, Error: st.Error}

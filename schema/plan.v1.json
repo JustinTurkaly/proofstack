@@ -112,6 +112,10 @@
             "$ref": "#/$defs/id"
           }
         },
+        "critical": {
+          "type": "boolean",
+          "description": "Recorded walkthroughs stop on this scenario and show it in full."
+        },
         "source": {
           "$ref": "#/$defs/source"
         },
@@ -155,6 +159,10 @@
           "items": {
             "$ref": "#/$defs/id"
           }
+        },
+        "critical": {
+          "type": "boolean",
+          "description": "Recorded walkthroughs stop on this step and show it in full."
         },
         "request": {
           "$ref": "#/$defs/request"

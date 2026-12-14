@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core"
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/render"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
@@ -260,9 +262,17 @@ func (a *app) run(args []string) error {
 	vars := fs.String("vars", "", "variables file (default: vars.env in the folder)")
 	commit := fs.String("commit", "", "commit under test, saved with the run")
 	htmlOut := fs.String("html", "", "also write the evidence page to this file")
+	recordAs := fs.String("record", "", "film a walkthrough of the evidence page as gif, mp4 or png (screenshots)")
+	recordMB := fs.Int("record-max-mb", int(record.DefaultMaxBytes>>20), "largest recording to keep, in MB; a bigger one is made smaller or dropped")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
+	}
+	if err := checkRecordFormat(*recordAs); err != nil {
+		return err
+	}
+	if *recordMB <= 0 {
+		return badInput("give --record-max-mb a whole number above 0", "--record-max-mb is %d", *recordMB)
 	}
 	var res *folderRun
 	var dir string
@@ -278,6 +288,9 @@ func (a *app) run(args []string) error {
 		}
 		mask.Errors(r)
 		res = &folderRun{report: r}
+		if *recordAs != "" {
+			return badInput("record a run of a test folder, not a JUnit report", "--record needs a test folder")
+		}
 		if *out == "" {
 			*out = filepath.Join(filepath.Dir(pos[0]), ".proofstack", "run.json")
 		}
@@ -292,7 +305,30 @@ func (a *app) run(args []string) error {
 			return err
 		}
 	}
-	b, err := json.MarshalIndent(res.report, "", "  ")
+	r := res.report
+	if *recordAs != "" && *htmlOut == "" {
+		*htmlOut = filepath.Join(dir, ".proofstack", "evidence.html")
+	}
+	var gaps []string
+	if *htmlOut != "" && dir != "" {
+		if gaps, err = gapsFor(dir, res.plan); err != nil {
+			// Still write the page, but don't let a missing gaps box read as full coverage.
+			fmt.Fprintf(a.log, "proofstack: could not check coverage for the evidence page: %v\n", err)
+		}
+	}
+	// The recording films the evidence page, then goes into it and the run.
+	// A recording that fails is part of the answer, not a second one.
+	var recErr *cliError
+	if *recordAs != "" {
+		err := writeEvidence(*htmlOut, r, res.plan, gaps, dir)
+		if err == nil {
+			err = recordWalkthrough(context.Background(), dir, *htmlOut, *recordAs, int64(*recordMB)<<20, r, res.plan)
+		}
+		if err != nil {
+			recErr = asCLIError(err)
+		}
+	}
+	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -302,18 +338,15 @@ func (a *app) run(args []string) error {
 	if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	r := res.report
 	failing := failingSteps(r)
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
+	if len(r.Recordings) > 0 {
+		doc["recordings"] = r.Recordings
+	}
+	if recErr != nil {
+		doc["recording_error"] = recErr
+	}
 	if *htmlOut != "" {
-		var gaps []string
-		if dir != "" {
-			gaps, err = gapsFor(dir, res.plan)
-		}
-		if err != nil {
-			// Still write the page, but don't let a missing gaps box read as full coverage.
-			fmt.Fprintf(a.log, "proofstack: could not check coverage for the evidence page: %v\n", err)
-		}
 		if err := writeEvidence(*htmlOut, r, res.plan, gaps, dir); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
 			fmt.Fprintf(a.log, "proofstack: could not write the evidence page: %v\n", err)
@@ -327,6 +360,12 @@ func (a *app) run(args []string) error {
 			r.Status, r.Summary.Passed, r.Summary.Failed, r.Summary.Skipped, r.Summary.Errored, *out)
 		if *htmlOut != "" {
 			fmt.Fprintf(w, "Wrote the evidence page to %s\n", *htmlOut)
+		}
+		for _, rec := range r.Recordings {
+			fmt.Fprintln(w, describeRecording(rec))
+		}
+		if recErr != nil {
+			fmt.Fprintf(w, "Could not record the walkthrough: %s\n  fix: %s\n", recErr.Message, recErr.Fix)
 		}
 		for _, f := range failing {
 			fmt.Fprintf(w, "  %s %s %s\n", f.Status, f.ID, f.Name)
@@ -346,6 +385,12 @@ func (a *app) run(args []string) error {
 	}
 	if r.Status != run.Passed {
 		return done(1)
+	}
+	// A run that passed but couldn't be recorded is still a failed command:
+	// whoever asked for the recording is waiting for it. The answer above
+	// already says why, so only the exit code is left.
+	if recErr != nil {
+		return done(recErr.Code)
 	}
 	return nil
 }

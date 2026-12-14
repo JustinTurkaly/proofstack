@@ -137,6 +137,7 @@
         },
         {
           "id": "SC-1.3",
+          "critical": true,
           "kind": "http",
           "name": "Check the campaign on the partner side",
           "request": {
@@ -352,6 +353,7 @@
         },
         {
           "id": "SC-3.3",
+          "critical": true,
           "kind": "http",
           "name": "Wait for it to complete after the retries",
           "request": {

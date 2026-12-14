@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,7 +21,8 @@ type publishPage struct {
 	LatestURL string `json:"latest_url"`
 }
 
-// publish copies plan and evidence pages into a static site folder.
+// publish copies plan and evidence pages, and recorded walkthroughs, into a
+// static site folder.
 func (a *app) publish(args []string) error {
 	fs := newFlags("publish")
 	site := fs.String("site", "site", "site folder to publish into")
@@ -31,11 +33,17 @@ func (a *app) publish(args []string) error {
 		return err
 	}
 	if len(files) == 0 {
-		return badInput("give the pages to publish, such as plan.html and evidence.html", "no pages given")
+		return badInput("give the pages to publish, such as plan.html and evidence.html, and any recordings", "no pages given")
 	}
 	var pages []publish.Page
 	var metas []render.Meta
+	var recordings []string
 	for _, f := range files {
+		ext := strings.ToLower(filepath.Ext(f))
+		if ext == ".gif" || ext == ".mp4" {
+			recordings = append(recordings, f) // read once the pages say when and what
+			continue
+		}
 		b, err := os.ReadFile(f)
 		if err != nil {
 			return badInput("check the path", "%v", err)
@@ -46,6 +54,26 @@ func (a *app) publish(args []string) error {
 		}
 		pages = append(pages, publish.Page{Source: f, Data: b, Meta: m})
 		metas = append(metas, m)
+	}
+	// A recording takes its time and title from the evidence page published
+	// with it, so it lists beside that run.
+	title, when := "Recorded walkthrough", time.Now().UTC().Format(time.RFC3339)
+	for _, m := range metas {
+		if m.Page == publish.KindEvidence {
+			title, when = "Walkthrough of "+m.Title, m.When
+			break
+		}
+	}
+	for _, f := range recordings {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return badInput("check the path", "%v", err)
+		}
+		pg, err := publish.Recording(f, b, title, when)
+		if err != nil {
+			return badInput("publish the GIF or MP4 that run --record wrote", "%v", err)
+		}
+		pages = append(pages, pg)
 	}
 	key, err := publish.TicketFor(*ticket, metas)
 	if errors.Is(err, publish.ErrMixedTickets) {

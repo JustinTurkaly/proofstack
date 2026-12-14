@@ -33,7 +33,7 @@ step_2() {
 }
 
 # step: SC-1.3 Check the campaign on the partner side
-# plan: {"id":"SC-1.3","kind":"http","name":"Check the campaign on the partner side","request":{"method":"GET","url":"{{base_url}}/v1/partner-campaigns/{{external_id}}","headers":[{"name":"Authorization","value":"Bearer {{api_token}}"}]},"expect":[{"subject":"status","op":"equals","value":200},{"subject":"json","path":"$.name","op":"equals","value":"Holiday Promo"},{"subject":"json","path":"$.daily_budget","op":"equals","value":500.0},{"subject":"json","path":"$.status","op":"equals","value":"ACTIVE"}]}
+# plan: {"id":"SC-1.3","kind":"http","name":"Check the campaign on the partner side","critical":true,"request":{"method":"GET","url":"{{base_url}}/v1/partner-campaigns/{{external_id}}","headers":[{"name":"Authorization","value":"Bearer {{api_token}}"}]},"expect":[{"subject":"status","op":"equals","value":200},{"subject":"json","path":"$.name","op":"equals","value":"Holiday Promo"},{"subject":"json","path":"$.daily_budget","op":"equals","value":500.0},{"subject":"json","path":"$.status","op":"equals","value":"ACTIVE"}]}
 step_3() {
 	ps_request 'GET' '{{base_url}}/v1/partner-campaigns/{{external_id}}' \
 		--header 'Authorization: Bearer {{api_token}}'

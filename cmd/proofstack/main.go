@@ -35,6 +35,7 @@ import (
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/backend"
+	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/spec"
 	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
@@ -284,6 +285,10 @@ func asCLIError(err error) *cliError {
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl (https://hurl.dev) and make sure hurl is on PATH"}
 	case errors.Is(err, curl.ErrNoTools):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install bash, curl and jq and make sure they are on PATH"}
+	case errors.Is(err, record.ErrNoPlayer):
+		return &cliError{Code: 3, Message: err.Error(), Fix: "install the Playwright adapter (adapters/playwright: npm ci, npx playwright install chromium) and put proofstack-playwright on PATH"}
+	case errors.Is(err, record.ErrNoFFmpeg):
+		return &cliError{Code: 3, Message: err.Error(), Fix: "install ffmpeg and make sure it is on PATH, or record with --record png"}
 	case errors.Is(err, backend.ErrToolMissing):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install what the plugin needs; the message says what"}
 	case errors.As(err, &pluginErr):

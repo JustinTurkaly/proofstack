@@ -46,8 +46,10 @@ type Scenario struct {
 	Title   string   `json:"title"`
 	Summary string   `json:"summary,omitempty"`
 	Covers  []string `json:"covers,omitempty"`
-	Source  *Source  `json:"source,omitempty"`
-	Steps   []Step   `json:"steps"`
+	// Critical marks a scenario a recorded walkthrough slows down on.
+	Critical bool    `json:"critical,omitempty"`
+	Source   *Source `json:"source,omitempty"`
+	Steps    []Step  `json:"steps"`
 }
 
 // Source points at where a scenario or step lives in a native file.
@@ -59,19 +61,21 @@ type Source struct {
 // Step is one action and what it should produce. Kind says which of
 // Request, UI, CLI, Wait or Native is set.
 type Step struct {
-	ID      string    `json:"id"`
-	Kind    string    `json:"kind"`
-	Name    string    `json:"name"`
-	Covers  []string  `json:"covers,omitempty"`
-	Request *Request  `json:"request,omitempty"`
-	UI      *UI       `json:"ui,omitempty"`
-	CLI     *CLI      `json:"cli,omitempty"`
-	Wait    *Wait     `json:"wait,omitempty"`
-	Native  *Native   `json:"native,omitempty"`
-	Expect  []Expect  `json:"expect,omitempty"`
-	Capture []Capture `json:"capture,omitempty"`
-	Retry   *Retry    `json:"retry,omitempty"`
-	Source  *Source   `json:"source,omitempty"`
+	ID     string   `json:"id"`
+	Kind   string   `json:"kind"`
+	Name   string   `json:"name"`
+	Covers []string `json:"covers,omitempty"`
+	// Critical marks a step a recorded walkthrough stops on and opens.
+	Critical bool      `json:"critical,omitempty"`
+	Request  *Request  `json:"request,omitempty"`
+	UI       *UI       `json:"ui,omitempty"`
+	CLI      *CLI      `json:"cli,omitempty"`
+	Wait     *Wait     `json:"wait,omitempty"`
+	Native   *Native   `json:"native,omitempty"`
+	Expect   []Expect  `json:"expect,omitempty"`
+	Capture  []Capture `json:"capture,omitempty"`
+	Retry    *Retry    `json:"retry,omitempty"`
+	Source   *Source   `json:"source,omitempty"`
 }
 
 // Pair is a name and value, kept in order (headers can repeat).

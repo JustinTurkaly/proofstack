@@ -5,7 +5,8 @@
 #     to production (https://PROJECT.pages.dev);
 #   - on every pull request, it deploys that PR's plan and evidence pages to a
 #     preview (https://pr-N.PROJECT.pages.dev) and posts the links on the PR,
-#     updating the same comment on each push.
+#     with a recorded walkthrough of the evidence page as a GIF, updating the
+#     same comment on each push.
 # It can also be started by hand (Actions > Publish to Cloudflare > Run
 # workflow). A Cloudflare Pages site, previews included, is public unless you
 # put Cloudflare Access in front of it (free for up to 50 people).
@@ -83,6 +84,11 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: adapters/playwright/package-lock.json
 
       - name: Build the CLI
         run: |
@@ -95,6 +101,13 @@ jobs:
           curl -fsSL -o /tmp/hurl.deb "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/hurl_${HURL_VERSION}_amd64.deb"
           sudo apt-get update -qq
           sudo apt-get install -y -qq /tmp/hurl.deb
+
+      # run --record films the evidence page in Chromium and makes a GIF with ffmpeg.
+      - name: Install the recorder
+        run: |
+          sudo apt-get install -y -qq ffmpeg
+          (cd adapters/playwright && npm ci && npm run build && npx playwright install --with-deps chromium)
+          echo "$PWD/adapters/playwright/bin" >> "$GITHUB_PATH"
 
       - name: Start the example's mock API
         run: |
@@ -122,9 +135,14 @@ jobs:
           mkdir -p out
           proofstack plan -o out/plan.html examples/campaign-sync
           code=0
-          proofstack run -o out/run.json --html out/evidence.html --commit "$COMMIT" examples/campaign-sync || code=$?
+          proofstack run -o out/run.json --html out/evidence.html --record gif --commit "$COMMIT" examples/campaign-sync || code=$?
+          # The recording is dropped, with a note in the run, when it is too big.
+          recording=()
+          if [ -f examples/campaign-sync/.proofstack/recordings/walkthrough.gif ]; then
+            recording=(examples/campaign-sync/.proofstack/recordings/walkthrough.gif)
+          fi
           # The JSON names each page's path in the site, for the links.
-          proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html | tee out/published.json
+          proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html "${recording[@]}" | tee out/published.json
           # every spec format by every test format, at /formats/
           rm -rf _site/formats
           PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1
@@ -180,10 +198,12 @@ jobs:
             echo "<!-- proofstack-pages -->"
             echo "### Proofstack pages"
             echo
-            jq -r --arg site "$SITE" '.pages[] | "- **\((.kind[0:1] | ascii_upcase) + .kind[1:])**: \($site)/\(.url)"' out/published.json
+            jq -r --arg site "$SITE" '.pages[] | select(.kind != "recording") | "- **\((.kind[0:1] | ascii_upcase) + .kind[1:])**: \($site)/\(.url)"' out/published.json
             echo "- **Ticket index**: $SITE/$(jq -r .index out/published.json)"
             echo "- **Every spec format by every test format**: $SITE/formats/"
             echo
+            # The walkthrough shows in the comment itself.
+            jq -r --arg site "$SITE" '.pages[] | select(.kind == "recording") | "<img src=\"\($site)/\(.url)\" alt=\"Recorded walkthrough of the evidence page\" width=\"720\">\n"' out/published.json
             if [ "${{ steps.site.outputs.code }}" = 0 ]; then echo "The run passed."; else echo "The run failed; the evidence page shows where."; fi
             echo "Built from ${COMMIT:0:7}."
           } > out/links.md
