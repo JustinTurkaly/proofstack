@@ -375,6 +375,14 @@ Settled while building it (HONEY-218):
 - A stub's keys are resolved and masked in `plan` like the stack file's own keys.
 - A config file outside the stack file's folder, or a `config:` block with no `file:`, is refused when the stack file loads.
 - Only `.yaml` and `.yml` files are written in v0.1. Any other config file is refused when the stack file loads, with exit 2 and the formats Envstack writes; a config file that isn't there is refused the same way.
+
+Settled while building instances (HONEY-198):
+
+- `up --ports auto` gives a host service that fixes `port:` a free port, and gives each compose dependency that fixes a host port every one of its container ports on 127.0.0.1 with a host port Compose picks. The instance's override file replaces the compose file's ports list with Compose's `!override` tag, since a plain list would be merged with the fixed one. The instance remembers that it was started this way, so `health` and `restart` resolve the same addresses.
+- The next `up` of an instance asks for the same ports again, host services' and Compose's, each for the same part, while it is free or still the instance's own and isn't a port the stack fixes; otherwise that part takes a new one. Without `--ports`, `up` keeps the mode the instance last used. The `!override` tag needs Docker Compose 2.24.4 or later.
+- `--instance auto` is the git worktree's folder name, lower-cased with anything but letters and digits turned into `-`, and is refused outside a git checkout. A name too long for 31 characters is cut and ends in a short hash of the worktree's path.
+- `up`, `down`, `restart` and `health` take the instance's lock and write who holds it into the lock file. A second command waits 3 seconds, then exits 2 naming the holder's process and command line. `ENVSTACK_LOCK_WAIT` changes the wait.
+- `status` lists every instance with a saved state beside the stack file, with whether it is up, whether it has free ports, and its addresses.
 - `config show` refuses with exit 2 a service with no `config:` block, or one whose file hasn't been written on that instance yet. `envstack init` drafts the `set` block by matching values in the config file (hosts, ports, URLs) against the dependencies it found. YAML comes first; JSON, TOML and `.env` files follow the same rules later.
 
 ## Health

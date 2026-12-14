@@ -1,0 +1,25 @@
+# The envstack instances example: a Redis whose compose file fixes host
+# port 16379 and a service that fixes port 18090. Two instances of it can
+# only run side by side with up --ports auto, which gives each part a free
+# port instead.
+version: 1
+name: instances
+compose: compose.yaml
+
+dependencies:
+  cache:
+    url: redis://${host}:${port.6379}
+
+services:
+  pinger:
+    go: ./cmd/pinger
+    port: 18090
+    needs: [cache]
+    env:
+      ADDR: "127.0.0.1:${port}"
+      REDIS_ADDR: "${host}:${cache.port.6379}"
+    ready: { http: /healthz }
+
+outputs:
+  pinger_url: ${pinger.url}
+  cache_url: ${cache.url}

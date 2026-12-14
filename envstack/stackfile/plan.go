@@ -29,6 +29,11 @@ type PlanOptions struct {
 	// Plan uses the fixed ports in the compose file and marks the rest as
 	// picked at start.
 	PublishedPort func(dep string, container int) (int, bool)
+	// AutoPorts gives every part a free port, fixed ones included, so
+	// two instances of one stack can run side by side. Compose
+	// dependencies then get their host ports from Compose; the
+	// instance's override file clears the fixed ones.
+	AutoPorts bool
 	// LookupEnv reads ${env.NAME}; default os.LookupEnv.
 	LookupEnv func(string) (string, bool)
 	// Reveal keeps secret-looking values in the plan. Only the code that
@@ -215,6 +220,9 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 		s := f.Services[n]
 		ps := &PlannedService{Name: n, Step: steps[n], Mode: ch.Mode, Reason: ch.Reason, Dir: ".", Needs: append([]string{}, s.Needs...),
 			BuildFirst: s.BuildFirst, Env: map[string]string{}, Port: s.Port, PortFixed: s.Port != 0}
+		if o.AutoPorts {
+			ps.Port, ps.PortFixed = 0, false
+		}
 		switch ch.Mode {
 		case Mock:
 			ps.Mock, ps.Needs, ps.BuildFirst, ps.Port, ps.PortFixed = f.MockDir(n), nil, nil, 0, false
@@ -406,9 +414,12 @@ func (r *resolver) depPort(dep string, container int, mode string) (int, error) 
 		}
 	}
 	if cs := r.f.ComposeServices[dep]; cs != nil {
+		if r.o.AutoPorts {
+			return 0, nil // the override clears the fixed port; Compose picks one
+		}
 		return cs.Ports[container], nil // 0: Compose picks it at start
 	}
-	if p := r.f.FixedDepPort(dep, container); p != 0 {
+	if p := r.f.FixedDepPort(dep, container); p != 0 && !r.o.AutoPorts {
 		return p, nil
 	}
 	if mode == "mock" || r.f.Generated() {

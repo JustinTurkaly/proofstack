@@ -5,24 +5,23 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/envstack/instance"
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 )
-
-var reInstance = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 
 // up starts the stack, or with --dry-run checks the stack file and the
 // compose files and prints the resolved plan.
 func (a *app) up(args []string) error {
 	fs := newFlags("up")
 	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	instance := fs.String("instance", "main", "the instance name; each instance gets its own Compose project")
+	instName := fs.String("instance", "main", "the instance name, or auto to name it after the git worktree; each instance gets its own Compose project")
 	dry := fs.Bool("dry-run", false, "check the files and print what up would start, without starting anything")
 	wait := fs.Duration("wait", 5*time.Minute, "how long Compose may take to make the dependencies ready")
+	portsMode := fs.String("ports", "", "fixed keeps the ports the stack and compose files fix; auto gives every part a free port, so instances run side by side (default: what the instance last used, else fixed)")
 	ef := addEnvFlags(fs)
 	pos, err := a.flags(fs, args)
 	if err != nil {
@@ -31,9 +30,13 @@ func (a *app) up(args []string) error {
 	if len(pos) > 0 {
 		return badInput("up takes flags only; run envstack up -h", "up doesn't take %q", pos[0])
 	}
-	if !reInstance.MatchString(*instance) {
-		return badInput("use lower case letters, digits and -, starting with a letter, 31 at most", "instance %q isn't a usable name", *instance)
+	if *instName, err = instanceName(*instName, *file); err != nil {
+		return err
 	}
+	if *portsMode != "" && *portsMode != "fixed" && *portsMode != "auto" {
+		return badInput("use --ports fixed or --ports auto", "--ports %q isn't fixed or auto", *portsMode)
+	}
+	auto := *portsMode == "auto"
 	if *wait <= 0 {
 		return badInput("use a positive duration, like --wait 5m", "--wait %s isn't a usable time", *wait)
 	}
@@ -45,10 +48,15 @@ func (a *app) up(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !*dry {
-		return a.startStack(f, *instance, *wait, env)
+	if *portsMode == "" {
+		if st, err := instance.New(f.Dir, *instName).LoadState(); err == nil && st != nil && st.AutoPorts {
+			auto = true
+		}
 	}
-	p, err := f.Plan(stackfile.PlanOptions{Instance: *instance, FreePort: freePorts(f), Env: env})
+	if !*dry {
+		return a.startStack(f, *instName, *wait, env, auto)
+	}
+	p, err := f.Plan(stackfile.PlanOptions{Instance: *instName, FreePort: freePorts(f, nil, nil), Env: env, AutoPorts: auto})
 	if err != nil {
 		return err
 	}
@@ -64,26 +72,47 @@ func (a *app) up(args []string) error {
 
 // freePorts returns a picker that hands out free host ports, never the
 // same one twice and never one the stack fixes.
-func freePorts(f *stackfile.File) func() (int, error) {
+//
+// prev are the ports an earlier up of the instance picked, in the order
+// the plan asked for them: the Nth call gets the Nth again while it's
+// free. reserve are ports never to hand out, such as the ones Compose
+// published for the instance last time.
+func freePorts(f *stackfile.File, prev, reserve []int) func() (int, error) {
 	taken := map[int]bool{}
+	for _, p := range append(append([]int{}, prev...), reserve...) {
+		taken[p] = true
+	}
+	call := 0
+	fixed := map[int]int{}
 	for _, s := range f.Services {
 		if s.Port != 0 {
 			taken[s.Port] = true
+			fixed[s.Port]++
 		}
 	}
 	for _, c := range f.ComposeServices {
 		for _, h := range c.Ports {
 			taken[h] = true
+			fixed[h]++
 		}
 	}
 	for n := range f.Dependencies {
 		for _, c := range f.DepPorts(n) {
 			if h := f.FixedDepPort(n, c); h != 0 {
 				taken[h] = true
+				fixed[h]++
 			}
 		}
 	}
 	return func() (int, error) {
+		if call < len(prev) {
+			p := prev[call]
+			call++
+			if fixed[p] == 0 && portFree(p) {
+				return p, nil // still reserved in taken
+			}
+			delete(taken, p) // its slot is done; free for others now
+		}
 		for i := 0; i < 50; i++ {
 			l, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
@@ -196,4 +225,14 @@ func plural(n int, word string) string {
 		return "1 " + word
 	}
 	return fmt.Sprintf("%d %ss", n, word)
+}
+
+// portFree reports whether nothing listens on 127.0.0.1:p.
+func portFree(p int) bool {
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p))
+	if err != nil {
+		return false
+	}
+	l.Close()
+	return true
 }

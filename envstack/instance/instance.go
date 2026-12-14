@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 )
 
@@ -64,6 +66,11 @@ type State struct {
 	// Ports are the free ports up picked, in the order the plan asked
 	// for them, so health and restart resolve the same plan again.
 	Ports []int `json:"ports,omitempty"`
+	// AutoPorts is up --ports auto: fixed ports were swapped for free
+	// ones. Published is the host port Compose gave each dependency's
+	// container port, so the next up asks for the same ones again.
+	AutoPorts bool                      `json:"auto_ports,omitempty"`
+	Published map[string]map[string]int `json:"published,omitempty"`
 	// Mocks maps each mock's Compose service to the part it stands in
 	// for; Stubs maps each stub listener to the log of what callers sent.
 	Mocks map[string]string `json:"mocks,omitempty"`
@@ -165,15 +172,23 @@ func writeFile(path string, b []byte, mode os.FileMode) error {
 }
 
 // LockedError is another envstack command holding the instance.
-type LockedError struct{ Instance string }
+type LockedError struct {
+	Instance string
+	Holder   string // what the lock file says holds it: pid and command
+}
 
 func (e *LockedError) Error() string {
+	if e.Holder != "" {
+		return "another envstack command is changing instance " + e.Instance + ": " + e.Holder
+	}
 	return "another envstack command is changing instance " + e.Instance
 }
 
 // Lock takes the instance's lock, waiting up to wait for another command
-// to finish. Call the returned function to let go.
-func (i *Instance) Lock(wait time.Duration) (func(), error) {
+// to finish, and writes holder (such as "pid 4242, envstack up") into the
+// lock file so a refused command can name it. Call the returned function
+// to let go.
+func (i *Instance) Lock(wait time.Duration, holder string) (func(), error) {
 	if err := os.MkdirAll(i.Path(), 0o755); err != nil {
 		return nil, err
 	}
@@ -189,12 +204,38 @@ func (i *Instance) Lock(wait time.Duration) (func(), error) {
 			return nil, err
 		}
 		if ok {
-			return func() { unlock(f); f.Close() }, nil
+			if err := f.Truncate(0); err == nil {
+				_, _ = f.WriteAt([]byte(holder+"\n"), 0)
+			}
+			return func() { _ = f.Truncate(0); unlock(f); f.Close() }, nil
 		}
 		if time.Now().After(deadline) {
+			b, _ := os.ReadFile(i.Path("lock"))
 			f.Close()
-			return nil, &LockedError{Instance: i.Name}
+			return nil, &LockedError{Instance: i.Name, Holder: strings.TrimSpace(string(b))}
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// List names the instances that have a saved state under dir's
+// .envstack folder, sorted.
+func List(dir string) ([]string, error) {
+	es, err := os.ReadDir(filepath.Join(dir, Root))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range es {
+		if e.IsDir() {
+			if _, err := os.Stat(filepath.Join(dir, Root, e.Name(), "state.json")); err == nil {
+				out = append(out, e.Name())
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }
