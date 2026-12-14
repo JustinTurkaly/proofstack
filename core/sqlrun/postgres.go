@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"net/netip"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -121,7 +123,13 @@ func toJSON(v any) any {
 	case nil, string, bool, float64:
 		return x
 	case float32:
-		return float64(x)
+		// A real column: its shortest decimal, so 0.1 stays 0.1 and is
+		// not widened to 0.10000000149011612.
+		f := float64(x)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return f
+		}
+		return json.Number(strconv.FormatFloat(f, 'g', -1, 32))
 	case int8, int16, int32, int64, int, uint32, uint64:
 		// Kept exact: a bigint past 2^53 would round as a float64.
 		return json.Number(fmt.Sprint(x))

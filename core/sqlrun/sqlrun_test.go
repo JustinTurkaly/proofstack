@@ -256,3 +256,32 @@ func TestSecretNumbersInCaptures(t *testing.T) {
 		t.Errorf("a duration was masked: %+v", r.Scenarios[0].Steps[1])
 	}
 }
+
+// A number captured from a secret-named column stays hidden in the steps
+// that use it later.
+func TestSecretNumberHiddenWhenUsedLater(t *testing.T) {
+	rows := &Rows{Columns: []string{"id", "auth_code"}, Values: [][]any{{json.Number("7"), json.Number("482913")}}}
+	mask := run.NewMasker(nil)
+	first := step([]plan.Expect{{Subject: "row_count", Op: "equals", Value: json.RawMessage(`1`)}},
+		[]plan.Capture{{Name: "code", Subject: "row", Row: intp(0), Column: "auth_code"}})
+	_, raw := Step(context.Background(), first, map[string]string{"db": conn, "who": "Kit"}, mask, fixed(rows, nil))
+	if raw["code"] != "482913" {
+		t.Fatalf("raw code %q", raw["code"])
+	}
+	later := plan.Step{ID: "S.2", Name: "use", Kind: plan.KindSQL,
+		SQL:    &plan.SQL{Connection: "db", Query: "select $1::int as n", Params: []json.RawMessage{json.RawMessage(`"{{code}}"`)}},
+		Expect: []plan.Expect{{Subject: "row", Row: intp(0), Column: "n", Op: "equals", Value: json.RawMessage(`482913`)}}}
+	echo := &Rows{Columns: []string{"n"}, Values: [][]any{{json.Number("482913")}}}
+	out, _ := Step(context.Background(), later, map[string]string{"db": conn, "code": raw["code"]}, mask, fixed(echo, nil))
+	r := &run.Report{Schema: run.Schema, Scenarios: []run.Scenario{{ID: "S", Steps: []run.Step{out, {ID: "T", DurationMs: 482913}}}}}
+	if err := mask.Report(r); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(r.Scenarios[0].Steps[0])
+	if strings.Contains(string(b), "482913") {
+		t.Errorf("the captured secret shows in a later step: %s", b)
+	}
+	if r.Scenarios[0].Steps[1].DurationMs != 482913 {
+		t.Error("a duration equal to the secret was masked")
+	}
+}

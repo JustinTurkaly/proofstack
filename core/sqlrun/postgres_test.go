@@ -130,3 +130,20 @@ func TestPostgresBigintsStayExact(t *testing.T) {
 		t.Errorf("the exact bigint did not match: %+v", res)
 	}
 }
+
+// A real (float4) column compares by its shortest decimal, as written.
+func TestPostgresRealComparesAsWritten(t *testing.T) {
+	db := testDB(t)
+	r, err := Postgres(context.Background(), db, "select 0.1::float4 as r, 0.1::float8 as d", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range []string{"r", "d"} {
+		for op, want := range map[string]string{"equals": run.Passed, "at_most": run.Passed, "greater_than": run.Failed} {
+			res := Expect(plan.Expect{Subject: "row", Row: intp(0), Column: col, Op: op, Value: json.RawMessage(`0.1`)}, r, run.NewMasker(nil))
+			if res.Status != want {
+				t.Errorf("%s %s 0.1: %s (actual %s)", col, op, res.Status, res.Actual)
+			}
+		}
+	}
+}

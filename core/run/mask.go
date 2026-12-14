@@ -97,16 +97,97 @@ func (m *Masker) Errors(r *Report) {
 }
 
 // Report masks secrets anywhere in a report another program wrote, such as
-// a plugin, which may not know which values are secret.
+// a plugin, which may not know which values are secret. Only the report's
+// text is searched for secret values, so a secret that happens to be a
+// number can't mask a duration or a count, or break the report's JSON.
+// Inside an expected or actual value, a number equal to a secret is masked.
 func (m *Masker) Report(r *Report) error {
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
+	v, err := decodeNumbers(b)
+	if err != nil {
+		return err
+	}
+	b, err = json.Marshal(m.walk(v, false))
+	if err != nil {
+		return err
+	}
 	var out Report
-	if err := json.Unmarshal([]byte(m.Text(string(b))), &out); err != nil {
+	if err := json.Unmarshal(b, &out); err != nil {
 		return err
 	}
 	*r = out
 	return nil
+}
+
+// JSON masks a JSON value, such as an expect's expected or actual value:
+// secrets in its strings, the values of keys named like secrets, and
+// numbers equal to a secret. Text that isn't JSON is masked as text.
+func (m *Masker) JSON(raw string) json.RawMessage {
+	v, err := decodeNumbers([]byte(raw))
+	if err != nil {
+		return JSONValue(m.Text(raw))
+	}
+	b, err := json.Marshal(m.walk(v, true))
+	if err != nil {
+		return JSONValue(m.Text(raw))
+	}
+	return b
+}
+
+var reSecretKey = regexp.MustCompile(`(?i)(token|secret|passw(or)?d|api[_-]?key|authorization|credential|private[_-]?key)`)
+
+func decodeNumbers(b []byte) (any, error) {
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// walk masks a decoded JSON value. inValue is true inside a value a test
+// compared (expected or actual), where a number can be a secret.
+func (m *Masker) walk(v any, inValue bool) any {
+	switch x := v.(type) {
+	case string:
+		return m.Text(x)
+	case json.Number:
+		if inValue && m.has(string(x)) {
+			return Masked
+		}
+		return x
+	case []any:
+		for i := range x {
+			x[i] = m.walk(x[i], inValue)
+		}
+		return x
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			child := inValue || k == "expected" || k == "actual"
+			switch val.(type) {
+			case string, json.Number:
+				if reSecretKey.MatchString(k) {
+					out[m.Text(k)] = Masked
+					continue
+				}
+			}
+			out[m.Text(k)] = m.walk(val, child)
+		}
+		return out
+	}
+	return v
+}
+
+func (m *Masker) has(s string) bool {
+	for _, v := range m.values {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }

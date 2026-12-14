@@ -289,7 +289,7 @@ func subject(subj string, row *int, column string, rows *Rows) (any, error) {
 func Expect(e plan.Expect, rows *Rows, mask *run.Masker) run.ExpectResult {
 	res := run.ExpectResult{Subject: e.Subject, Name: e.Name, Path: describeWhere(e.Row, e.Column), Op: e.Op}
 	if len(e.Value) > 0 {
-		res.Expected = run.JSONValue(mask.Text(string(e.Value)))
+		res.Expected = mask.JSON(string(e.Value))
 	}
 	val, err := subject(e.Subject, e.Row, e.Column, rows)
 	if err != nil {
@@ -303,7 +303,7 @@ func Expect(e plan.Expect, rows *Rows, mask *run.Masker) run.ExpectResult {
 	}
 	res.Message = mask.Text(r.Message)
 	if len(r.Actual) > 0 {
-		res.Actual = run.JSONValue(mask.Text(string(r.Actual)))
+		res.Actual = mask.JSON(string(r.Actual))
 		if secretWhere(e.Column, rows) && e.Op != "count" && e.Op != "is_empty" {
 			res.Actual = run.JSONValue(`"` + run.Masked + `"`)
 		}
@@ -353,18 +353,24 @@ func Capture(cs []plan.Capture, rows *Rows, mask *run.Masker) ([]run.Captured, m
 		s := Text(val)
 		raw[c.Name] = s
 		hidden := secretWhere(c.Column, rows)
-		// Only text is added to the mask: masking a number such as 1042
-		// would also cut it out of every duration and count in the report.
-		if _, isText := val.(string); isText && (run.SecretName(c.Name) || hidden) {
+		// The raw value goes on to later steps, so it joins the mask and is
+		// hidden wherever it is filled in. A number is safe to add: the
+		// report masks numbers only inside compared values.
+		if _, isBool := val.(bool); !isBool && (run.SecretName(c.Name) || hidden) {
 			mask.Add(s)
+		}
+		if c.Column == "" && c.Subject == "row" {
+			addSecretCells(val, mask)
 		}
 		v, masked := mask.Value(c.Name, s)
 		switch {
 		case hidden:
 			v, masked = run.Masked, true
-		case c.Column == "" && c.Subject == "row":
-			// A whole row: hide the cells of its secret-named columns.
-			v = string(hideSecretKeys(json.RawMessage(v)))
+		case c.Column == "" && c.Subject == "row" && !run.SecretName(c.Name):
+			// A whole row: mask it as JSON, so it stays an object, and
+			// hide the cells of its secret-named columns.
+			v = string(hideSecretKeys(mask.JSON(s)))
+			masked = v != s
 		}
 		out = append(out, run.Captured{Name: c.Name, Value: v, Masked: masked})
 	}
@@ -422,13 +428,34 @@ func hideSecretColumns(rows *Rows, mask *run.Masker) {
 			continue
 		}
 		for _, r := range rows.Values {
-			// Strings only: masking a number or true everywhere in the
-			// report would hide unrelated values and break its JSON.
+			// Text and numbers, not true or false or NULL: the report
+			// masks numbers only inside compared values, so a numeric
+			// secret can't hide a duration or break the JSON.
 			if k < len(r) {
-				if v, ok := r[k].(string); ok {
-					mask.Add(v)
+				switch v := r[k].(type) {
+				case nil, bool:
+				default:
+					mask.Add(Text(v))
 				}
 			}
+		}
+	}
+}
+
+// addSecretCells adds the secret-named cells of a captured whole row to
+// the mask, so later steps that use the row don't show them.
+func addSecretCells(row any, mask *run.Masker) {
+	obj, ok := row.(map[string]any)
+	if !ok {
+		return
+	}
+	for k, v := range obj {
+		switch v.(type) {
+		case nil, bool:
+			continue
+		}
+		if run.SecretName(k) {
+			mask.Add(Text(v))
 		}
 	}
 }
