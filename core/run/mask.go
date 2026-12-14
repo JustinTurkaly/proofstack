@@ -223,7 +223,7 @@ func (m *Masker) walk(v any, inValue bool) any {
 		out := make(map[string]any, len(x))
 		for k, val := range x {
 			if !inValue && machineKeys[k] {
-				out[k] = val // times, hashes and commits never hold a secret
+				out[k] = val // times, hashes, commits and plan ids never hold a secret
 				continue
 			}
 			child := inValue || k == "expected" || k == "actual"
@@ -241,8 +241,8 @@ func (m *Masker) walk(v any, inValue bool) any {
 	return v
 }
 
-// machineKeys are report fields a tool writes, never a test's data.
-var machineKeys = map[string]bool{"started_at": true, "hash": true, "commit": true, "schema": true}
+// machineKeys are report fields a tool or the plan writes, never a test's data.
+var machineKeys = map[string]bool{"started_at": true, "hash": true, "commit": true, "schema": true, "id": true}
 
 func (m *Masker) has(s string) bool {
 	for _, v := range m.numbers {

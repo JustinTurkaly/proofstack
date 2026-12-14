@@ -433,7 +433,7 @@ func hideSecretColumns(rows *Rows, mask *run.Masker) {
 			// the mask only when a capture hands it to later steps.
 			if k < len(r) {
 				if v, ok := r[k].(string); ok {
-					mask.Add(v)
+					mask.AddNumber(v)
 				}
 			}
 		}
