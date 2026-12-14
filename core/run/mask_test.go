@@ -25,6 +25,14 @@ func TestMasker(t *testing.T) {
 	if got, masked := m.Value("campaign_id", "cmp_1"); masked || got != "cmp_1" {
 		t.Errorf("plain capture: %q %v", got, masked)
 	}
+	// R5: a password inside a URL never shows, even one no var named.
+	got := m.Text(`{"db":"postgres://notes:notes-pw-212@127.0.0.1:5432/notes?sslmode=disable"}`)
+	if strings.Contains(got, "notes-pw-212") || !strings.Contains(got, "postgres://notes:"+Masked+"@127.0.0.1:5432/notes") {
+		t.Errorf("URL password kept: %s", got)
+	}
+	if got := m.Text("see http://example.com:8080/a and mailto:x@y.z"); got != "see http://example.com:8080/a and mailto:x@y.z" {
+		t.Errorf("URL with no password changed: %s", got)
+	}
 	if got := m.Text("abc is short"); got != "abc is short" {
 		t.Errorf("short values must not be masked: %s", got)
 	}
