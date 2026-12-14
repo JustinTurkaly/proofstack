@@ -431,7 +431,10 @@ jobs:
           proofstack lint "$d/curl"
           proofstack emit --to curl -o /tmp/envstack-kitchen "$d/ir/plan.json"
           diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-kitchen
-          proofstack run -o out/run-envstack-kitchen.json --html out/evidence-envstack-kitchen.html --commit "$GITHUB_SHA" "$d/curl"
+          # Pulsar and Aerospike take a while to pull and start the first
+          # time, so pull ahead and give each command longer than 30 s.
+          docker compose -f "$d/stack/compose.yaml" pull --quiet
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-envstack-kitchen.json --html out/evidence-envstack-kitchen.html --commit "$GITHUB_SHA" "$d/curl"
           proofstack validate out/run-envstack-kitchen.json
           test "$(jq -r .status out/run-envstack-kitchen.json)" = passed
           proofstack plan -o out/plan-envstack-kitchen.html "$d/curl"
