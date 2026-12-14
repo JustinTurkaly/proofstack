@@ -74,7 +74,7 @@ Envstack supports two ways to describe a stack (decided by Justin on Dec 14: sup
 - **Layered on a compose file** (the default, and built first). The repo keeps its own compose file for databases, brokers and mocks, and `envstack.yaml` sits beside it and adds only what Compose lacks: the repo's own services, profiles and modes, config files, surfaces, seed data and outputs. Envstack reads the compose file but never changes it, so people who already run `docker compose up` keep doing so.
 - **Generated compose file**, for a repo that has none. The stack file defines the dependencies itself and Envstack writes the compose file from it. See Generating the compose file, below.
 
-The stack file says which way it works: a `compose:` key means layered; dependencies with `image:` or `preset:` and no `compose:` key mean generated. `lint` stops on a file that mixes the two.
+The stack file says which way it works: a `compose:` key means layered (one file, or a list such as `[compose.yaml, compose.override.yaml]`, merged the way `docker compose -f` merges them); dependencies with `image:` or `preset:` and no `compose:` key mean generated. `lint` stops on a file that mixes the two.
 
 Ad Tracer already has a compose file, so its stack file is layered and would look like this:
 
@@ -157,7 +157,7 @@ outputs:
 
 Ad Tracer's compose file already has healthchecks on every service and a `pulsar-init` container that creates the tenant, namespaces, retention and topics, so it needs no change. The services and ports above are Ad Tracer's real ones (console 8081, integration 8082, platformsim 8090 and web 8080 when fixed); the smoke Hurl files are illustrative. When Ad Tracer's platform mocks move to WireMock (HONEY-131), `platformsim` becomes a `platforms` dependency in the compose file, which is what the WireMock examples below assume.
 
-A repo with no compose file can let `envstack init` draft a small one from a list of images, so the shape stays the same.
+A repo with no compose file can let `envstack init` draft a stack file in the generated mode, with presets for its dependencies, so the shape stays the same.
 
 
 ### Generating the compose file
@@ -411,7 +411,7 @@ Built for agents first, with the same rules as Proofstack: `--json` on every com
 | `envstack data snapshot [NAME]` / `data restore [NAME]` | Save the current data as a named reset point, or go back to one. |
 | `envstack data infer` / `data lint` | Draft factories from the live schemas; flag factories that no longer match them. |
 | `envstack ensure --requires JSON` | What Proofstack calls: bring up what is missing, load the dataset, return the vars. |
-| `envstack init` | Draft an `envstack.yaml` from the compose file, `cmd/` folders and `.env` files; with no compose file, draft one with presets for the generated mode. |
+| `envstack init` | Draft an `envstack.yaml` from the compose files, config files, `cmd/` folders, Makefiles, Dockerfiles and `.env` examples; with no compose file, in the generated mode with presets. With `--json` it also returns what it found, each item with the file and line that suggested it. |
 | `envstack compose write` / `compose eject` | Write `compose.envstack.yaml` from the stack file; or hand it over to the repo and switch to the layered mode. |
 | `envstack lint` / `envstack schema` / `envstack guide` | Check the stack file, print its schema, print a short how-to for agents. |
 | `envstack mcp` | Serve the commands as MCP tools. |
@@ -604,8 +604,20 @@ Shipped in the same Claude Code plugin as Proofstack's skills. The skills stay t
 
 - **stack-up:** bring the stack up, read the report, fix what the report points at, and confirm every surface is healthy before any test runs.
 - **stack-debug:** when a health check or a test fails, read the failing part's logs, find the cause, fix it in the repo, the compose file or the stack file, and try again with a cap.
-- **stack-init:** draft an `envstack.yaml` for a new repo with `envstack init`, then lint it and bring it up once.
+- **stack-onboard:** set a new repo up for Envstack from nothing, and keep at it until the stack is healthy. See Onboarding a new repo, below.
 - **stack-data:** draft factories with `data infer`, trim them, and build the datasets a set of requirements needs.
+
+### Onboarding a new repo
+
+Asked for by Justin on Dec 14 (HONEY-220): point an agent at a repo that has never seen Envstack, and it works out the setup on its own, tries to start everything, fixes its own setup until the stack is healthy, and leaves the repo ready for Envstack and Proofstack from then on. The `stack-onboard` skill does this, using only Envstack commands:
+
+1. **Read the repo.** `envstack init --json` looks at the compose files (with any override file), config files such as `config/local.yaml`, Go main packages under `cmd/`, Makefiles, Dockerfiles and `.env` examples. It drafts `envstack.yaml` and returns what it found: dependencies, services, config files, ports, health endpoints and the variables they read, each with the file and line that suggested it. With a compose file it drafts the layered mode; without one, the generated mode with presets.
+2. **Finish the draft.** The skill checks the draft against those findings and fills what `init` couldn't settle: services with `go:` for Go main packages and `command:` for anything else (a Makefile target, a Node script), `needs`, `config` blocks that match the config file's hosts and ports to the dependencies, and a `ready` check per service.
+3. **Try, read, fix, try again.** It runs `envstack up --json`, reads the report's first failure and its `fix`, changes only Envstack's own setup files (the stack file, mock mappings, seed files) and tries again, up to a cap (8 tries by default). In the generated mode it fixes the stack file and lets `up` write the compose file again, never the written file itself. It stops at once, without using its tries, when the fix belongs to someone else: a change to the repo's code or to its own compose file (it says which change; `stack-debug` may make those, onboarding doesn't), or a variable only a person can set, such as an API key (it names the variable).
+4. **Fill in the rest.** Once the stack is healthy: a surface check per public surface (the UI and each public API, not internal services or mocks), one profile per service under test, and starter factories drafted with `data infer` from the live schemas, trimmed to the tables the services use.
+5. **Hand it over.** It leaves everything on a branch as a pull request, never on the default branch. The description lists each file it wrote and why, the health report, the variables a person still has to set (it never writes a secret value), and anything it couldn't get working.
+
+After that the repo is ordinary: `envstack up` brings it up, and Proofstack plans can name its profiles. Ad Tracer is the first repo to onboard this way, from a branch with no `envstack.yaml`, and a small repo with no compose file is the second.
 
 ## Repo layout
 
@@ -628,7 +640,7 @@ envstack/store/              store adapters: postgres, aerospike, redis, pulsar,
 envstack/factory/            factories, traits, refs, sequences, seeded fake data, also-effects
 envstack/dataset/            datasets, outputs, reset points (Postgres templates), infer
 schema/envstack/             stack.v1, report.v1, factory.v1, dataset.v1 JSON Schemas
-agents/claude-code/          the same plugin, plus stack-up, stack-debug, stack-init and stack-data
+agents/claude-code/          the same plugin, plus stack-up, stack-debug, stack-onboard and stack-data
 examples/envstack/           small stacks, including kitchen-sink (every store at once)
 docs/envstack/               this design, and later the CLI reference
 ```
@@ -657,7 +669,7 @@ One Go module and one release: GoReleaser builds both binaries for macOS and Lin
 | M5 | Data: stores, factories and datasets | Store adapters, YAML factories with traits, refs, sequences, seeded fake data, `also` and `fn:`, datasets with outputs, `data load/make/snapshot/restore`, `data infer` from Postgres, the kitchen-sink stack and store conformance; Ad Tracer's console seeded from factories. |
 | M6 | Proofstack integration | Vars, including connection details for every store; pinned tools and `exec`; `ensure` for plans that declare `requires`; the `seed` step in Proofstack; `environment` in evidence; Ad Tracer's E2E job runs on Envstack. |
 | M7 | Generated compose file | Presets, the generated mode, `compose write` and `compose eject`, `init` for a repo with no compose file; the kitchen-sink stack passes in both modes. |
-| M8 | Skills and v0.1.0 | `init`, `guide`, `lint`, `mcp`, the four skills tried end to end, release pipeline. |
+| M8 | Skills and v0.1.0 | `init`, `guide`, `lint`, `mcp`, the four skills tried end to end, Ad Tracer and a repo with no compose file onboarded from nothing by `stack-onboard`, release pipeline. |
 | Later | Run without Docker | Dependencies as plain local processes for machines with no Docker at all. Only if a real machine needs it. |
 | Later | Store plugins | A JSON-over-stdin protocol for stores Envstack doesn't ship, with the same conformance suite. |
 
