@@ -1,0 +1,10 @@
+{
+  "title": "sql step fixture",
+  "ticket": "HONEY-180",
+  "vars": [
+    {
+      "name": "db",
+      "secret": true
+    }
+  ]
+}

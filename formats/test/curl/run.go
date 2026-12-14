@@ -17,6 +17,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/core/sqlrun"
 )
 
 // ErrNoTools means bash, curl or jq isn't installed.
@@ -36,6 +37,9 @@ type FolderRun struct {
 	Plan   *plan.Plan
 	Exit   int    // the highest exit code of any script
 	Stderr string // masked
+	// Captures holds the raw value of every capture, for the steps a
+	// later run hands them to. It never goes in a report.
+	Captures map[string]string
 }
 
 // line is what the runtime prints for each step.
@@ -89,6 +93,9 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 	if err != nil {
 		return nil, err
 	}
+	if sqlrun.Has(p) {
+		return runWithSQL(ctx, dir, p, vars, opts)
+	}
 	values := map[string]string{}
 	var secrets []string
 	for _, v := range vars {
@@ -123,7 +130,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 			r.Target = ""
 		}
 	}
-	res := &FolderRun{Report: r, Plan: p}
+	res := &FolderRun{Report: r, Plan: p, Captures: map[string]string{}}
 	var stderr strings.Builder
 	outs := make([]map[string]line, len(p.Scenarios))
 	times := make([]int64, len(p.Scenarios))
@@ -164,6 +171,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 				if run.SecretName(c.Name) {
 					mask.Add(c.Value)
 				}
+				res.Captures[c.Name] = c.Value
 			}
 		}
 	}
@@ -264,4 +272,30 @@ func fill(s *run.Step, st plan.Step, l line, mask *run.Masker) {
 		}
 		s.Expects = append(s.Expects, res)
 	}
+}
+
+// runWithSQL runs a folder whose plan has sql steps: the scripts run the
+// steps between them, and Proofstack runs each sql step in between (see
+// sqlrun.Interleave).
+func runWithSQL(ctx context.Context, dir string, p *plan.Plan, vars []plan.RunVar, opts RunOptions) (*FolderRun, error) {
+	exit := 0
+	seg := func(ctx context.Context, sub string, v map[string]string) (*run.Report, map[string]string, string, error) {
+		res, err := Run(ctx, sub, RunOptions{Vars: v, Commit: opts.Commit, MaxBody: opts.MaxBody})
+		if err != nil {
+			return nil, nil, "", err
+		}
+		exit = max(exit, res.Exit)
+		return res.Report, res.Captures, res.Stderr, nil
+	}
+	r, e, stderr, err := sqlrun.Interleave(ctx, sqlrun.Folder{
+		Dir: dir, Plan: p, Format: "curl", Emit: Emit, Run: seg, Vars: vars, Commit: opts.Commit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	exit = max(exit, e)
+	if exit == 0 && r.Status != run.Passed {
+		exit = 1
+	}
+	return &FolderRun{Report: r, Plan: p, Exit: exit, Stderr: stderr}, nil
 }

@@ -8,6 +8,10 @@
     {
       "name": "base_url",
       "value": "http://localhost:8098/pass"
+    },
+    {
+      "name": "db",
+      "secret": true
     }
   ],
   "scenarios": [
@@ -1148,6 +1152,191 @@
             "format": "playwright",
             "code": "await page.getByRole(\"textbox\", { name: \"Name\" }).fill(\"Ada\");\nawait page.getByRole(\"textbox\", { name: \"Name\" }).press(\"Enter\");\nawait expect.soft(page.getByTestId(\"out\")).toHaveText(\"Hello Ada (Small)\");"
           }
+        }
+      ]
+    },
+    {
+      "id": "KS-15",
+      "title": "Database checks",
+      "summary": "Proofstack runs sql steps between the other steps: values flow from a request into a query and from the rows into the next request.",
+      "steps": [
+        {
+          "id": "KS-15.1",
+          "kind": "http",
+          "name": "Read the JSON endpoint",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/json"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            }
+          ],
+          "capture": [
+            {
+              "name": "kit_name",
+              "subject": "json",
+              "path": "$.name"
+            }
+          ]
+        },
+        {
+          "id": "KS-15.2",
+          "kind": "sql",
+          "name": "Query rows that match the name",
+          "sql": {
+            "connection": "db",
+            "query": "select id, name, active, price, tags\nfrom (values (1, 'Kit', true, 9.5, '[\"a\",\"b\"]'::jsonb), (2, 'Kip', false, null, '[]'::jsonb)) as t(id, name, active, price, tags)\nwhere name like left($1, 2) || '%'\norder by id",
+            "params": [
+              "{{kit_name}}"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "row_count",
+              "op": "greater_than",
+              "value": 1
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "name",
+              "op": "equals",
+              "value": "Kit"
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "name",
+              "op": "starts_with",
+              "value": "Ki"
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "price",
+              "op": "at_least",
+              "value": 9
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "active",
+              "op": "is_type",
+              "value": "boolean"
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "tags",
+              "op": "count",
+              "value": 2
+            },
+            {
+              "subject": "row",
+              "row": 1,
+              "column": "price",
+              "op": "exists",
+              "not": true
+            },
+            {
+              "subject": "row",
+              "row": 1,
+              "op": "equals",
+              "value": {
+                "id": 2,
+                "name": "Kip",
+                "active": false,
+                "price": null,
+                "tags": []
+              }
+            },
+            {
+              "subject": "column",
+              "column": "name",
+              "op": "contains",
+              "value": "Kip"
+            },
+            {
+              "subject": "column",
+              "column": "id",
+              "op": "count",
+              "value": 2
+            }
+          ],
+          "capture": [
+            {
+              "name": "first_id",
+              "subject": "row",
+              "row": 0,
+              "column": "id"
+            },
+            {
+              "name": "row_total",
+              "subject": "row_count"
+            },
+            {
+              "name": "names",
+              "subject": "column",
+              "column": "name"
+            }
+          ]
+        },
+        {
+          "id": "KS-15.3",
+          "kind": "http",
+          "name": "Send the rows' values back",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/echo",
+            "query": [
+              {
+                "name": "id",
+                "value": "{{first_id}}"
+              },
+              {
+                "name": "total",
+                "value": "{{row_total}}"
+              },
+              {
+                "name": "names",
+                "value": "{{names}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.query.id",
+              "op": "equals",
+              "value": "1"
+            },
+            {
+              "subject": "json",
+              "path": "$.query.total",
+              "op": "equals",
+              "value": "2"
+            },
+            {
+              "subject": "json",
+              "path": "$.query.names",
+              "op": "equals",
+              "value": "[\"Kit\",\"Kip\"]"
+            }
+          ]
         }
       ]
     }

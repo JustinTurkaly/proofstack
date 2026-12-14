@@ -15,6 +15,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/core/sqlrun"
 )
 
 // ErrNoHurl means the hurl binary isn't installed.
@@ -37,6 +38,9 @@ type FolderRun struct {
 	Plan     *plan.Plan // the plan the run was read from
 	HurlExit int
 	Stderr   string // masked
+	// Captures holds the raw value of every capture, for the steps a
+	// later run hands them to. It never goes in a report.
+	Captures map[string]string
 }
 
 // Run runs every .hurl file in dir with Hurl and turns Hurl's JSON report
@@ -57,6 +61,9 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 	vars, secrets, err := runVars(dir, p, opts)
 	if err != nil {
 		return nil, err
+	}
+	if sqlrun.Has(p) {
+		return runWithSQL(ctx, dir, p, vars, opts)
 	}
 	mask := run.NewMasker(secrets)
 
@@ -104,12 +111,14 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 
 	// A secret a test captures (a session token, say) can show up again in
 	// later responses, so hide its value everywhere, not just in the capture.
+	raw := map[string]string{}
 	for _, f := range results {
 		for _, e := range f.Entries {
 			for _, cp := range e.Captures {
 				if v, ok := cp.Value.(string); ok && run.SecretName(cp.Name) {
 					mask.Add(v)
 				}
+				raw[cp.Name] = captureText(cp.Value)
 			}
 		}
 	}
@@ -138,7 +147,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 		r.Scenarios = append(r.Scenarios, conv.scenario(sc, lines, byFile[sc.Source.File]))
 	}
 	r.Status, r.Summary = run.RollUp(r.Scenarios)
-	return &FolderRun{Report: r, Plan: p, HurlExit: code, Stderr: conv.stderr}, nil
+	return &FolderRun{Report: r, Plan: p, HurlExit: code, Stderr: conv.stderr, Captures: raw}, nil
 }
 
 // runVars collects the variables for a run (see plan.ResolveVars) and the
@@ -246,10 +255,7 @@ func (c converter) fill(s *run.Step, st plan.Step, lines []int, entries []hurlEn
 	call := last.Calls[len(last.Calls)-1]
 	s.Response = c.response(call)
 	for _, cp := range last.Captures {
-		v := fmt.Sprint(cp.Value)
-		if b, err := json.Marshal(cp.Value); err == nil && !isString(cp.Value) {
-			v = string(b)
-		}
+		v := captureText(cp.Value)
 		masked, was := c.mask.Value(cp.Name, v)
 		s.Captures = append(s.Captures, run.Captured{Name: cp.Name, Value: masked, Masked: was})
 	}
@@ -291,6 +297,15 @@ func (c converter) fill(s *run.Step, st plan.Step, lines []int, entries []hurlEn
 }
 
 func isString(v any) bool { _, ok := v.(string); return ok }
+
+// captureText is a captured value as later steps see it: a string as is,
+// anything else as JSON.
+func captureText(v any) string {
+	if b, err := json.Marshal(v); err == nil && !isString(v) {
+		return string(b)
+	}
+	return fmt.Sprint(v)
+}
 
 // actualJSON keeps Hurl's actual value as JSON when it is JSON, and as a
 // string otherwise.
@@ -352,4 +367,47 @@ func (c converter) errorFor(st plan.Step) string {
 		return strings.TrimRight(strings.Join(lines[start:end], "\n"), " |\n")
 	}
 	return "no response"
+}
+
+// runWithSQL runs a folder whose plan has sql steps: Hurl runs the requests
+// between them, and Proofstack runs each sql step in between (see
+// sqlrun.Interleave).
+func runWithSQL(ctx context.Context, dir string, p *plan.Plan, vars []plan.RunVar, opts RunOptions) (*FolderRun, error) {
+	code := 0
+	seg := func(ctx context.Context, sub string, v map[string]string) (*run.Report, map[string]string, string, error) {
+		res, err := Run(ctx, sub, RunOptions{Vars: v, Commit: opts.Commit, MaxBody: opts.MaxBody})
+		if err != nil {
+			return nil, nil, "", err
+		}
+		code = combineExit(code, res.HurlExit)
+		return res.Report, res.Captures, res.Stderr, nil
+	}
+	r, exit, stderr, err := sqlrun.Interleave(ctx, sqlrun.Folder{
+		Dir: dir, Plan: p, Format: "hurl", Emit: Emit, Run: seg, Vars: vars, Commit: opts.Commit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if exit != 0 {
+		code = combineExit(code, 1)
+	}
+	if code == 0 && r.Status != run.Passed {
+		code = 4 // a sql check failed: the same as a failed Hurl assert
+	}
+	return &FolderRun{Report: r, Plan: p, HurlExit: code, Stderr: stderr}, nil
+}
+
+// combineExit keeps the worst of two Hurl exit codes: anything but 0, 3 and
+// 4 is an error and wins, and otherwise the larger.
+func combineExit(a, b int) int {
+	isResult := func(c int) bool { return c == 0 || c == 3 || c == 4 }
+	switch {
+	case !isResult(a):
+		return a
+	case !isResult(b):
+		return b
+	case b > a:
+		return b
+	}
+	return a
 }

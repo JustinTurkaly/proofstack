@@ -1,0 +1,307 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Check the database with sql steps",
+  "ticket": "HONEY-180",
+  "spec": "examples/sql-checks/spec.md",
+  "vars": [
+    {
+      "name": "db",
+      "secret": true
+    },
+    {
+      "name": "note",
+      "value": "hello from proofstack"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Write a row, then prove it from the database",
+      "covers": [
+        "REQ-2",
+        "REQ-3",
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "sql",
+          "name": "Make the notes table",
+          "sql": {
+            "connection": "db",
+            "query": "create table if not exists proofstack_notes (id serial primary key, body text not null)",
+            "write": true
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "sql",
+          "name": "Save a note and keep its id",
+          "sql": {
+            "connection": "db",
+            "query": "insert into proofstack_notes (body) values ($1) returning id, body",
+            "params": [
+              "{{note}}"
+            ],
+            "write": true
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "id",
+              "op": "greater_than",
+              "value": 0
+            }
+          ],
+          "capture": [
+            {
+              "name": "note_id",
+              "subject": "row",
+              "row": 0,
+              "column": "id"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "sql",
+          "name": "Read the note back by its id",
+          "sql": {
+            "connection": "db",
+            "query": "select id, body from proofstack_notes where id::text = $1",
+            "params": [
+              "{{note_id}}"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "body",
+              "op": "equals",
+              "value": "hello from proofstack"
+            },
+            {
+              "subject": "column",
+              "column": "body",
+              "op": "count",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "cli",
+          "name": "Hand the captured id to a command",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "echo \"note $NOTE_ID\""
+            ],
+            "env": [
+              {
+                "name": "NOTE_ID",
+                "value": "{{note_id}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "matches",
+              "value": "^note [0-9]+"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A run shows what the database held, and what it did not",
+      "covers": [
+        "REQ-2",
+        "REQ-4",
+        "REQ-6",
+        "REQ-8",
+        "REQ-9"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run the fixture: one check passes, one fails, one tries to write",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && proofstack run -o \"$d/run.json\" --html \"$d/evidence.html\" examples/sql-checks/fixture >/dev/null 2>\"$d/err\"; code=$?; pw=$(printf '%s' \"$PROOFSTACK_VAR_db\" | sed -n 's#^[a-z]*://[^:/@]*:\\([^@]*\\)@.*#\\1#p'); leaks=$(cat \"$d/run.json\" \"$d/evidence.html\" \"$d/err\" | grep -cF -e \"$PROOFSTACK_VAR_db\" -e \"${pw:-$PROOFSTACK_VAR_db}\"); jq -c --argjson code \"$code\" --argjson leaks \"$leaks\" --argjson button \"$(grep -c 'data-proofstack=\"run-query\"' \"$d/evidence.html\")\" --argjson shown \"$(grep -c 'select id, body from proofstack_notes' \"$d/evidence.html\")\" '{code: $code, leaks: $leaks, button: $button, shown: ($shown > 0), statuses: [.scenarios[].steps[0].status], found: .scenarios[0].steps[0].query.rows, missing: .scenarios[1].steps[0].expects[0], readonly: .scenarios[2].steps[0].error}' \"$d/run.json\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "path": "$.code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "path": "$.statuses",
+              "op": "equals",
+              "value": [
+                "passed",
+                "failed",
+                "errored"
+              ]
+            },
+            {
+              "subject": "json",
+              "path": "$.found[0][1]",
+              "op": "equals",
+              "value": "hello from proofstack"
+            },
+            {
+              "subject": "json",
+              "path": "$.missing.status",
+              "op": "equals",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "path": "$.missing.actual",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "path": "$.readonly",
+              "op": "contains",
+              "value": "\"write\": true"
+            },
+            {
+              "subject": "json",
+              "path": "$.shown",
+              "op": "equals",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "path": "$.button",
+              "op": "at_least",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "path": "$.leaks",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Hurl and curl keep sql steps when they write and read a plan",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Emit the fixture to Hurl and curl and read both back",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && for f in hurl curl; do proofstack emit --to $f -o \"$d/$f\" examples/sql-checks/fixture-ir/plan.json >/dev/null && proofstack --json read \"$d/$f\" | jq -S 'del(.. | .source?) | .scenarios' > \"$d/$f.json\" || exit 1; done && jq -S 'del(.. | .source?) | .scenarios' examples/sql-checks/fixture-ir/plan.json > \"$d/want.json\" && diff \"$d/want.json\" \"$d/hurl.json\" && diff \"$d/want.json\" \"$d/curl.json\" && grep -c '^# @sql$' \"$d/hurl/\"*.hurl | awk -F: '{n+=$2} END {print \"hurl sql blocks \" n}' "
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "hurl sql blocks 3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "The conformance suite confirms the sql claims",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Run conformance for curl with a database",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "PROOFSTACK_CONFORMANCE_DB=\"$PROOFSTACK_VAR_db\" proofstack conformance --json --format curl | jq -c '{format, sql: ([.confirmed[] | select(. == \"kind sql\" or . == \"subject row_count\" or . == \"subject row\" or . == \"subject column\" or . == \"capture row\")] | length), untested: (.untested // [] | length)}' "
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "path": "$.sql",
+              "op": "equals",
+              "value": 5
+            },
+            {
+              "subject": "json",
+              "path": "$.untested",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

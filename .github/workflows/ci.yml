@@ -17,6 +17,23 @@ jobs:
     name: Go checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # A throwaway Postgres for the database checks (HONEY-180). The password
+    # is made up; the tests check that it never shows up in any output.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: not-a-real-password-180
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      PROOFSTACK_TEST_POSTGRES: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
+      PROOFSTACK_CONFORMANCE_DB: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -76,8 +93,24 @@ jobs:
     # Hurl's .deb depends on libxml2, which newer Ubuntu images renamed.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # A throwaway Postgres for the database checks (HONEY-180). The password
+    # is made up; the tests check that it never shows up in any output.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: not-a-real-password-180
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     env:
       HURL_VERSION: 8.0.1
+      PROOFSTACK_TEST_POSTGRES: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
+      PROOFSTACK_CONFORMANCE_DB: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -207,6 +240,24 @@ jobs:
           if grep -q not-a-real-token-221 out/run-cli-steps.json out/evidence-cli-steps.html; then echo 'secret leaked'; exit 1; fi
           proofstack plan -o out/plan-cli-steps.html "$d/curl"
 
+      - name: Database checks, with proofstack testing itself (HONEY-180)
+        env:
+          PROOFSTACK_VAR_db: ${{ env.PROOFSTACK_TEST_POSTGRES }}
+        run: |
+          d=examples/sql-checks
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json" "$d/fixture-ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/sql-checks "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/sql-checks
+          proofstack emit --to curl -o /tmp/sql-fixture "$d/fixture-ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/fixture" /tmp/sql-fixture
+          proofstack run -o out/run-sql-checks.json --html out/evidence-sql-checks.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-sql-checks.json
+          test "$(jq -r .status out/run-sql-checks.json)" = passed
+          if grep -rq not-a-real-password-180 out/ "$d"; then echo 'database password leaked'; exit 1; fi
+          proofstack plan -o out/plan-sql-checks.html "$d/curl"
+
       - name: Envstack's command line, tested by Proofstack (HONEY-186)
         run: |
           d=examples/envstack-cli
@@ -255,6 +306,11 @@ jobs:
             proofstack conformance --json --format "$f" > "out/conformance-$f.json" || { jq . "out/conformance-$f.json"; exit 1; }
             jq -r '"\(.format): \(.confirmed | length) claims confirmed"' "out/conformance-$f.json"
           done
+          # Hurl and curl run the database checks too, with nothing left untested.
+          for f in hurl curl; do
+            test "$(jq '.untested // [] | length' "out/conformance-$f.json")" = 0
+          done
+          if grep -rq not-a-real-password-180 out/; then echo 'database password leaked'; exit 1; fi
 
       - name: Render the plan page
         if: always()

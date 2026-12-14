@@ -23,7 +23,7 @@ The [published site](https://proofstack-ba2.pages.dev/formats/) has a page for e
 
 ## Install
 
-Download the archive for your platform from the [releases page](https://github.com/JustinTurkaly/proofstack/releases), check it against `checksums.txt`, and put `proofstack` on your `PATH`. Or build it with Go 1.22 or newer:
+Download the archive for your platform from the [releases page](https://github.com/JustinTurkaly/proofstack/releases), check it against `checksums.txt`, and put `proofstack` on your `PATH`. Or build it with Go 1.25 or newer:
 
 ```sh
 go install github.com/JustinTurkaly/proofstack/cmd/proofstack@latest
