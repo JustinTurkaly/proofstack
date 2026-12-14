@@ -162,6 +162,11 @@ Works now:
                                      restarting nothing
   envstack data snapshot NAME        save the stores as point NAME
   envstack data restore NAME         put the stores back to point NAME, then check it all
+  envstack data stores               list the stores: Postgres tables, Redis, mocks, services
+  envstack data schema STORE         one store's fields, keys, enums and references
+  envstack data insert STORE RECORD  write a JSON record (or a list, or - for stdin) and
+                                     print it as the store kept it; exits 2 if refused
+  envstack data clear STORE          empty one store
   envstack logs NAME [--tail N]      one part's last log lines, container or host service
   envstack env [--format dotenv|json|shell]
                                      the healthy instance's outputs, for Proofstack or a shell

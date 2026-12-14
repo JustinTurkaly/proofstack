@@ -197,8 +197,9 @@ jobs:
           done
           # envstack modes (HONEY-216), profiles (HONEY-217) and service
           # config files (HONEY-218), with WireMock and Redis under Compose,
-          # instances side by side (HONEY-198) and reset points (HONEY-199).
-          for d in envstack-modes envstack-profiles envstack-config envstack-instances envstack-reset; do
+          # instances side by side (HONEY-198), reset points (HONEY-199)
+          # and stores (HONEY-205).
+          for d in envstack-modes envstack-profiles envstack-config envstack-instances envstack-reset envstack-stores; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
           done
@@ -224,6 +225,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-envstack-config.html out/evidence-envstack-config.html | tee out/published-envstack-config.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-instances.html out/evidence-envstack-instances.html | tee out/published-envstack-instances.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-reset.html out/evidence-envstack-reset.html | tee out/published-envstack-reset.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-stores.html out/evidence-envstack-stores.html | tee out/published-envstack-stores.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui
           proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?

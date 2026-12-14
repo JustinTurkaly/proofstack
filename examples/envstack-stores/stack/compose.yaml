@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ads
+      POSTGRES_PASSWORD: ads
+      POSTGRES_DB: ads
+    ports: ["5432"]
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: during first setup the server listens on its socket only.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, ads, -d, ads]
+      interval: 1s
+      retries: 60
+  cache:
+    image: redis:7-alpine
+    ports: ["6379"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 1s
+      retries: 30

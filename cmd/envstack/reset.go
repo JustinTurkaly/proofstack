@@ -59,8 +59,8 @@ func (a *app) reset(args []string) error {
 	return a.point("reset", "restore", points.Default, args)
 }
 
-// data runs data snapshot NAME and data restore NAME; the rest of data
-// comes with datasets.
+// data runs data snapshot NAME, data restore NAME and the store commands;
+// the rest of data comes with factories and datasets.
 func (a *app) data(args []string) error {
 	if len(args) == 0 {
 		return badInput("run envstack data snapshot NAME or envstack data restore NAME", "data needs a subcommand")
@@ -68,11 +68,13 @@ func (a *app) data(args []string) error {
 	sub, rest := args[0], args[1:]
 	switch sub {
 	case "snapshot", "restore":
+	case "stores", "schema", "insert", "clear":
+		return a.storeCmd(sub, rest)
 	case "load", "make", "infer", "lint":
 		return &cliError{Code: exitBadInput, Message: "envstack data " + sub + " isn't built yet; it comes in M5 (stores, factories and datasets)",
 			Fix: "for now envstack data snapshot NAME and data restore NAME work"}
 	default:
-		return badInput("run envstack data snapshot NAME or envstack data restore NAME", "unknown data subcommand %q", sub)
+		return badInput("run envstack data stores, schema, insert, clear, snapshot or restore", "unknown data subcommand %q", sub)
 	}
 	var name string
 	var flagsOnly []string

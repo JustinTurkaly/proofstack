@@ -1,0 +1,5 @@
+{
+  "title": "Envstack writes to every store through one interface",
+  "ticket": "HONEY-205",
+  "spec": "examples/envstack-stores/spec.md"
+}
