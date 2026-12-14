@@ -41,6 +41,15 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # Proofstack keeps building and running without Docker: nothing it is
+      # made of may import Envstack's packages (docs/envstack/design.md).
+      - name: Proofstack doesn't import Envstack
+        run: |
+          all=$(go list -deps ./cmd/proofstack/... ./core/... ./formats/...)
+          test -n "$all"
+          deps=$(printf '%s\n' "$all" | grep -E '/proofstack/(envstack|schema/envstack)(/|$)' || true)
+          if [ -n "$deps" ]; then echo "Proofstack imports Envstack: $deps"; exit 1; fi
+
       - name: Test (race detector)
         run: go test -race -count=1 ./...
 
@@ -81,6 +90,7 @@ jobs:
         run: |
           mkdir -p /tmp/bin
           go build -o /tmp/bin/proofstack ./cmd/proofstack
+          go build -o /tmp/bin/envstack ./cmd/envstack
           echo /tmp/bin >> "$GITHUB_PATH"
 
       - name: Install Hurl
@@ -196,6 +206,19 @@ jobs:
           test "$(jq -r .status out/run-cli-steps.json)" = passed
           if grep -q not-a-real-token-221 out/run-cli-steps.json out/evidence-cli-steps.html; then echo 'secret leaked'; exit 1; fi
           proofstack plan -o out/plan-cli-steps.html "$d/curl"
+
+      - name: Envstack's command line, tested by Proofstack (HONEY-186)
+        run: |
+          d=examples/envstack-cli
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-cli "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-cli
+          proofstack run -o out/run-envstack-cli.json --html out/evidence-envstack-cli.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-cli.json
+          test "$(jq -r .status out/run-envstack-cli.json)" = passed
+          proofstack plan -o out/plan-envstack-cli.html "$d/curl"
 
       - name: Conformance, every built-in back end and the example plugin
         run: |

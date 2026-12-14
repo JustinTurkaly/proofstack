@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "name": "adtracer",
+  "compose": "compose.yaml",
+  "dependencies": {
+    "postgres": {
+      "url": "postgres://postgres:adtracer@${host}:${port.5432}"
+    },
+    "pulsar": {
+      "url": "pulsar://${host}:${port.6650}",
+      "admin_url": "http://${host}:${port.8080}"
+    },
+    "pulsar-init": {
+      "wait": "completed"
+    },
+    "aerospike": {
+      "url": "${host}:${port.3000}",
+      "stub": {
+        "set": {
+          "aerospike.enabled": false
+        }
+      }
+    },
+    "platforms": {
+      "mock": {
+        "wiremock": "mocks/platforms"
+      }
+    }
+  },
+  "services": {
+    "platformsim": {
+      "go": "./cmd/platformsim",
+      "env": {
+        "ADDR": ":${port}"
+      },
+      "ready": {
+        "http": "/healthz"
+      }
+    },
+    "console": {
+      "go": "./cmd/console",
+      "needs": [
+        "postgres",
+        "pulsar-init",
+        "aerospike"
+      ],
+      "env": {
+        "ADDR": ":${port}",
+        "DATABASE_URL": "${postgres.url}/console?sslmode=disable"
+      },
+      "ready": {
+        "http": "/healthz",
+        "interval": "500ms",
+        "timeout": "30s"
+      },
+      "config": {
+        "file": "config/local.yaml",
+        "pass": {
+          "env": "CONFIG_FILE"
+        },
+        "set": {
+          "http.addr": ":${port}",
+          "aerospike.hosts": [
+            "${aerospike.url}"
+          ]
+        }
+      }
+    },
+    "integration": {
+      "go": "./cmd/integration",
+      "needs": [
+        "postgres",
+        "pulsar-init",
+        "platforms"
+      ],
+      "ready": {
+        "http": "/healthz"
+      },
+      "mock": {
+        "wiremock": "mocks/integration"
+      },
+      "stub": {
+        "serve": "http"
+      }
+    },
+    "web": {
+      "go": "./cmd/web",
+      "needs": [
+        "console"
+      ],
+      "build_first": {
+        "dir": "web/app",
+        "run": "npm ci && npm run build"
+      },
+      "ready": {
+        "http": "/healthz"
+      }
+    }
+  },
+  "surfaces": {
+    "ui": {
+      "url": "${web.url}",
+      "checks": [
+        {
+          "http": "GET /",
+          "expect": {
+            "status": 200,
+            "body_contains": "<div id=\"root\">"
+          }
+        }
+      ]
+    },
+    "console-api": {
+      "url": "${console.url}",
+      "checks": [
+        {
+          "hurl": "tests/smoke/console.hurl"
+        }
+      ]
+    }
+  },
+  "data": {
+    "default": "two_advertisers"
+  },
+  "outputs": {
+    "base_url": "${web.url}",
+    "console_url": "${console.url}"
+  },
+  "profiles": {
+    "integration-only": {
+      "under_test": [
+        "integration"
+      ]
+    },
+    "console": {
+      "under_test": [
+        "console"
+      ],
+      "modes": {
+        "aerospike": "stub"
+      }
+    },
+    "full": {
+      "under_test": "all"
+    }
+  }
+}
