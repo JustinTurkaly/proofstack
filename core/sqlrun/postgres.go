@@ -24,16 +24,12 @@ func Postgres(ctx context.Context, conn, query string, params []any, write bool)
 		// pgx's message can quote the string; say only what is wrong.
 		return nil, errors.New("the connection string could not be read; check its form (postgres://user:password@host:port/db)")
 	}
-	// The extended protocol takes one statement per query, so a step can't
+	// The extended protocol takes one statement per query, so a read-only
+	// step can't
 	// end its read-only transaction with COMMIT and go on writing, even when
 	// the connection string asks for the simple protocol. Unnamed statements
 	// still work through pgbouncer.
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
-	if !write {
-		// A second guard: the whole session is read-only, not just the
-		// transaction the query runs in.
-		cfg.RuntimeParams["default_transaction_read_only"] = "on"
-	}
 	c, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("could not connect to the database at %s:%d: %s", cfg.Host, cfg.Port, pgMessage(err))

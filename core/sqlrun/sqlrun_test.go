@@ -230,3 +230,29 @@ func TestSecretColumnsHiddenInChecksAndCaptures(t *testing.T) {
 		t.Errorf("a capture from a secret column: %s, raw %v", b, raw)
 	}
 }
+
+// A capture from a secret-named column that holds a number must not add the
+// number to the mask (it would cut it out of every duration and count), and
+// a whole-row capture hides its secret-named cells, numbers included.
+func TestSecretNumbersInCaptures(t *testing.T) {
+	rows := &Rows{Columns: []string{"id", "author_id", "auth_code", "api_token"},
+		Values: [][]any{{json.Number("7"), json.Number("1042"), json.Number("482913"), "tok-secret"}}}
+	st := step([]plan.Expect{{Subject: "row_count", Op: "equals", Value: json.RawMessage(`1`)}},
+		[]plan.Capture{{Name: "author", Subject: "row", Row: intp(0), Column: "author_id"}, {Name: "whole", Subject: "row", Row: intp(0)}})
+	mask := run.NewMasker(nil)
+	out, raw := Step(context.Background(), st, map[string]string{"db": conn, "who": "Kit"}, mask, fixed(rows, nil))
+	if raw["author"] != "1042" || !strings.Contains(raw["whole"], "482913") {
+		t.Errorf("the raw values for later steps changed: %v", raw)
+	}
+	whole := out.Captures[1].Value
+	if strings.Contains(whole, "482913") || strings.Contains(whole, "tok-secret") || !strings.Contains(whole, `"id":7`) {
+		t.Errorf("whole-row capture shows %s", whole)
+	}
+	r := &run.Report{Schema: run.Schema, Scenarios: []run.Scenario{{ID: "S", Steps: []run.Step{out, {ID: "T", DurationMs: 1042}}}}}
+	if err := mask.Report(r); err != nil {
+		t.Fatalf("masking the report broke it: %v", err)
+	}
+	if r.Scenarios[0].Steps[1].DurationMs != 1042 {
+		t.Errorf("a duration was masked: %+v", r.Scenarios[0].Steps[1])
+	}
+}

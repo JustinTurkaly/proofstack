@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -185,12 +186,9 @@ func exact(v any) (*big.Rat, bool) {
 		r, ok := new(big.Rat).SetString(n.String())
 		return r, ok
 	case float64:
-		if math.IsNaN(n) || math.IsInf(n, 0) {
-			return nil, false
-		}
-		return new(big.Rat).SetFloat64(n), true
+		return decimal(n, 64)
 	case float32:
-		return exact(float64(n))
+		return decimal(float64(n), 32)
 	}
 	if f, ok := number(v); ok {
 		switch n := v.(type) {
@@ -202,6 +200,15 @@ func exact(v any) (*big.Rat, bool) {
 		return exact(f)
 	}
 	return nil, false
+}
+
+// decimal reads a float as the shortest decimal that names it, so a column
+// holding 0.1 compares equal to 0.1 and not to its binary neighbour.
+func decimal(f float64, bits int) (*big.Rat, bool) {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return nil, false
+	}
+	return new(big.Rat).SetString(strconv.FormatFloat(f, 'g', -1, bits))
 }
 
 func number(v any) (float64, bool) {

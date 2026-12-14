@@ -352,12 +352,19 @@ func Capture(cs []plan.Capture, rows *Rows, mask *run.Masker) ([]run.Captured, m
 		}
 		s := Text(val)
 		raw[c.Name] = s
-		if run.SecretName(c.Name) || secretWhere(c.Column, rows) {
+		hidden := secretWhere(c.Column, rows)
+		// Only text is added to the mask: masking a number such as 1042
+		// would also cut it out of every duration and count in the report.
+		if _, isText := val.(string); isText && (run.SecretName(c.Name) || hidden) {
 			mask.Add(s)
 		}
 		v, masked := mask.Value(c.Name, s)
-		if secretWhere(c.Column, rows) {
+		switch {
+		case hidden:
 			v, masked = run.Masked, true
+		case c.Column == "" && c.Subject == "row":
+			// A whole row: hide the cells of its secret-named columns.
+			v = string(hideSecretKeys(json.RawMessage(v)))
 		}
 		out = append(out, run.Captured{Name: c.Name, Value: v, Masked: masked})
 	}
