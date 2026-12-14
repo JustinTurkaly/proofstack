@@ -297,6 +297,7 @@ As built (HONEY-121): `.goreleaser.yaml` builds six archives (macOS, Linux, Wind
 ### Next (planned, not started)
 
 - **Recorded walkthroughs** (HONEY-179): `proofstack run --record` would save a GIF, video or screenshots of the run. For plans with `ui` steps it records the real product flow (for example, creating a campaign and then an ad group). For plans with only `http` steps it records a walkthrough of the evidence page that expands the key steps' requests, responses and the records they created. Recordings are published with the pages and linked from the evidence page, with secrets masked in every frame.
+- **Envstack**: a second command in this repo that starts the environment a plan declares (real, mocked or stubbed parts, seed data, health checks) and hands Proofstack the vars. Design in [envstack/design.md](envstack/design.md).
 - **SQL checks** (HONEY-180): a `sql` step kind (a new step kind and `expect` subjects, after v1) that queries the database after an API call to prove what was written. Postgres first, then SQLite. Read-only by default, connection strings only from vars or the environment, and results shown as expected and actual like any other step.
 
 ## Open design questions
