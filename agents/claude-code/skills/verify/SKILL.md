@@ -26,6 +26,8 @@ allowed-tools: Bash(proofstack:*), Read, Write, Edit
    proofstack show SC-2.1 tests/e2e/<feature> --json
    ```
 
+   If a step fails in a Go service you can run under Delve, run again with `--replay NAME=127.0.0.1:PORT` and read `proofstack replay show DIR STEP --json`: it lists each line the request ran, with the values, so you can see where it went wrong instead of guessing.
+
 3. Fix and run again. Change the code under test, not the test, unless the test is wrong about the requirement; if it is, say so and fix the test in the same change. Stop after 5 runs that still fail and report what's left, with the failing step ids.
 
 4. When it passes, share the evidence:

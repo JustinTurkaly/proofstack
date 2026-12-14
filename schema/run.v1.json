@@ -208,6 +208,33 @@
           "items": {
             "$ref": "#/$defs/attachment"
           }
+        },
+        "replay": {
+          "description": "Where this step's execution replay is (run --replay): request seq in a proofstack.replay/v1 file beside the run.",
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "stops": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "service",
+            "file",
+            "seq",
+            "stops"
+          ],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false,

@@ -68,7 +68,10 @@ Tests:
   plan [-o plan.html] DIR               write the plan page as one HTML file
   run [-o FILE] [--html FILE] [--vars FILE] DIR
                                         run the tests and save Run IR (default DIR/.proofstack/run.json),
-                                        and with --html the evidence page too
+                                        and with --html the evidence page too; --replay SERVICE=127.0.0.1:PORT
+                                        --replay-module MODULE records each step's Go code under Delve
+  replay show [--run RUN.json] [--from N] [--limit N] DIR STEP
+                                        the Go code a step's request ran, recorded with run --replay
   evidence [-o FILE] [--plan DIR] RUN.json
                                         write the evidence page for a saved run
   serve [-addr 127.0.0.1:8088] DIR      browse the plan and run single steps
@@ -88,8 +91,8 @@ For agents:
   mcp                                   serve these commands as MCP tools over stdio (same answers as --json)
 
 Models:
-  validate FILE...                      check Spec, Plan or Run IR files against their schemas
-  schema spec|plan|run                  print a JSON Schema
+  validate FILE...                      check Spec, Plan, Run IR or replay files against their schemas
+  schema spec|plan|run|replay           print a JSON Schema
   version                               this build's version and the schema versions it speaks
 
 --json works with every command: the answer, or the error, is one JSON document on stdout.
@@ -150,6 +153,8 @@ func (a *app) dispatch(args []string) error {
 		return a.plan(args)
 	case "run":
 		return a.run(args)
+	case "replay":
+		return a.replayCmd(args)
 	case "serve":
 		return a.serve(args)
 	case "evidence":

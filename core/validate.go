@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/replay"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/spec"
 	"github.com/JustinTurkaly/proofstack/schema"
@@ -41,6 +42,12 @@ func Validate(doc []byte) ([]schema.Error, error) {
 			return nil, err
 		}
 		return run.Check(&r), nil
+	case replay.Schema:
+		var r replay.Replay
+		if err := json.Unmarshal(doc, &r); err != nil {
+			return nil, err
+		}
+		return replay.Check(&r), nil
 	}
 	return nil, fmt.Errorf("unknown schema %q", head.Schema)
 }

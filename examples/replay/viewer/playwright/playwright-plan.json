@@ -1,0 +1,9 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Step through a request on the evidence page",
+  "ticket": "HONEY-228",
+  "spec": "examples/replay/spec.md",
+  "target": {
+    "base_url": "http://localhost:8098"
+  }
+}

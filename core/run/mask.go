@@ -101,6 +101,15 @@ func (m *Masker) Text(s string) string {
 	return reSecretJSON.ReplaceAllString(s, `$1"`+Masked+`"`)
 }
 
+// Exact masks only the secret values themselves, not the patterns Text
+// also hides. It is for source code, where "token string" is not a secret.
+func (m *Masker) Exact(s string) string {
+	for _, v := range m.values {
+		s = strings.ReplaceAll(s, v, Masked)
+	}
+	return s
+}
+
 // Cut masks text that was cut short for size. Besides what Text hides, it
 // hides the start of a secret left at the very end, where the cut split it.
 func (m *Masker) Cut(s string) string {

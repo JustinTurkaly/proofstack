@@ -71,7 +71,7 @@ jobs:
         run: go test -race -count=1 ./...
 
       - name: Validate example models against the schemas
-        run: go run ./cmd/proofstack validate examples/*/ir/*.json
+        run: go run ./cmd/proofstack validate examples/*/ir/*.json examples/*/*/ir/*.json
 
       - name: Read the example EARS spec (strict)
         run: go run ./cmd/proofstack spec read --strict examples/campaign-sync/spec.md
@@ -384,6 +384,57 @@ jobs:
 
       - name: Put the adapter on PATH
         run: echo "$PWD/adapters/playwright/bin" >> "$GITHUB_PATH"
+
+      # Replay (HONEY-228): a small order service runs under Delve, a run
+      # records the Go code each request ran, and two Proofstack plans check
+      # it: one from the command line, one by stepping through it in Chromium.
+      - name: Start the replay demo service under Delve
+        env:
+          DEMO_API_TOKEN: not-a-real-token-228
+        run: |
+          go install github.com/go-delve/delve/cmd/dlv@v1.27.2
+          go build -gcflags='all=-N -l' -o /tmp/replaydemo ./examples/replaydemo
+          "$(go env GOPATH)/bin/dlv" exec --headless --listen=127.0.0.1:2345 --api-version=2 \
+            --accept-multiclient --continue /tmp/replaydemo > /tmp/dlv.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://127.0.0.1:8096/healthz && exit 0
+            sleep 1
+          done
+          echo "replay demo did not start"; cat /tmp/dlv.log; exit 1
+
+      - name: Record a run with replay and read it back (HONEY-228)
+        env:
+          # a made-up value: the run checks that it never shows up in the output
+          PROOFSTACK_VAR_demo_token: not-a-real-token-228
+        run: |
+          d=examples/replay
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json" "$d/demo/ir/plan.json" "$d/viewer/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/replay-curl "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/replay-curl
+          proofstack emit --to curl -o /tmp/replay-demo-curl "$d/demo/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/demo/curl" /tmp/replay-demo-curl
+          proofstack run -o out/run-replay.json --html out/evidence-replay.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-replay.json
+          test "$(jq -r .status out/run-replay.json)" = passed
+          # the demo run that the plan recorded, with its replay
+          cp /tmp/replay-demo/evidence.html out/evidence-replay-demo.html
+          cp /tmp/replay-demo/.proofstack/replay/demo.json out/replay-demo.json
+          if grep -rq not-a-real-token-228 out/run-replay.json out/evidence-replay.html out/evidence-replay-demo.html out/replay-demo.json; then echo 'secret leaked'; exit 1; fi
+
+      - name: Step through the replay on the evidence page in Chromium (HONEY-228)
+        run: |
+          d=examples/replay/viewer
+          proofstack emit --to playwright -o /tmp/replay-viewer "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/playwright" /tmp/replay-viewer
+          proofstack lint "$d/playwright"
+          python3 -m http.server 8098 -d /tmp/replay-demo > /tmp/replay-site.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:8098/evidence.html && break; sleep 1; done
+          proofstack run -o out/run-replay-viewer.json --html out/evidence-replay-viewer.html --record gif --commit "$GITHUB_SHA" "$d/playwright"
+          proofstack validate out/run-replay-viewer.json
+          test "$(jq -r .status out/run-replay-viewer.json)" = passed
+          cp "$d/playwright/.proofstack/recordings/walkthrough.gif" out/replay-walkthrough.gif
 
       - name: Conformance
         run: |

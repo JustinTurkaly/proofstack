@@ -127,7 +127,7 @@ func TestGuide(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Every command the guide names must exist.
-	re := regexp.MustCompile(`proofstack ([a-z]+(?: read)?)`)
+	re := regexp.MustCompile(`proofstack ([a-z]+(?: read| show)?)`)
 	for _, m := range re.FindAllStringSubmatch(d.Guide+strings.Join(d.Steps, "\n"), -1) {
 		if c, _, _ := call(append(strings.Fields(m[1]), "--help")...); c != 0 {
 			t.Errorf("the guide names %q, which isn't a command", m[1])
@@ -269,7 +269,7 @@ func TestMCPToolsMatchCommands(t *testing.T) {
 			}
 		}
 	}
-	re := regexp.MustCompile(`(?m)^  ([a-z]+)\b(?: (read|write)\b)?`)
+	re := regexp.MustCompile(`(?m)^  ([a-z]+)\b(?: (read|write|show)\b)?`)
 	for _, m := range re.FindAllStringSubmatch(usageText, -1) {
 		cmd := m[1]
 		if m[2] != "" {

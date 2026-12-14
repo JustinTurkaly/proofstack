@@ -96,6 +96,18 @@ type Step struct {
 	Query       *Query         `json:"query,omitempty"`
 	Error       string         `json:"error,omitempty"`
 	Attachments []Attachment   `json:"attachments,omitempty"`
+	// Replay points at the recording of the code this step's request ran
+	// (run --replay), kept beside the run.
+	Replay *ReplayRef `json:"replay,omitempty"`
+}
+
+// ReplayRef is where a step's replay is: request Seq in a replay file.
+type ReplayRef struct {
+	Service string `json:"service"`
+	// File is relative to the test folder.
+	File  string `json:"file"`
+	Seq   int    `json:"seq"`
+	Stops int    `json:"stops"`
 }
 
 // ExpectResult is one check with what was expected and what came back.

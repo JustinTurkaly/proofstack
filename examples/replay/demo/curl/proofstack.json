@@ -1,0 +1,17 @@
+{
+  "title": "Replay demo: order tea",
+  "ticket": "HONEY-228",
+  "target": {
+    "base_url": "http://127.0.0.1:8096"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8096"
+    },
+    {
+      "name": "api_token",
+      "secret": true
+    }
+  ]
+}

@@ -264,6 +264,7 @@ func (a *app) run(args []string) error {
 	htmlOut := fs.String("html", "", "also write the evidence page to this file")
 	recordAs := fs.String("record", "", "film a walkthrough of the evidence page as gif, mp4 or png (screenshots)")
 	recordMB := fs.Int("record-max-mb", int(record.DefaultMaxBytes>>20), "largest recording to keep, in MB; a bigger one is made smaller or dropped")
+	rf := addReplayFlags(fs)
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -276,6 +277,7 @@ func (a *app) run(args []string) error {
 	}
 	var res *folderRun
 	var dir string
+	var replayFiles, replayNotes []string
 	if len(pos) == 1 && strings.EqualFold(filepath.Ext(pos[0]), ".xml") {
 		// A JUnit report from another tool: read it, there is nothing to run.
 		r, err := junit.ReadFile(pos[0], *commit)
@@ -290,6 +292,9 @@ func (a *app) run(args []string) error {
 		res = &folderRun{report: r}
 		if *recordAs != "" {
 			return badInput("record a run of a test folder, not a JUnit report", "--record needs a test folder")
+		}
+		if len(rf.targets) > 0 {
+			return badInput("replay a run of a test folder, not a JUnit report", "--replay needs a test folder")
 		}
 		if *out == "" {
 			*out = filepath.Join(filepath.Dir(pos[0]), ".proofstack", "run.json")
@@ -309,7 +314,18 @@ func (a *app) run(args []string) error {
 			}
 			defer os.RemoveAll(shotsDir)
 		}
-		if res, err = runFolder(dir, *vars, *commit, shotsDir); err != nil {
+		sessions, err := rf.start(dir, *vars, a.log)
+		if err != nil {
+			return err
+		}
+		res, err = runFolder(dir, *vars, *commit, shotsDir)
+		var rp *run.Report
+		var pl *plan.Plan
+		if res != nil {
+			rp, pl = res.report, res.plan
+		}
+		replayFiles, replayNotes = finishReplays(sessions, dir, rp, pl)
+		if err != nil {
 			return err
 		}
 		res.shotsDir = shotsDir
@@ -351,6 +367,12 @@ func (a *app) run(args []string) error {
 	if recErr != nil {
 		doc["recording_error"] = recErr
 	}
+	if len(replayFiles) > 0 {
+		doc["replays"] = replayFiles
+	}
+	if len(replayNotes) > 0 {
+		doc["replay_notes"] = replayNotes
+	}
 	if *htmlOut != "" {
 		if err := writeEvidence(*htmlOut, r, res.plan, gaps, dir); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
@@ -368,6 +390,12 @@ func (a *app) run(args []string) error {
 		}
 		for _, rec := range r.Recordings {
 			fmt.Fprintln(w, describeRecording(rec))
+		}
+		for _, f := range replayFiles {
+			fmt.Fprintf(w, "Saved the replay to %s\n", f)
+		}
+		for _, n := range replayNotes {
+			fmt.Fprintln(w, n)
 		}
 		if recErr != nil {
 			fmt.Fprintf(w, "Could not record the run: %s\n  fix: %s\n", recErr.Message, recErr.Fix)

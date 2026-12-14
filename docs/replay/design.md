@@ -1,6 +1,6 @@
 # Design: execution replay (HONEY-228)
 
-Status: phase 1 being built, Dec 14, 2026. Phase 2 is design only.
+Status: phase 1 built Dec 14, 2026 (`run --replay`, `replay show`, the Replay button; tested by `examples/replay`). Phase 2 is design only.
 
 Pick a step on the evidence page and walk through the Go code that request ran: each line in order, the function and file it was in, and the values it held. An agent reads the same replay as JSON.
 
@@ -53,6 +53,8 @@ So only one request is followed at a time. Plan steps run one after another, so 
 ### Limits
 
 Defaults, each with a flag: 2,000 steps per request, 20 seconds of stepping per request (the service is paused while it is stepped, so a test's HTTP timeout must allow for it), 200 requests per run, values cut at 120 characters, at most 12 fields or items shown per value. A request that hits a limit is kept with what was recorded and marked as cut short, with the reason.
+
+On the first line of each call the frame isn't set up yet, so that stop keeps only the arguments: locals and a closure's captured values would read as junk there.
 
 ## What is saved
 

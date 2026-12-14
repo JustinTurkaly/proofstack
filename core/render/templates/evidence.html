@@ -124,6 +124,24 @@ table.rows td.n{color:#6B7482;width:1%}
 @keyframes qrow{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
 @keyframes qspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.qrun:checked~.qrows,.qrun:checked~.qrows tbody tr,.qrun:checked+.qtool .qinfo .done{animation-duration:.01s;animation-delay:0s}}
+.rp{grid-column:1/-1}
+.rp h3 .rpgo{margin-left:auto;text-transform:none;letter-spacing:0}
+.rpbtn,.rpctl button{background:#1F2630;border:1px solid #3A4350;color:#E6E8EB;border-radius:6px;padding:3px 12px;cursor:pointer;font:600 12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.rpbtn:hover,.rpctl button:hover{background:#2A313C}
+.rpctl button:disabled{opacity:.4;cursor:default}
+.rpbody{padding:10px 14px 14px}
+.rphint,.rpnote{margin:0;font-size:12px;color:#9AA3AF}.rpnote{margin-top:6px;color:#F0C674}
+.rpview{outline:none}.rpview:focus-visible{outline:2px solid #4C9AFF;outline-offset:4px;border-radius:6px}
+.rpctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rpslide{flex:1;min-width:120px;accent-color:#79B0FF}
+.rppos{font-size:12px;color:#9AA3AF;min-width:90px;text-align:right}
+.rpcrumb{margin:10px 0 8px;font-size:12px;color:#9AA3AF;word-break:break-all}.rpcrumb b{color:#79B0FF;font-weight:600}
+.rpcode{border:1px solid #2A313C;border-radius:8px;background:#0B0D11;overflow:auto;font-size:12px;line-height:1.6}
+.rpfile{padding:6px 10px;color:#9AA3AF;border-bottom:1px solid #2A313C}
+.ln{display:flex;white-space:pre;padding-right:10px}.ln i{width:48px;text-align:right;padding-right:12px;color:#6B7482;font-style:normal;flex-shrink:0}
+.ln.cur{background:rgba(121,176,255,.16)}.ln.cur i{color:#79B0FF}
+.rpvars{margin-top:10px;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;font-size:12px}
+.rpvars .n{color:#D2A8FF}.rpvars .v{word-break:break-all;color:#C9D1D9}.rpvars .chg{color:#F0C674}
 .foot{max-width:1180px;margin:14px auto 0;font-size:12px;color:#6B7482;text-align:center}
 </style>
 </head>
@@ -255,6 +273,18 @@ table.rows td.n{color:#6B7482;width:1%}
             </div>
             {{end}}
             {{if .Files}}<div class="files">Files kept with this step: {{range .Files}}<span class="mono">{{.}}</span> {{end}}</div>{{end}}
+            {{if .Replay}}
+            <div class="pane rp" data-step="{{.ID}}">
+              {{$id := .ID}}{{with .Replay}}
+              <h3>Code it ran · {{.Service}} · {{.Stops}} steps{{if .Took}} · {{.Took}}{{end}}<button class="rpbtn rpgo" type="button" hidden>Replay</button></h3>
+              <div class="rpbody">
+                <p class="rphint">Step through the Go code this request ran, line by line, with the values at each step{{if .Shown}}: press Replay{{end}}. Agents can read it with <code>proofstack --json replay show DIR {{$id}}</code>.</p>
+                {{if .Note}}<p class="rpnote">{{.Note}}</p>{{end}}
+                <div class="rpview" tabindex="0" hidden></div>
+              </div>
+              {{end}}
+            </div>
+            {{end}}
             {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
           </div>
           {{end}}
@@ -266,5 +296,77 @@ table.rows td.n{color:#6B7482;width:1%}
   </div>
 </div>
 <div class="foot">Made by Proofstack from a saved run. Values marked secret show as ••••.</div>
+{{if .Replays}}
+<script type="application/json" id="ps-replays">{{.Replays}}</script>
+<script>
+(function(){
+  var data = JSON.parse(document.getElementById("ps-replays").textContent);
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function short(f){ var i = f.lastIndexOf("/"); return i < 0 ? f : f.slice(i + 1); }
+  document.querySelectorAll(".rp[data-step]").forEach(function(pane){
+    var r = data.steps[pane.getAttribute("data-step")], btn = pane.querySelector(".rpgo");
+    if (!r || !r.stops || !r.stops.length || !btn) return;
+    btn.hidden = false;
+    btn.addEventListener("click", function(){ btn.hidden = true; open(pane.querySelector(".rpview"), r); });
+  });
+  function open(view, r){
+    var stops = r.stops, stacks = [], st = [];
+    stops.forEach(function(s){ st = st.slice(0, s.d); st[s.d] = s.f; stacks.push(st.slice()); });
+    var ctl = el("div", "rpctl"), crumb = el("div", "rpcrumb mono"), code = el("div", "rpcode mono"), vars = el("div", "rpvars mono");
+    var back = el("button", "", "\u25C0 Back"), next = el("button", "", "Next \u25B6"), out = el("button", "", "Step out"), pos = el("span", "rppos"), slider = el("input", "rpslide");
+    [back, next, out].forEach(function(b){ b.type = "button"; });
+    slider.type = "range"; slider.min = 0; slider.max = stops.length - 1; slider.value = 0; slider.setAttribute("aria-label", "Step");
+    ctl.append(back, next, out, slider, pos);
+    view.textContent = ""; view.append(ctl, crumb, code, vars); view.hidden = false;
+    var i = 0;
+    function outTarget(){ for (var j = i + 1; j < stops.length; j++) if (stops[j].d < stops[i].d) return j; return -1; }
+    function show(n){
+      i = Math.max(0, Math.min(stops.length - 1, n));
+      var s = stops[i];
+      slider.value = i; view.setAttribute("data-pos", String(i + 1));
+      pos.textContent = (i + 1) + " of " + stops.length + (r.total > stops.length ? " (" + r.total + " recorded)" : "");
+      back.disabled = i === 0; next.disabled = i === stops.length - 1; out.disabled = outTarget() < 0;
+      crumb.textContent = "";
+      stacks[i].filter(Boolean).forEach(function(f, k, all){
+        if (k) crumb.append(" \u203A ");
+        crumb.append(k === all.length - 1 ? el("b", "", short(f)) : short(f));
+      });
+      code.textContent = "";
+      code.append(el("div", "rpfile", s.p + ":" + s.l));
+      var src = data.sources[r.service + ":" + s.p], cur = null;
+      if (src) {
+        var from = Math.max(src.first, s.l - 8), to = Math.min(src.first + src.lines.length - 1, s.l + 8);
+        for (var n = from; n <= to; n++) {
+          var row = el("div", n === s.l ? "ln cur" : "ln");
+          row.append(el("i", "", String(n)), src.lines[n - src.first]);
+          if (n === s.l) cur = row;
+          code.append(row);
+        }
+      } else {
+        code.append(el("div", "ln", "  The source of this file wasn't kept."));
+      }
+      vars.textContent = "";
+      var prev = i > 0 && stops[i - 1].f === s.f && stops[i - 1].d === s.d ? stops[i - 1] : null, before = {};
+      if (prev) (prev.v || []).forEach(function(p){ before[p[0]] = p[1]; });
+      (s.v || []).forEach(function(p){
+        var changed = prev && before[p[0]] !== p[1];
+        vars.append(el("span", changed ? "n chg" : "n", (changed ? "\u25CF " : "") + p[0]), el("span", changed ? "v chg" : "v", p[1]));
+      });
+      if (!(s.v || []).length) vars.append(el("span", "n", "no values in scope"), el("span", "v", ""));
+    }
+    back.addEventListener("click", function(){ show(i - 1); });
+    next.addEventListener("click", function(){ show(i + 1); });
+    out.addEventListener("click", function(){ var j = outTarget(); if (j >= 0) show(j); });
+    slider.addEventListener("input", function(){ show(+slider.value); });
+    view.addEventListener("keydown", function(e){
+      if (e.target === slider) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") { show(i + 1); e.preventDefault(); }
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { show(i - 1); e.preventDefault(); }
+    });
+    show(0); view.focus();
+  }
+})();
+</script>
+{{end}}
 </body>
 </html>

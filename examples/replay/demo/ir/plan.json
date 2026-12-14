@@ -1,0 +1,148 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Replay demo: order tea",
+  "ticket": "HONEY-228",
+  "target": {
+    "base_url": "http://127.0.0.1:8096"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8096"
+    },
+    {
+      "name": "api_token",
+      "secret": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Order tea with a coupon",
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "http",
+          "name": "Place an order with the TENOFF coupon",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "headers": [
+              {
+                "name": "Authorization",
+                "value": "Bearer {{api_token}}"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "json": {
+                "item": "tea",
+                "qty": 3,
+                "coupon": "TENOFF"
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 201
+            },
+            {
+              "subject": "json",
+              "path": "$.total_cents",
+              "op": "equals",
+              "value": 1215
+            }
+          ],
+          "capture": [
+            {
+              "name": "order_id",
+              "subject": "json",
+              "path": "$.id"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "http",
+          "name": "Read the order back",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/{{order_id}}",
+            "headers": [
+              {
+                "name": "Authorization",
+                "value": "Bearer {{api_token}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.item",
+              "op": "equals",
+              "value": "tea"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "http",
+          "name": "Order an item the shop doesn't sell",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "headers": [
+              {
+                "name": "Authorization",
+                "value": "Bearer {{api_token}}"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "json": {
+                "item": "kale",
+                "qty": 1
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 422
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "http",
+          "name": "Check the service is healthy",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/healthz"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
