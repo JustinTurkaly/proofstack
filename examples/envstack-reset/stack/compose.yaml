@@ -1,0 +1,27 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: notes
+      POSTGRES_PASSWORD: notes
+      POSTGRES_DB: notes
+    ports: ["15441:5432"]
+    volumes:
+      # A named volume, so down --keep-data keeps it for the next up.
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: during first setup the server listens on its socket only.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, notes, -d, notes]
+      interval: 1s
+      retries: 60
+  cache:
+    image: redis:7-alpine
+    ports: ["16391:6379"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 1s
+      retries: 30
+
+volumes:
+  pgdata:

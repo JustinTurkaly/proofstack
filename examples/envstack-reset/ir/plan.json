@@ -1,0 +1,463 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack puts every store back to a reset point",
+  "ticket": "HONEY-199",
+  "spec": "examples/envstack-reset/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Up saves a reset point, and reset goes back to it",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the stack and save the reset point",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-reset/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.point",
+              "value": "reset"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.action",
+              "value": "saved"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[0].kind",
+              "value": "redis"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[0].state",
+              "value": "saved"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[1].name",
+              "value": "db"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[1].kind",
+              "value": "postgres"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[1].state",
+              "value": "saved"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[1].databases[0]",
+              "value": "notes"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Add a note",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack exec --file examples/envstack-reset/stack/envstack.yaml -- sh -c 'curl -fsS -X POST \"$PROOFSTACK_VAR_notes_url/notes?text=first\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"notes\":2"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"added\":1"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Reset the stores without restarting the service",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "s=examples/envstack-reset/stack/.envstack/main/state.json; p=$(jq .services[0].pid \"$s\"); envstack reset --json --file examples/envstack-reset/stack/envstack.yaml; c=$?; [ \"$(jq .services[0].pid \"$s\")\" = \"$p\" ] || exit 9; exit $c"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.action",
+              "value": "restored"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[0].state",
+              "value": "restored"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "path": "$.reset.stores[1].closed_connections",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[1].state",
+              "value": "restored"
+            },
+            {
+              "subject": "json",
+              "op": "less_than",
+              "path": "$.reset.took_ms",
+              "value": 30000
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "cli",
+          "name": "Read the counts after reset",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack exec --file examples/envstack-reset/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_notes_url/notes\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"notes\":1"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"added\":0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Snapshots by name",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Add a note and save point one_more",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack exec --file examples/envstack-reset/stack/envstack.yaml -- sh -c 'curl -fsS -X POST \"$PROOFSTACK_VAR_notes_url/notes?text=second\" >/dev/null' && envstack data snapshot one_more --json --file examples/envstack-reset/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.point",
+              "value": "one_more"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.action",
+              "value": "saved"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Reset again",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack reset --file examples/envstack-reset/stack/envstack.yaml >/dev/null 2>&1 && envstack exec --file examples/envstack-reset/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_notes_url/notes\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"notes\":1"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Restore point one_more",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data restore one_more --file examples/envstack-reset/stack/envstack.yaml >/dev/null 2>&1 && envstack exec --file examples/envstack-reset/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_notes_url/notes\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"notes\":2"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"added\":1"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.4",
+          "kind": "cli",
+          "name": "Restore a point that doesn't exist",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "restore",
+              "nope",
+              "--json",
+              "--file",
+              "examples/envstack-reset/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "has no point nope"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "data snapshot nope"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Keeping the data across down and up",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Take the stack down, keeping the data",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--json",
+              "--keep-data",
+              "--file",
+              "examples/envstack-reset/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept_data",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Start it again and read the counts",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack up --file examples/envstack-reset/stack/envstack.yaml >/dev/null 2>&1 && envstack exec --file examples/envstack-reset/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_notes_url/notes\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"notes\":2"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Reset to the first reset point",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack reset --file examples/envstack-reset/stack/envstack.yaml >/dev/null 2>&1 && envstack exec --file examples/envstack-reset/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_notes_url/notes\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"notes\":1"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.4",
+          "kind": "cli",
+          "name": "Take the stack down for good",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack down --file examples/envstack-reset/stack/envstack.yaml >/dev/null 2>&1 && test ! -e examples/envstack-reset/stack/.envstack/main/points && echo points removed"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "points removed"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

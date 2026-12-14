@@ -1,0 +1,5 @@
+{
+  "title": "Envstack puts every store back to a reset point",
+  "ticket": "HONEY-199",
+  "spec": "examples/envstack-reset/spec.md"
+}

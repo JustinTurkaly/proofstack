@@ -22,6 +22,7 @@ type Report struct {
 	Healthy      bool       `json:"healthy"`
 	TookMS       int64      `json:"took_ms"`
 	Restarted    string     `json:"restarted,omitempty"`
+	Reset        *Reset     `json:"reset,omitempty"`
 	Environment  string     `json:"environment,omitempty"`
 	Timings      *Timings   `json:"timings,omitempty"`
 	Docker       *Docker    `json:"docker,omitempty"`

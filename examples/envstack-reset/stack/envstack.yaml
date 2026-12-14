@@ -1,0 +1,26 @@
+# The envstack reset example: a Postgres set up with one welcome note, a
+# Redis counter and a service that adds notes. up saves a reset point once
+# it is healthy; reset puts both stores back without restarting anything.
+version: 1
+name: reset
+compose: compose.yaml
+
+dependencies:
+  db:
+    url: postgres://notes:notes@${host}:${port.5432}/notes?sslmode=disable
+  cache:
+    url: redis://${host}:${port.6379}
+
+services:
+  notes:
+    go: ./cmd/notes
+    port: 18095
+    needs: [db, cache]
+    env:
+      ADDR: "127.0.0.1:${port}"
+      DATABASE_URL: ${db.url}
+      REDIS_ADDR: "${host}:${cache.port.6379}"
+    ready: { http: /healthz }
+
+outputs:
+  notes_url: ${notes.url}
