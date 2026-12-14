@@ -11,11 +11,11 @@ Pick a step on the evidence page and walk through the Go code that request ran: 
 
 A spike on Ad Tracer on Dec 14 compared three ways to get a replay.
 
-| | Works in CI | Line by line | Values | Changes the service |
+| | Works in CI | Line by line | Values | What the service needs |
 |---|---|---|---|---|
-| rr + `dlv replay` | **No** | Yes, forward and back | Yes | No |
-| Traces (OpenTelemetry spans, Go execution traces) | Yes | No, one span per function at best | Only what code attaches | Yes, every function |
-| **Delve, stepped live** | **Yes** | Yes | Yes | No (built with `-N -l`) |
+| rr + `dlv replay` | **No** | Yes, forward and back | Yes | A debug build, run under rr |
+| Traces (OpenTelemetry spans, Go execution traces) | Yes | No, one span per function at best | Only what code attaches | Code added to every function |
+| **Delve, stepped live** | **Yes** | Yes | Yes | A debug build (`-N -l`), run under Delve; it pauses while a request is stepped |
 
 - **rr can't run where the plans run.** It needs the CPU's hardware performance counters. Claude's sandbox (a Firecracker VM) has none, and a probe workflow on GitHub's `ubuntu-latest` runner (AMD EPYC 9V74, run 49205675581) failed the same way: `Unable to open performance counter with 'perf_event_open'`. rr stays useful on a developer's own Linux box, so it is a later, optional mode, not the base.
 - **Traces don't give a walkthrough.** Spans show which functions ran and for how long, not the lines between, and each value has to be added in code by hand. Phase 2 still uses trace *context* to link services together; it doesn't use spans as the replay.
@@ -29,16 +29,24 @@ On Ad Tracer, `POST /v1/advertisers` recorded 87 steps in about one second: the 
 proofstack run --replay console=127.0.0.1:2345 --replay-module github.com/JustinTurkaly/ad-tracer DIR
 ```
 
-1. **The service runs under Delve.** It is built with `go build -gcflags=all="-N -l"` (no inlining or optimisation, so every line and value is there) and started with `dlv exec --headless --listen=127.0.0.1:2345 --api-version=2 --accept-multiclient --continue ./console`. Envstack will do this for a service marked `replay: true` (follow-up); until then a script or compose override does it. In a container the service needs `cap_add: [SYS_PTRACE]`.
-2. **Proofstack connects before the tests start.** It speaks Delve's JSON-RPC API itself (a small client in `core/replay/dlv`), so Proofstack takes no dependency on Delve's Go packages. It puts a breakpoint on `net/http.serverHandler.ServeHTTP`, which every HTTP request passes through, and on every function in the module.
-3. **Each request is followed on its own goroutine.** In the module's code Proofstack steps into each line; in library code (net/http, pgx, the Pulsar client) it steps out. The breakpoints on module functions catch code the library calls back, such as the function passed to `pgx.BeginFunc`. The request ends when `ServeHTTP` returns.
-4. **When the tests finish**, Proofstack detaches (the service keeps running), matches each recorded request to the plan step that sent it, writes the replay beside the run and links it from the Run IR.
+1. **The service runs under Delve.** It is built with `go build -gcflags=all="-N -l"` (no inlining or optimisation, so every line and value is there) and started with `dlv exec --headless --listen=127.0.0.1:2345 --api-version=2 --accept-multiclient --continue ./console`. Envstack will do this for a service marked `replay: true` (follow-up); until then a script or compose override does it. In a container the service needs `cap_add: [SYS_PTRACE]`, Delve listens on `0.0.0.0` inside it, and the port must be published on the host's loopback only (`127.0.0.1:2345:2345`). Don't build with `-trimpath` either way: Proofstack makes file names module-relative itself and expects the full paths Delve reports.
+2. **Proofstack connects before the tests start.** It speaks Delve's JSON-RPC API itself (a small client in `core/replay/dlv`), so Proofstack takes no dependency on Delve's Go packages. It puts a breakpoint on `net/http.serverHandler.ServeHTTP`, which every request to a `net/http` server passes through (HTTP/1 and HTTP/2), and a disabled breakpoint on every function in the module. Services that serve HTTP some other way, such as fasthttp, aren't covered in phase 1.
+3. **Each request is followed on its own goroutine.** When `ServeHTTP` stops on goroutine G, Proofstack reads the request's method and path, skips health checks (`/healthz`, `/readyz`, `/livez`, `/metrics` by default) by continuing at once, and otherwise starts following G. In the module's code it steps into each line; in library code (net/http, pgx, the Pulsar client) it steps out. The module-function breakpoints catch code the library calls back, such as the function passed to `pgx.BeginFunc`. The request ends when `ServeHTTP` returns.
+4. **When the tests finish**, Proofstack clears its breakpoints and closes its connection without calling Detach, because Detach would end the headless Delve server and the next run would have nothing to connect to. The service keeps running. Proofstack then matches each recorded request to the plan step that sent it, writes the replay beside the run and links it from the Run IR.
 
-Only one request is followed at a time. Plan steps run one after another, so that is normally the request that matters. A request that arrives while another is being followed runs normally and is listed as not recorded. Health checks (`/healthz`, `/readyz`, `/livez`, `/metrics` by default) are never followed.
+### Other goroutines
+
+Every breakpoint hit stops the whole process, and a step that another goroutine interrupts stays pending until the next continue. So while Proofstack follows G, no other goroutine may stop:
+
+- The `ServeHTTP` breakpoint is disabled, and every module-function breakpoint is enabled with the condition `runtime.curg.goid == G`. Delve checks the condition itself and lets other goroutines run on, so health checks, a Pulsar consumer or a ticker never interrupt the step.
+- When the request ends, the module breakpoints are disabled again and `ServeHTTP` is enabled for the next request.
+- If a stop still lands on another goroutine (for example a pending step finishing late), Proofstack continues and keeps waiting for G, up to the per-request time limit.
+
+So only one request is followed at a time. Plan steps run one after another, so that is normally the request that matters; a request that arrives meanwhile runs normally and isn't recorded. Goroutines the handler starts itself (an errgroup, a `go func`) aren't followed in phase 1: the replay shows the line that started them.
 
 ### Matching a request to its plan step
 
-- If the request carries a `Proofstack-Step` header, that names the step. A test can send it on purpose.
+- If the request carries a `Proofstack-Step` header, that names the step. A test can send it on purpose, and later the runners could add it to every request themselves; path matching stays the fallback.
 - Otherwise Proofstack matches in order: the next unmatched `http` step whose method is the same and whose URL path, with each `{{var}}` read as one path segment, matches the request's path.
 - A request that matches no step is kept under "Other requests" for the service, so nothing recorded is hidden.
 
@@ -65,7 +73,6 @@ Defaults, each with a flag: 2,000 steps per request, 20 seconds of stepping per 
     "truncated": false
   }],
   "sources": {"internal/console/api/advertisers.go": {"first": 30, "lines": ["..."]}},
-  "skipped": [{"method": "GET", "path": "/v1/me", "reason": "another request was being recorded"}]
 }
 ```
 
@@ -73,7 +80,7 @@ Defaults, each with a flag: 2,000 steps per request, 20 seconds of stepping per 
 - `sources` keeps only the lines around the stops, read from the service's source files, so the page can show the code without the repo.
 - A `vars` entry lists the step's arguments and locals that are in scope. Values are rendered by Proofstack from Delve's value tree, so masking applies to every field and map key, not to a finished string.
 
-Each Run IR step that has a replay gets a link, so the run stays small:
+Each Run IR step that has a replay gets a link, so the run stays small. `schema/run.v1.json` gets this optional property on a step (the step object doesn't allow unknown properties today):
 
 ```json
 "replay": {"service": "console", "file": ".proofstack/replay/console.json", "seq": 1, "stops": 87}
@@ -82,10 +89,12 @@ Each Run IR step that has a replay gets a link, so the run stays small:
 ## Secrets
 
 - **Off by default.** Nothing is recorded without `--replay`.
-- **Names:** a variable, field or map key whose name looks secret (password, passwd, secret, token, apikey, api_key, key, auth, authorization, cookie, session, credential, hash, signature, private) has its value replaced with `••••`, the same mask the run uses.
-- **Values:** every secret var of the plan (`secret: true` and `PROOFSTACK_VAR_*`) is masked wherever it appears, as in the run and on the pages.
-- **Headers are never read** except `Proofstack-Step` and, in phase 2, `traceparent`. Pointers are not followed, apart from one level into the module's own types, so a request's headers, a database pool or a client's config never load.
-- **Loopback only.** Delve's API can run any code in the process, so Proofstack refuses a `--replay` address that isn't on 127.0.0.1 or ::1, and the docs say never to run a production service under Delve.
+- **Names:** a variable, field or map key whose name passes `run.SecretName` (token, secret, password, api key, auth, credential, session, cookie, private key), or a replay-only extension of it (`dsn`, `hash`, `signature`, `salt`, and `url` or `uri` when the value has a password in it), has its value replaced with `••••`, the same mask the run uses.
+- **Values:** every rendered value then goes through the run's own masker: the secret vars the run masks (the vars file's secret-named entries and secret-named `PROOFSTACK_VAR_*`), bearer and basic tokens, and secret-named JSON fields. A value cut for length goes through `Masker.Cut`, so the start of a secret left at the cut is hidden too. Passwords inside URLs (`postgres://user:pass@...`) are masked wherever they appear.
+- **Bytes aren't shown.** A `[]byte` value (a raw body, a key) shows only its length.
+- **What is read from the request:** only `Method`, `URL.Path` and two headers by name, `Proofstack-Step` and, in phase 2, `traceparent`. Nothing else in the request is loaded.
+- **What is loaded of other values:** pointers aren't followed, so the receiver (`*API`), a database pool or a client's config show as their type only. Structs, maps and interfaces held by value load one level deep (12 fields or entries at most), with every field name and map key put through the name check above; an interface shows its concrete type and value under the same rules.
+- **Loopback only.** Delve's API can run any code in the process, so Proofstack refuses a `--replay` address that isn't on 127.0.0.1 or ::1. That doesn't prove where Delve itself listens, so the docs say to bind it, or publish its container port, on loopback only, and never to run a production service under Delve.
 
 ## The evidence page
 
