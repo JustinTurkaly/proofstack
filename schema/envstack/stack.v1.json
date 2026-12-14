@@ -351,7 +351,22 @@
         "http": {
           "type": "string",
           "minLength": 1,
-          "description": "A path to GET, expecting 2xx."
+          "description": "A path or URL to request, optionally after a method (POST /ping). Ready on any 2xx or 3xx, or on what expect says.",
+          "pattern": "^((GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) )?\\S+$",
+          "x-fix": "write a path, like /healthz, or a method and a path, like POST /ping"
+        },
+        "expect": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "integer",
+              "minimum": 100
+            },
+            "body_contains": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
         },
         "tcp": {
           "type": "boolean",

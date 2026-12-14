@@ -8,15 +8,15 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-2.1 Run a command that comes in a later milestone
-# plan: {"id":"SC-2.1","kind":"cli","name":"Run a command that comes in a later milestone","cli":{"command":"envstack","args":["health","--json"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"json","path":"$.error.code","op":"equals","value":2},{"subject":"json","path":"$.error.message","op":"contains","value":"comes in M2"},{"subject":"json","path":"$.error.fix","op":"contains","value":"milestones"},{"subject":"stderr","op":"is_empty"}]}
+# plan: {"id":"SC-2.1","kind":"cli","name":"Run a command that comes in a later milestone","cli":{"command":"envstack","args":["plan","--json"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"json","path":"$.error.code","op":"equals","value":2},{"subject":"json","path":"$.error.message","op":"contains","value":"comes in M3"},{"subject":"json","path":"$.error.fix","op":"contains","value":"milestones"},{"subject":"stderr","op":"is_empty"}]}
 step_1() {
 	ps_cli 'envstack' \
-		--arg 'health' \
+		--arg 'plan' \
 		--arg '--json'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '2'
 	ps_expect json '.error.code' equals '2'
-	ps_expect json '.error.message' contains '"comes in M2"'
+	ps_expect json '.error.message' contains '"comes in M3"'
 	ps_expect json '.error.fix' contains '"milestones"'
 	ps_expect stderr '' is_empty
 }

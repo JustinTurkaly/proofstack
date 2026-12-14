@@ -1,0 +1,372 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack checks readiness and surfaces",
+  "ticket": "HONEY-190",
+  "spec": "examples/envstack-health/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Every layer is checked, with its timings",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the probe stack as instance proof",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/envstack.yaml",
+              "--instance",
+              "proof"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "api"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "path": "$.services[0].ready_ms",
+              "value": 900
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].name",
+              "value": "worker"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[0].check",
+              "value": "GET /status"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[0].state",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[0].actual",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[1].check",
+              "value": "hurl checks/api.hurl"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[1].state",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.timings.dependencies_ms",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "path": "$.timings.services_ms",
+              "value": 900
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.timings.surfaces_ms"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Stop instance proof",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-health/stack/envstack.yaml",
+              "--instance",
+              "proof"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A surface that fails on purpose",
+      "covers": [
+        "REQ-5",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Start a stack whose api answers 500 on /status",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/broken.yaml",
+              "--instance",
+              "broken"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].state",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[0].check",
+              "value": "GET /status"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[0].state",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[0].expected",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[0].actual",
+              "value": 500
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[1].state",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.surfaces[0].checks[1].actual",
+              "value": "exit "
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.surfaces[0].fix",
+              "value": "GET /status"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Stop instance broken",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-health/stack/broken.yaml",
+              "--instance",
+              "broken"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A ready check that never passes",
+      "covers": [
+        "REQ-2",
+        "REQ-3",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Start a stack whose api never says it is ready",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/never.yaml",
+              "--instance",
+              "never"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "ends_with",
+              "path": "$.services[0].check",
+              "value": "/status"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].expected",
+              "value": "200 with a body containing \"ready\""
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].actual",
+              "value": "200 with a body without \"ready\""
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.services[0].fix"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "not_started"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].blocked_by",
+              "value": "api"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Stop instance never",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-health/stack/never.yaml",
+              "--instance",
+              "never"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

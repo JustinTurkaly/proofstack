@@ -1,0 +1,20 @@
+# The same stack, but its api answers 500 on /status, so the surface
+# fails on purpose while every service is healthy.
+version: 1
+name: probe-broken
+
+services:
+  api:
+    go: ./cmd/pinger
+    env:
+      ADDR: "127.0.0.1:${port}"
+      STATUS: "500"
+    ready: { http: POST /ping, expect: { status: 201, body_contains: pong }, timeout: 20s }
+
+surfaces:
+  api:
+    url: ${api.url}
+    checks:
+      - http: GET /status
+        expect: { status: 200 }
+      - hurl: checks/api.hurl

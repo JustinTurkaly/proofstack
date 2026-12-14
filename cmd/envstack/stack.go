@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sort"
@@ -36,6 +37,11 @@ type starter struct {
 	report  *health.Report
 	start   time.Time
 	wait    time.Duration // how long Compose may take to make the dependencies ready
+	times   health.Timings
+	// surfaceWait is how long a failing surface check retries; 10s
+	// when 0, right after services start.
+	surfaceWait time.Duration
+	tServices   time.Time // when up began building the services
 }
 
 func (a *app) progress(format string, args ...any) {
@@ -67,8 +73,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 		return err
 	}
 
-	s.report = &health.Report{Schema: health.SchemaID, Stack: f.Name, Instance: name,
-		Dependencies: []*health.Part{}, Services: []*health.Part{}, Surfaces: []*health.Surface{}, Warnings: []*health.Warning{}}
+	s.report = newReport(f, name)
 	for _, w := range f.Warnings {
 		s.warn(w.Path, w.Message, w.Fix)
 	}
@@ -157,6 +162,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 	if err != nil {
 		return err
 	}
+	s.state.Ports = ports.given
 	for _, p := range s.report.Dependencies {
 		for _, d := range shown.Dependencies {
 			if d.Name == p.Name && d.URL != "" {
@@ -188,6 +194,7 @@ func (s *starter) startDeps(ctx context.Context, deps []string) bool {
 		_, upErr = s.project.StartOneShots(ctx, oneShots, left)
 	}
 	took := time.Since(t)
+	s.times.DependenciesMS = took.Milliseconds()
 	ps, psErr := s.project.Ps(ctx)
 	if psErr != nil && upErr == nil {
 		upErr = psErr
@@ -213,6 +220,8 @@ func (s *starter) startDeps(ctx context.Context, deps []string) bool {
 			p.State = health.Healthy
 		case c.Health == "" && c.State == "running":
 			p.State = health.Running
+			s.warn(n, n+" has no Compose healthcheck, so Envstack treats it as ready once its container runs; it may not take connections yet",
+				"add a healthcheck to "+n+" in "+strings.Join(s.f.Compose, ", ")+", like test: [CMD, pg_isready] for Postgres")
 		case c.State == "exited":
 			p.State, p.ExitCode, p.Check = health.Failed, intp(c.ExitCode), "keeps running"
 			p.Expected, p.Actual = "running", fmt.Sprintf("exited with code %d", c.ExitCode)
@@ -368,6 +377,7 @@ func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan
 		}
 		return s.finish(ctx, shown, nil)
 	}
+	s.tServices = time.Now()
 	if !s.build(ctx, real, parts) {
 		return s.finish(ctx, shown, nil)
 	}
@@ -498,10 +508,7 @@ func (s *starter) run(ctx context.Context, sv, shown *stackfile.PlannedService, 
 		return true
 	}
 	p.State, p.Actual = health.Failed, r.Actual
-	p.Expected = "ready"
-	if probe.HTTP != "" {
-		p.Expected = "2xx or 3xx"
-	}
+	p.Expected = probe.Expected()
 	p.LogTail = docker.Tail(filepath.Join(s.f.Dir, logRel), logLines)
 	switch {
 	case ctx.Err() != nil:
@@ -522,7 +529,13 @@ func (s *starter) run(ctx context.Context, sv, shown *stackfile.PlannedService, 
 
 func probeFor(sv *stackfile.PlannedService, dir string) health.Probe {
 	c := sv.Ready
-	p := health.Probe{HTTP: c.HTTP, Command: c.Command, Dir: dir}
+	p := health.Probe{Command: c.Command, Dir: dir}
+	if c.HTTP != "" {
+		p.Method, p.HTTP = stackfile.SplitMethod(c.HTTP)
+	}
+	if c.Expect != nil {
+		p.Status, p.Body = c.Expect.Status, c.Expect.BodyContains
+	}
 	p.Interval, _ = time.ParseDuration(c.Interval)
 	p.Timeout, _ = time.ParseDuration(c.Timeout)
 	if c.HTTP == "" && len(c.Command) == 0 {
@@ -565,6 +578,11 @@ func (s *starter) finish(ctx context.Context, shown, real *stackfile.Plan) error
 			healthy = false
 		}
 	}
+	if !s.tServices.IsZero() {
+		s.times.ServicesMS = time.Since(s.tServices).Milliseconds()
+	}
+	tSurf := time.Now()
+	var so *health.SurfaceOptions
 	if shown != nil {
 		for _, sf := range shown.Surfaces {
 			if !healthy || ctx.Err() != nil {
@@ -580,19 +598,19 @@ func (s *starter) finish(ctx context.Context, shown, real *stackfile.Plan) error
 					}
 				}
 			}
-			r := health.CheckSurface(ctx, sf.Name, url, sf.Checks)
+			if so == nil {
+				so = s.surfaceOptions()
+			}
+			r := health.CheckSurface(ctx, sf.Name, url, sf.Checks, *so)
 			r.URL = sf.URL
 			if r.State == health.Failed {
 				healthy = false
 			}
-			for _, c := range r.Checks {
-				if c.State == "not_checked" {
-					s.warn(sf.Name, "surface check "+c.Check+" isn't run yet; Hurl checks run from M2", "")
-				}
-			}
 			s.report.Surfaces = append(s.report.Surfaces, r)
 		}
 	}
+	s.times.SurfacesMS = time.Since(tSurf).Milliseconds()
+	s.report.Timings = &s.times
 	s.report.Healthy = healthy
 	s.report.TookMS = time.Since(s.start).Milliseconds()
 	if s.state != nil {
@@ -637,6 +655,45 @@ func (s *starter) writeVars(real *stackfile.Plan) error {
 		fmt.Fprintf(&b, "%s=%s\n", k, real.Outputs[k])
 	}
 	return s.inst.WriteFile("vars.env", []byte(b.String()), 0o600)
+}
+
+func newReport(f *stackfile.File, name string) *health.Report {
+	return &health.Report{Schema: health.SchemaID, Stack: f.Name, Instance: name,
+		Dependencies: []*health.Part{}, Services: []*health.Part{}, Surfaces: []*health.Surface{}, Warnings: []*health.Warning{}}
+}
+
+// surfaceOptions finds Hurl for the surfaces' Hurl checks: the pinned one
+// when the stack file pins it, else the one on PATH.
+func (s *starter) surfaceOptions() *health.SurfaceOptions {
+	o := &health.SurfaceOptions{Dir: s.f.Dir, Deadline: s.surfaceWait}
+	needs := false
+	for _, sf := range s.f.Surfaces {
+		for _, c := range sf.Checks {
+			needs = needs || c.Hurl != ""
+		}
+	}
+	if !needs {
+		return o
+	}
+	if s.f.Tools["hurl"] != nil {
+		doc, err := s.a.ensureTools(s.f)
+		if err != nil {
+			o.HurlFix = "Envstack couldn't fetch the pinned Hurl: " + err.Error() + "; run envstack tools to see why"
+			return o
+		}
+		for _, t := range doc.Tools {
+			if t.Name == "hurl" {
+				o.Hurl = t.Bin
+			}
+		}
+		return o
+	}
+	if bin, err := exec.LookPath("hurl"); err == nil {
+		o.Hurl = bin
+	} else {
+		o.HurlFix = "install Hurl (https://hurl.dev), or pin it under tools: hurl: in the stack file so Envstack fetches it"
+	}
+	return o
 }
 
 func (s *starter) warn(part, msg, fix string) {

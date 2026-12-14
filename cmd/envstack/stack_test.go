@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	schema "github.com/JustinTurkaly/proofstack/schema/envstack"
 )
@@ -188,4 +191,113 @@ func toStrings(v any) []string {
 		out = append(out, x.(string))
 	}
 	return out
+}
+
+// pyServer answers POST /ping with 201 pong, and GET /status with the
+// status code in the file STATUS_FILE names (200 when it is missing).
+const pyServer = `
+import http.server, os, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def reply(self, code, body):
+        self.send_response(code); self.end_headers(); self.wfile.write(body.encode())
+    def do_POST(self):
+        self.reply(201 if self.path == "/ping" else 404, "pong")
+    def do_GET(self):
+        try: code = int(open(os.environ["STATUS_FILE"]).read())
+        except OSError: code = 200
+        self.reply(code, "status %d" % code)
+print("api listening", flush=True)
+http.server.HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()
+`
+
+func TestHealthAndRestart(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("needs python3 for the test service")
+	}
+	dir := t.TempDir()
+	status := filepath.Join(dir, "status")
+	f := writeStack(t, fmt.Sprintf(`version: 1
+name: rechecked
+services:
+  api:
+    command: [python3, -c, %q]
+    env: { PORT: "${port}", STATUS_FILE: %q }
+    ready: { http: POST /ping, expect: { status: 201, body_contains: pong }, timeout: 10s }
+  worker:
+    command: [sh, -c, "sleep 60"]
+    needs: [api]
+    ready: { command: "true" }
+surfaces:
+  api:
+    url: ${api.url}
+    checks:
+      - http: GET /status
+        expect: { status: 200 }
+`, pyServer, status))
+	defer run("down", "--file", f)
+	part := func(r map[string]any, kind string, i int) map[string]any {
+		return r[kind].([]any)[i].(map[string]any)
+	}
+
+	code, out, errOut := run("up", "--json", "--file", f)
+	r := validReport(t, out)
+	if code != exitOK || !strings.HasPrefix(part(r, "services", 0)["url"].(string), "http://127.0.0.1:") || r["timings"] == nil {
+		t.Fatalf("up %d\n%s\n%s", code, out, errOut)
+	}
+	url := part(r, "services", 0)["url"]
+
+	code, out, _ = run("health", "--json", "--file", f)
+	r = validReport(t, out)
+	if code != exitOK || r["healthy"] != true || part(r, "surfaces", 0)["state"] != "healthy" {
+		t.Fatalf("health %d %s", code, out)
+	}
+
+	// A surface that answers 500: health says so and exits 1.
+	os.WriteFile(status, []byte("500"), 0o644)
+	code, out, _ = run("health", "--json", "--file", f)
+	r = validReport(t, out)
+	c := part(part(r, "surfaces", 0), "checks", 0)
+	if code != exitUnhealthy || r["healthy"] != false || c["expected"] != float64(200) || c["actual"] != float64(500) {
+		t.Fatalf("health with a 500: %d %s", code, out)
+	}
+	os.Remove(status)
+
+	// A service that stopped: health names it and the fix, and doesn't
+	// start it again.
+	st := oneJSON(t, mustRead(t, filepath.Join(filepath.Dir(f), ".envstack/main/state.json")))
+	worker := st["services"].([]any)[1].(map[string]any)
+	if err := syscall.Kill(int(worker["pid"].(float64)), syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	code, out, _ = run("health", "--json", "--file", f)
+	r = validReport(t, out)
+	w := part(r, "services", 1)
+	if code != exitUnhealthy || w["state"] != "failed" || !strings.Contains(w["fix"].(string), "envstack restart worker") {
+		t.Fatalf("health with worker stopped: %d %s", code, out)
+	}
+
+	code, out, _ = run("restart", "worker", "--json", "--file", f)
+	r = validReport(t, out)
+	if code != exitOK || r["restarted"] != "worker" || part(r, "services", 1)["state"] != "healthy" {
+		t.Fatalf("restart worker: %d %s", code, out)
+	}
+	code, out, _ = run("restart", "api", "--json", "--file", f)
+	r = validReport(t, out)
+	if code != exitOK || part(r, "services", 0)["url"] != url {
+		t.Fatalf("restart api should keep its address %v: %d %s", url, code, out)
+	}
+	if code, _, _ = run("restart", "nope", "--file", f); code != exitBadInput {
+		t.Fatalf("restart nope gave %d", code)
+	}
+}
+
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

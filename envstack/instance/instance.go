@@ -61,6 +61,9 @@ type State struct {
 	Deps     []string          `json:"dependencies"` // the compose services up started
 	Services []*ServiceState   `json:"services"`
 	URLs     map[string]string `json:"urls,omitempty"` // each part's address, secrets masked
+	// Ports are the free ports up picked, in the order the plan asked
+	// for them, so health and restart resolve the same plan again.
+	Ports []int `json:"ports,omitempty"`
 }
 
 // ServiceState is one host service.

@@ -1,0 +1,5 @@
+{
+  "title": "Envstack checks readiness and surfaces",
+  "ticket": "HONEY-190",
+  "spec": "examples/envstack-health/spec.md"
+}

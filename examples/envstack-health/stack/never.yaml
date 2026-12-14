@@ -1,0 +1,14 @@
+# A ready check that can't pass: /status never says "ready", so api fails
+# after its 3s timeout and the worker that needs it never starts.
+version: 1
+name: probe-never
+
+services:
+  api:
+    go: ./cmd/pinger
+    env:
+      ADDR: "127.0.0.1:${port}"
+    ready: { http: /status, expect: { status: 200, body_contains: ready }, timeout: 3s }
+  worker:
+    command: [sh, -c, "sleep 600"]
+    needs: [api]
