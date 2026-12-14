@@ -1,0 +1,31 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "cli step fixture",
+  "ticket": "HONEY-221",
+  "vars": [
+    {"name": "fixture_token", "secret": true}
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Print a token",
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Print the token",
+          "cli": {
+            "command": "sh",
+            "args": ["-c", "echo \"token is $TOKEN\"; echo warn >&2"],
+            "env": [{"name": "TOKEN", "value": "{{fixture_token}}"}]
+          },
+          "expect": [
+            {"subject": "exit_code", "op": "equals", "value": 0},
+            {"subject": "stdout", "op": "contains", "value": "token is"},
+            {"subject": "stderr", "op": "contains", "value": "warn"}
+          ]
+        }
+      ]
+    }
+  ]
+}

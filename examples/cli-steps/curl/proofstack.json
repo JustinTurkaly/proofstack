@@ -1,0 +1,11 @@
+{
+  "title": "Run cli steps in the curl back end",
+  "ticket": "HONEY-221",
+  "spec": "examples/cli-steps/spec.md",
+  "vars": [
+    {
+      "name": "fixture_token",
+      "secret": true
+    }
+  ]
+}

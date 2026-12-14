@@ -119,11 +119,15 @@ type Captured struct {
 	Masked bool   `json:"masked,omitempty"`
 }
 
-// Response is what came back, size-capped and with secrets masked.
+// Response is what came back, size-capped and with secrets masked: an
+// HTTP response, or a command's exit code and output.
 type Response struct {
 	Status    int    `json:"status,omitempty"`
 	Headers   []Pair `json:"headers,omitempty"`
 	Body      string `json:"body,omitempty"`
+	ExitCode  *int   `json:"exit_code,omitempty"` // a cli step's exit code; 0 is kept
+	Stdout    string `json:"stdout,omitempty"`
+	Stderr    string `json:"stderr,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
 }
 

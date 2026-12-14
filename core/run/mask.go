@@ -54,6 +54,20 @@ func (m *Masker) Text(s string) string {
 	return reSecretJSON.ReplaceAllString(s, `$1"`+Masked+`"`)
 }
 
+// Cut masks text that was cut short for size. Besides what Text hides, it
+// hides the start of a secret left at the very end, where the cut split it.
+func (m *Masker) Cut(s string) string {
+	s = m.Text(s)
+	for _, v := range m.values {
+		for k := len(v) - 1; k > 0; k-- {
+			if strings.HasSuffix(s, v[:k]) {
+				return s[:len(s)-k] + Masked
+			}
+		}
+	}
+	return s
+}
+
 // Header masks a header's value when its name says it carries a secret.
 func (m *Masker) Header(name, value string) string {
 	if SecretName(name) {

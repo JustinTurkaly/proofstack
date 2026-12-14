@@ -1,0 +1,10 @@
+{
+  "title": "cli step fixture",
+  "ticket": "HONEY-221",
+  "vars": [
+    {
+      "name": "fixture_token",
+      "secret": true
+    }
+  ]
+}

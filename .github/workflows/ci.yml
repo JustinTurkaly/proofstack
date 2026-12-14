@@ -180,6 +180,23 @@ jobs:
           test "$(jq -r .status out/run-sync-errors.json)" = passed
           if grep -q dev-token out/run-sync-errors.json out/evidence-sync-errors.html; then echo 'secret leaked'; exit 1; fi
 
+      - name: Command line steps, with proofstack testing itself (HONEY-221)
+        env:
+          # a made-up value: the run checks that it never shows up in the output
+          PROOFSTACK_VAR_fixture_token: not-a-real-token-221
+        run: |
+          d=examples/cli-steps
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json" "$d/fixture-ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/cli-steps "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/cli-steps
+          proofstack run -o out/run-cli-steps.json --html out/evidence-cli-steps.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-cli-steps.json
+          test "$(jq -r .status out/run-cli-steps.json)" = passed
+          if grep -q not-a-real-token-221 out/run-cli-steps.json out/evidence-cli-steps.html; then echo 'secret leaked'; exit 1; fi
+          proofstack plan -o out/plan-cli-steps.html "$d/curl"
+
       - name: Conformance, every built-in back end and the example plugin
         run: |
           export PATH="$PATH:$PWD/examples/plugins/pyhttp"

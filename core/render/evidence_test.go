@@ -238,3 +238,41 @@ func TestEvidenceNotCheck(t *testing.T) {
 		t.Error("a check with not doesn't say so")
 	}
 }
+
+// HONEY-221 R5: a cli step shows its command, exit code, stdout and stderr.
+func TestEvidenceCLIStep(t *testing.T) {
+	p := &plan.Plan{Scenarios: []plan.Scenario{{ID: "A", Steps: []plan.Step{
+		{ID: "A.1", Kind: plan.KindCLI, CLI: &plan.CLI{Command: "envstack", Args: []string{"version", "--json"}}},
+		{ID: "A.2", Kind: plan.KindCLI, CLI: &plan.CLI{Command: "envstack", Args: []string{"nope"}}},
+		{ID: "A.3", Kind: plan.KindCLI, CLI: &plan.CLI{Command: "sh", Args: []string{"-c", `echo "it's {{x}}"`}}},
+		{ID: "A.4", Kind: plan.KindWait, Wait: &plan.Wait{Step: "A.3"}},
+	}}}}
+	zero, two := 0, 2
+	r := &run.Report{Schema: run.Schema, Status: run.Failed, Summary: run.Summary{Passed: 1, Failed: 1},
+		Scenarios: []run.Scenario{{ID: "A", Status: run.Failed, Steps: []run.Step{
+			{ID: "A.1", Name: "Version", Status: run.Passed, Response: &run.Response{ExitCode: &zero, Stdout: `{"version":"dev"}`}},
+			{ID: "A.2", Name: "Unknown", Status: run.Failed, Response: &run.Response{ExitCode: &two, Stderr: "unknown command\n"}},
+			{ID: "A.3", Name: "Quote", Status: run.Passed, Response: &run.Response{ExitCode: &zero, Stdout: "it's 1\n"}},
+			{ID: "A.4", Name: "Wait", Status: run.Passed, Tries: 2, Response: &run.Response{ExitCode: &zero, Stdout: "waited out\n"}},
+		}}}}
+	out, err := EvidencePage(r, p, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(out)
+	for _, want := range []string{
+		`<span class="meth">CLI</span> envstack version --json`,
+		"Output · exit 0", "Output · exit 2",
+		"{\n  &#34;version&#34;: &#34;dev&#34;\n}", // stdout JSON pretty-printed
+		"unknown command",
+		`<span class="meth">CLI</span> sh -c &#39;echo &#34;it&#39;\&#39;&#39;s {{x}}&#34;&#39;`, // quoted as a shell takes it
+		"waited out", // a wait on a command shows its output
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "0xc0") {
+		t.Error("the exit code printed as a pointer")
+	}
+}

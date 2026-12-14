@@ -141,8 +141,14 @@ jobs:
           if [ -f examples/campaign-sync/.proofstack/recordings/walkthrough.gif ]; then
             recording=(examples/campaign-sync/.proofstack/recordings/walkthrough.gif)
           fi
+          # proofstack testing its own command line through cli steps (HONEY-221)
+          proofstack plan -o out/plan-cli-steps.html examples/cli-steps/curl
+          PROOFSTACK_VAR_fixture_token=not-a-real-token-221 \
+            proofstack run -o out/run-cli-steps.json --html out/evidence-cli-steps.html --commit "$COMMIT" examples/cli-steps/curl || code=$?
           # The JSON names each page's path in the site, for the links.
+          # One publish per ticket, each with its own index page.
           proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html "${recording[@]}" | tee out/published.json
+          proofstack --json publish --site _site --base-url "" out/plan-cli-steps.html out/evidence-cli-steps.html | tee out/published-cli-steps.json
           # every spec format by every test format, at /formats/
           rm -rf _site/formats
           PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1
@@ -198,8 +204,10 @@ jobs:
             echo "<!-- proofstack-pages -->"
             echo "### Proofstack pages"
             echo
-            jq -r --arg site "$SITE" '.pages[] | select(.kind != "recording") | "- **\((.kind[0:1] | ascii_upcase) + .kind[1:])**: \($site)/\(.url)"' out/published.json
-            echo "- **Ticket index**: $SITE/$(jq -r .index out/published.json)"
+            for f in out/published.json out/published-cli-steps.json; do
+              jq -r --arg site "$SITE" '.ticket as $t | .pages[] | select(.kind != "recording") | "- **\($t) \(.kind)**: \($site)/\(.url)"' "$f"
+              echo "- **$(jq -r .ticket "$f") ticket index**: $SITE/$(jq -r .index "$f")"
+            done
             echo "- **Every spec format by every test format**: $SITE/formats/"
             echo
             # The walkthrough shows in the comment itself.
