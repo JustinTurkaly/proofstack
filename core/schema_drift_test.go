@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/replay"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/spec"
 	"github.com/JustinTurkaly/proofstack/schema"
@@ -58,6 +59,11 @@ var shapes = []struct {
 	{run.Schema, "pair", run.Pair{}},
 	{run.Schema, "attachment", run.Attachment{}},
 	{run.Schema, "recording", run.Recording{}},
+	{replay.Schema, "", replay.Replay{}},
+	{replay.Schema, "request", replay.Request{}},
+	{replay.Schema, "stop", replay.Stop{}},
+	{replay.Schema, "var", replay.Var{}},
+	{replay.Schema, "source", replay.Source{}},
 }
 
 // TestSchemasMatchGoTypes fails when a Go type and its JSON Schema drift
@@ -145,7 +151,7 @@ func jsonType(t reflect.Type) string {
 	switch t.Kind() {
 	case reflect.Pointer:
 		return jsonType(t.Elem())
-	case reflect.Struct:
+	case reflect.Struct, reflect.Map:
 		return "object"
 	case reflect.Slice:
 		return "array"

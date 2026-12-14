@@ -65,6 +65,22 @@ go run ./cmd/proofstack run --html evidence.html examples/campaign-sync
 go run ./cmd/proofstack run --record gif examples/campaign-sync
 go run ./cmd/proofstack run --record gif examples/order-form/playwright
 
+# --replay also records the Go code each request ran in a service you run
+# under Delve (dlv exec --headless --listen=127.0.0.1:2345 --api-version=2
+# --accept-multiclient --continue ./svc, built with -gcflags=all="-N -l").
+# Each plan step gets the function, file, line and values at every line its
+# request ran, saved to .proofstack/replay/SERVICE.json; the evidence page gets
+# a Replay button on each of those steps. Off unless asked; the address must be
+# on this machine; secrets are masked as in the rest of the run.
+# --replay-module names the Go module when the service's main package doesn't.
+# Limits: --replay-max-steps (2000 a request), --replay-max-time (20s a
+# request), --replay-max-requests (200). See docs/replay/design.md.
+go run ./cmd/proofstack run --replay demo=127.0.0.1:2345 --replay-module github.com/JustinTurkaly/proofstack --html out/evidence.html examples/replay/demo/curl
+
+# read one step's recording: text, or JSON for an agent
+go run ./cmd/proofstack replay show --limit 40 examples/replay/demo/curl SC-1.1
+go run ./cmd/proofstack --json replay show examples/replay/demo/curl SC-1.1
+
 # or write the evidence page later from a saved run
 # (--plan adds the request each step sent)
 go run ./cmd/proofstack evidence --plan examples/campaign-sync examples/campaign-sync/.proofstack/run.json

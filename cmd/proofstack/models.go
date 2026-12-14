@@ -66,11 +66,11 @@ func (a *app) schema(args []string) error {
 		return err
 	}
 	if len(names) != 1 {
-		return badInput("use proofstack schema spec, plan or run", "give one schema name")
+		return badInput("use proofstack schema spec, plan, run or replay", "give one schema name")
 	}
 	b, err := schema.Raw("proofstack." + names[0] + "/v1")
 	if err != nil {
-		return badInput("use spec, plan or run", "unknown schema %q", names[0])
+		return badInput("use spec, plan, run or replay", "unknown schema %q", names[0])
 	}
 	_, err = a.out.Write(b)
 	return err

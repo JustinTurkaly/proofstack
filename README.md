@@ -65,7 +65,7 @@ Every command takes `--json` and prints one JSON document: the answer, or an err
 - [docs/plugins.md](docs/plugins.md): adding a test format
 - [docs/publishing.md](docs/publishing.md): sharing the pages on GitHub Pages or Cloudflare Pages
 - [docs/releasing.md](docs/releasing.md): cutting a release
-- [docs/replay/design.md](docs/replay/design.md): execution replay, stepping through the Go code a plan step ran (phase 1 being built)
+- [docs/replay/design.md](docs/replay/design.md): execution replay, stepping through the Go code a plan step ran (`run --replay`, `replay show`; one service now, the chain through Pulsar later)
 - [docs/envstack/design.md](docs/envstack/design.md): Envstack, the planned companion command that brings a system up healthy, with the right data, for a plan to run against (design only, nothing built yet)
 
 ## Layout
@@ -92,6 +92,9 @@ agents/claude-code/      Claude Code plugin: scope, plan and verify skills, and 
 .claude-plugin/          plugin marketplace entry
 examples/plugins/pyhttp/ example plugin in Python: HTTP checks as Python scripts
 examples/order-form/     browser plan for a made-up shop page, as Plan IR and as Playwright tests
+examples/replay/         replay tested by Proofstack: a demo plan recorded under Delve, checked from the CLI and in Chromium
+examples/replaydemo/     small order service the replay example records
+core/replay/             replay: a Delve client, the recorder, matching requests to plan steps
 docs/design.md           the design
 docs/plugins.md          the plugin protocol
 docs/publishing.md       sharing the pages on a static host (GitHub Pages, Cloudflare Pages)

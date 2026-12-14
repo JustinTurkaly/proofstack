@@ -1,0 +1,264 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Step through a request on the evidence page",
+  "ticket": "HONEY-228",
+  "spec": "examples/replay/spec.md",
+  "target": {
+    "base_url": "http://localhost:8098"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8098"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-6",
+      "title": "Step through a request on the evidence page",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-6.1",
+          "kind": "ui",
+          "name": "Open the evidence page",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/evidence.html"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": ".rp[data-step=\"SC-1.1\"]",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview",
+              "op": "exists"
+            }
+          ]
+        },
+        {
+          "id": "SC-6.2",
+          "kind": "ui",
+          "name": "Open the order step",
+          "ui": {
+            "action": "click",
+            "target": {
+              "text": "Place an order with the TENOFF coupon"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpgo",
+              "op": "exists"
+            }
+          ]
+        },
+        {
+          "id": "SC-6.3",
+          "kind": "ui",
+          "name": "Press Replay",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Replay"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview[data-pos=\"1\"]",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .ln.cur",
+              "op": "count",
+              "value": 1
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpfile",
+              "op": "equals",
+              "value": "examples/replaydemo/main.go:61"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpcrumb b",
+              "op": "equals",
+              "value": "main.(*server).authed.func1"
+            }
+          ]
+        },
+        {
+          "id": "SC-6.4",
+          "kind": "ui",
+          "name": "Press Next",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Next ▶"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview[data-pos=\"2\"]",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpfile",
+              "op": "equals",
+              "value": "examples/replaydemo/main.go:62"
+            }
+          ]
+        },
+        {
+          "id": "SC-6.5",
+          "kind": "ui",
+          "name": "Press Next again",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Next ▶"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpvars .n.chg",
+              "op": "contains",
+              "value": "token"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpvars .v.chg",
+              "op": "equals",
+              "value": "••••"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview",
+              "op": "contains",
+              "value": "demo-token",
+              "not": true
+            }
+          ]
+        },
+        {
+          "id": "SC-6.6",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-6.7",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-6.8",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-6.9",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-6.10",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-6.11",
+          "kind": "ui",
+          "name": "Press the right arrow key into the validate call",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview[data-pos=\"9\"]",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpcrumb b",
+              "op": "equals",
+              "value": "main.orderIn.validate"
+            }
+          ]
+        },
+        {
+          "id": "SC-6.12",
+          "kind": "ui",
+          "name": "Press Step out",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Step out"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview[data-pos=\"13\"]",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpfile",
+              "op": "equals",
+              "value": "examples/replaydemo/main.go:77"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpcrumb b",
+              "op": "equals",
+              "value": "main.(*server).createOrder"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .ln.cur",
+              "op": "contains",
+              "value": "in.validate()"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -35,8 +35,10 @@ var evidenceTmpl = template.Must(template.New("evidence").Funcs(template.FuncMap
 	"inc":    func(i int) int { return i + 1 },
 }).Parse(evidencePage))
 
-// EvidencePage renders a run as one self-contained HTML page: no scripts, no
-// fonts or files from elsewhere. p is optional; with it, steps also show the
+// EvidencePage renders a run as one self-contained HTML page: no fonts or
+// files from elsewhere, and no scripts unless a step has an execution replay,
+// whose viewer is the page's one script (it reads its data as JSON and puts
+// every value in as text). p is optional; with it, steps also show the
 // request they sent or, for a browser step, what it did in words. gaps, if
 // any, are listed at the top: requirements the plan doesn't cover. dir is the
 // test folder the run's attachment paths are relative to; screenshots in it
@@ -65,6 +67,7 @@ type evView struct {
 	Failures                                      []evFailure
 	Recordings                                    []evRecording // walkthroughs of the whole run
 	Scenarios                                     []evScenario
+	Replays                                       *pageReplays // data for the Replay viewer, nil without replays
 }
 
 // evRecording is a recorded walkthrough: shown in the page when it is a
@@ -102,6 +105,7 @@ type evStep struct {
 	Files                      []string      // other attachments, by name and path
 	Error                      string
 	Open                       bool
+	Replay                     *evReplay // the Go code the step's request ran (run --replay)
 }
 
 // evQuery is a sql step's query and the rows it gave, for the page.
@@ -159,6 +163,8 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 		}
 		v.Recordings = append(v.Recordings, er)
 	}
+	cards, data := replays(r, dir)
+	v.Replays = data
 	steps := map[string]plan.Step{}
 	if p != nil {
 		for _, sc := range p.Scenarios {
@@ -175,6 +181,7 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 			if s.Name == "" {
 				s.Name = st.ID // never an empty, unclickable link
 			}
+			s.Replay = cards[st.ID]
 			ps := steps[st.ID]
 			switch {
 			case ps.Request != nil:

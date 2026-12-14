@@ -41,6 +41,9 @@ type FolderRun struct {
 	// Captures holds the raw value of every capture, for the steps a
 	// later run hands them to. It never goes in a report.
 	Captures map[string]string
+	// Secrets are the secret values the run hid, including ones the
+	// tests captured, so a replay of the run can hide them too.
+	Secrets []string
 }
 
 // Run runs every .hurl file in dir with Hurl and turns Hurl's JSON report
@@ -147,7 +150,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 		r.Scenarios = append(r.Scenarios, conv.scenario(sc, lines, byFile[sc.Source.File]))
 	}
 	r.Status, r.Summary = run.RollUp(r.Scenarios)
-	return &FolderRun{Report: r, Plan: p, HurlExit: code, Stderr: conv.stderr, Captures: raw}, nil
+	return &FolderRun{Report: r, Plan: p, HurlExit: code, Stderr: conv.stderr, Captures: raw, Secrets: mask.Values()}, nil
 }
 
 // runVars collects the variables for a run (see plan.ResolveVars) and the

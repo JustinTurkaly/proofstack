@@ -20,9 +20,10 @@ var files embed.FS
 
 // Names maps each schema id to its file.
 var Names = map[string]string{
-	"proofstack.spec/v1": "spec.v1.json",
-	"proofstack.plan/v1": "plan.v1.json",
-	"proofstack.run/v1":  "run.v1.json",
+	"proofstack.spec/v1":   "spec.v1.json",
+	"proofstack.plan/v1":   "plan.v1.json",
+	"proofstack.run/v1":    "run.v1.json",
+	"proofstack.replay/v1": "replay.v1.json",
 }
 
 // Error is one problem in a document.

@@ -22,6 +22,8 @@ The loop, one test folder per change:
 3. Verify. proofstack run --html evidence.html DIR --json
    It returns a summary and only the failing steps, with expected and actual. proofstack show ID DIR --json
    gives one step in full. Fix the code (not the test, unless the test is wrong) and run again.
+   For a Go service run under Delve, add --replay NAME=127.0.0.1:PORT to record the code each step ran;
+   proofstack replay show DIR STEP --json then gives each line it ran with the values, to find why a step failed.
 4. Share. proofstack publish --site site plan.html evidence.html --json gives a stable link for each page.
 
 Lost track? proofstack status DIR --json says where the loop stands and the next command to run.

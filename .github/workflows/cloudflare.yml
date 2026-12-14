@@ -129,6 +129,22 @@ jobs:
           done
           echo "site did not start"; cat /tmp/site.log; exit 1
 
+      # Replay (HONEY-228): the order service runs under Delve so a run can
+      # record the Go code each request ran.
+      - name: Start the replay demo service under Delve
+        env:
+          DEMO_API_TOKEN: not-a-real-token-228
+        run: |
+          go install github.com/go-delve/delve/cmd/dlv@v1.27.2
+          go build -gcflags='all=-N -l' -o /tmp/replaydemo ./examples/replaydemo
+          "$(go env GOPATH)/bin/dlv" exec --headless --listen=127.0.0.1:2345 --api-version=2 \
+            --accept-multiclient --continue /tmp/replaydemo > /tmp/dlv.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://127.0.0.1:8096/healthz && exit 0
+            sleep 1
+          done
+          echo "replay demo did not start"; cat /tmp/dlv.log; exit 1
+
       # Production keeps every published version, so it starts from the last
       # site. A preview starts empty and shows only the PR's own pages.
       - name: Restore the site folder
@@ -181,6 +197,27 @@ jobs:
             proofstack --json publish --site _site --base-url "" out/ui/evidence.html "${clips[@]}" | tee out/published-ui.json
           else
             echo "::warning::The order form's browser run wrote no evidence page, so it is not published."
+          fi
+          # Replay (HONEY-228): the plan that records a run under Delve, then
+          # the recorded run's own page with its Replay buttons, then a
+          # browser stepping through it. The recorded page is published last,
+          # so the ticket's evidence link opens it.
+          proofstack plan -o out/plan-replay.html examples/replay/curl
+          PROOFSTACK_VAR_demo_token=not-a-real-token-228 \
+            proofstack run -o out/run-replay.json --html out/evidence-replay.html --commit "$COMMIT" examples/replay/curl || code=$?
+          if [ -f /tmp/replay-demo/evidence.html ]; then
+            python3 -m http.server 8098 -d /tmp/replay-demo > /tmp/replay-site.log 2>&1 &
+            for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:8098/evidence.html && break; sleep 1; done
+            mkdir -p out/replay-viewer
+            proofstack run -o out/replay-viewer/run.json --html out/replay-viewer/evidence.html --record gif --commit "$COMMIT" examples/replay/viewer/playwright || code=$?
+            viewer=(out/replay-viewer/evidence.html)
+            [ -f examples/replay/viewer/playwright/.proofstack/recordings/01-sc-6.gif ] && viewer+=(examples/replay/viewer/playwright/.proofstack/recordings/01-sc-6.gif)
+            proofstack --json publish --site _site --base-url "" out/plan-replay.html out/evidence-replay.html | tee out/published-replay.json
+            [ -f out/replay-viewer/evidence.html ] && proofstack --json publish --site _site --base-url "" "${viewer[@]}" | tee out/published-replay-viewer.json
+            cp /tmp/replay-demo/evidence.html out/evidence-replay-demo.html
+            proofstack --json publish --site _site --base-url "" out/evidence-replay-demo.html | tee out/published-replay-demo.json
+          else
+            echo "::warning::The replay run wrote no recorded page, so the replay pages are not published."
           fi
           # every spec format by every test format, at /formats/
           rm -rf _site/formats

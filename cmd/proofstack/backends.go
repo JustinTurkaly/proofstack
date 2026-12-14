@@ -112,7 +112,7 @@ func runFolder(dir, varsFile, commit, recordDir string) (*folderRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &folderRun{report: res.Report, plan: res.Plan}
+	out := &folderRun{report: res.Report, plan: res.Plan, secrets: res.Secrets}
 	// Hurl exits 0 when every check passed, 3 on a runtime error and 4 when
 	// a check failed.
 	switch res.HurlExit {
@@ -129,7 +129,7 @@ func runCurl(dir, varsFile, commit string) (*folderRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &folderRun{report: res.Report, plan: res.Plan}
+	out := &folderRun{report: res.Report, plan: res.Plan, secrets: res.Secrets}
 	// The scripts exit 0 when every step passed and 1 when one did not;
 	// 3 means a tool is missing, anything else is a broken script.
 	switch res.Exit {

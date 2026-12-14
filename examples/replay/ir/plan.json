@@ -1,0 +1,485 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Step through the Go code a request ran",
+  "ticket": "HONEY-228",
+  "spec": "examples/replay/spec.md",
+  "vars": [
+    {
+      "name": "dlv_addr",
+      "value": "127.0.0.1:2345"
+    },
+    {
+      "name": "demo_url",
+      "value": "http://127.0.0.1:8096"
+    },
+    {
+      "name": "demo_token",
+      "secret": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Record a run with replay",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Run the demo plan with replay on",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/replay-demo && cp -r examples/replay/demo/curl /tmp/replay-demo && proofstack --json run --replay demo={{dlv_addr}} --replay-module github.com/JustinTurkaly/proofstack --html /tmp/replay-demo/evidence.html /tmp/replay-demo"
+            ],
+            "env": [
+              {
+                "name": "PROOFSTACK_VAR_api_token",
+                "value": "{{demo_token}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "ends_with",
+              "path": "$.replays[0]",
+              "value": "/.proofstack/replay/demo.json"
+            },
+            {
+              "subject": "duration",
+              "op": "less_than",
+              "value": 60000
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Validate the run and the replay",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "--json",
+              "validate",
+              "/tmp/replay-demo/.proofstack/run.json",
+              "/tmp/replay-demo/.proofstack/replay/demo.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Count the steps linked to a recording",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "jq -c '{linked: [.scenarios[].steps[] | select(.replay)] | length, health: ([.scenarios[].steps[] | select(.id == \"SC-1.4\") | has(\"replay\")] | .[0]), order_stops: ([.scenarios[].steps[] | select(.id == \"SC-1.1\") | .replay.stops] | .[0])}' /tmp/replay-demo/.proofstack/run.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.linked",
+              "value": 4
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.health",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "greater_than",
+              "path": "$.order_stops",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "cli",
+          "name": "Ask the service for its health after recording",
+          "cli": {
+            "command": "curl",
+            "args": [
+              "-sf",
+              "{{demo_url}}/healthz"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "ok"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Read a step's code from the command line",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Read the order step's code as JSON",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "--json",
+              "replay",
+              "show",
+              "/tmp/replay-demo",
+              "SC-1.1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.service",
+              "value": "demo"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.step",
+              "value": "SC-1.1"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.request.method",
+              "value": "POST"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.request.path",
+              "value": "/orders"
+            },
+            {
+              "subject": "json",
+              "op": "greater_than",
+              "path": "$.total_stops",
+              "value": 10
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "main.price.func1"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "examples/replaydemo/main.go"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Read the rejected order's code as text",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "replay",
+              "show",
+              "--limit",
+              "14",
+              "/tmp/replay-demo",
+              "SC-1.3"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "main.orderIn.validate"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "kale"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Secrets stay out of the recording",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Search the outputs for the token",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "if grep -rlF \"$TOKEN\" /tmp/replay-demo/.proofstack /tmp/replay-demo/evidence.html; then echo leaked; else echo clean; fi"
+            ],
+            "env": [
+              {
+                "name": "TOKEN",
+                "value": "{{demo_token}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "clean"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "leaked",
+              "not": true
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "See the token masked in the order step",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "replay",
+              "show",
+              "/tmp/replay-demo",
+              "SC-1.1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "token=••••"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "See the token masked in a request path",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "--json",
+              "replay",
+              "show",
+              "/tmp/replay-demo",
+              "SC-1.5"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.request.path",
+              "value": "/orders/••••"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "The evidence page carries the replay",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Look for the replay in the evidence page",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -c 'class=\"pane rp\" data-step=' /tmp/replay-demo/evidence.html && grep -q 'data-step=\"SC-1.1\"' /tmp/replay-demo/evidence.html && grep -q 'id=\"ps-replays\"' /tmp/replay-demo/evidence.html && echo has-replay"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "has-replay"
+            },
+            {
+              "subject": "stdout",
+              "op": "starts_with",
+              "value": "4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "Off by default, and only on this machine",
+      "covers": [
+        "REQ-6",
+        "REQ-8"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Ask to record a service on another machine",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "--json",
+              "run",
+              "--replay",
+              "demo=10.0.0.5:2345",
+              "/tmp/replay-demo"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.code",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "loopback"
+            }
+          ]
+        },
+        {
+          "id": "SC-5.2",
+          "kind": "cli",
+          "name": "Run the demo plan without replay",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/replay-plain && cp -r examples/replay/demo/curl /tmp/replay-plain && proofstack --json run /tmp/replay-plain > /tmp/replay-plain.json && jq -c '{status, replays: has(\"replays\"), dir: $dir}' --arg dir \"$(test -e /tmp/replay-plain/.proofstack/replay && echo yes || echo no)\" /tmp/replay-plain.json"
+            ],
+            "env": [
+              {
+                "name": "PROOFSTACK_VAR_api_token",
+                "value": "{{demo_token}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.replays",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dir",
+              "value": "no"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

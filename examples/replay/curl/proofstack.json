@@ -1,0 +1,19 @@
+{
+  "title": "Step through the Go code a request ran",
+  "ticket": "HONEY-228",
+  "spec": "examples/replay/spec.md",
+  "vars": [
+    {
+      "name": "dlv_addr",
+      "value": "127.0.0.1:2345"
+    },
+    {
+      "name": "demo_url",
+      "value": "http://127.0.0.1:8096"
+    },
+    {
+      "name": "demo_token",
+      "secret": true
+    }
+  ]
+}
