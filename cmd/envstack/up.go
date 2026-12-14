@@ -8,19 +8,21 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 )
 
 var reInstance = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 
-// up starts the stack. For now only --dry-run works: it checks the stack
-// file and the compose files and prints the resolved plan.
+// up starts the stack, or with --dry-run checks the stack file and the
+// compose files and prints the resolved plan.
 func (a *app) up(args []string) error {
 	fs := newFlags("up")
 	file := fs.String("file", stackfile.DefaultName, "the stack file")
 	instance := fs.String("instance", "main", "the instance name; each instance gets its own Compose project")
 	dry := fs.Bool("dry-run", false, "check the files and print what up would start, without starting anything")
+	wait := fs.Duration("wait", 5*time.Minute, "how long Compose may take to make the dependencies ready")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -31,14 +33,15 @@ func (a *app) up(args []string) error {
 	if !reInstance.MatchString(*instance) {
 		return badInput("use lower case letters, digits and -, starting with a letter, 31 at most", "instance %q isn't a usable name", *instance)
 	}
-	if !*dry {
-		return &cliError{Code: exitBadInput,
-			Message: "envstack up can only check and plan for now (--dry-run); starting the stack comes next in M1",
-			Fix:     "run envstack up --dry-run to check the stack file and see the plan"}
+	if *wait <= 0 {
+		return badInput("use a positive duration, like --wait 5m", "--wait %s isn't a usable time", *wait)
 	}
 	f, err := stackfile.Load(*file)
 	if err != nil {
 		return err
+	}
+	if !*dry {
+		return a.startStack(f, *instance, *wait)
 	}
 	p, err := f.Plan(stackfile.PlanOptions{Instance: *instance, FreePort: freePorts(f)})
 	if err != nil {

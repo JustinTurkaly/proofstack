@@ -1,0 +1,13 @@
+# A one-shot dependency that exits 4, so nothing after it starts.
+version: 1
+name: badseed
+compose: compose.yaml
+
+dependencies:
+  seed:
+    wait: completed
+
+services:
+  app:
+    command: [sh, -c, "sleep 60"]
+    needs: [seed]
