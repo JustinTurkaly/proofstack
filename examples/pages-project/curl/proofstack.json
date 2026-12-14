@@ -1,0 +1,5 @@
+{
+  "title": "Pages project setup is safe to run twice",
+  "ticket": "HONEY-183",
+  "spec": "examples/pages-project/spec.md"
+}

@@ -173,8 +173,9 @@ jobs:
             proofstack run -o out/run-cli-steps.json --html out/evidence-cli-steps.html --commit "$COMMIT" examples/cli-steps/curl || code=$?
           # small fixes, each tested by Proofstack: lint and shared helpers
           # (HONEY-229), cookies in curl (HONEY-230), Hurl failure messages
-          # (HONEY-215); one publish each, for the ticket's own pages
-          for d in lint-helpers curl-cookies hurl-failures; do
+          # (HONEY-215), Pages project setup (HONEY-183), Linear links
+          # (HONEY-185); one publish each, for the ticket's own pages
+          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
             proofstack --json publish --site _site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" | tee "out/published-$d.json"
@@ -277,14 +278,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if out=$(npx --yes "wrangler@${WRANGLER_VERSION}" pages project create "$PROJECT" --production-branch main 2>&1); then
-            echo "Created Pages project $PROJECT."
-          elif echo "$out" | grep -qi 'already exists'; then
-            echo "Pages project $PROJECT exists."
-          else
-            echo "$out"; exit 1
-          fi
+        # Safe when several runs start at once (HONEY-183): it reads the
+        # project first, and a create that loses to another run goes on.
+        run: tools/pages-project/ensure.sh "$PROJECT" main
 
       - name: Deploy
         id: deploy
@@ -329,6 +325,21 @@ jobs:
             echo "Built from ${COMMIT:0:7}."
           } > out/links.md
           cat out/links.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Add the links to the PR's Linear tickets
+        if: github.event_name == 'pull_request'
+        env:
+          # Optional: without it, this step says so and goes on (HONEY-185).
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          SITE: ${{ steps.deploy.outputs.url }}
+          PR: ${{ github.event.pull_request.number }}
+          NAMES: ${{ github.head_ref || github.ref_name }} ${{ github.event.pull_request.title }}
+        run: |
+          tools/linear-links/linear-links.sh "$SITE" "$PR" "$NAMES" out/published.json out/published-*.json | tee out/linear.log
+          # Linear's warnings go in the PR comment too; they never fail the build.
+          if grep -q '^::warning::' out/linear.log; then
+            { echo; grep '^::warning::' out/linear.log | sed 's/^::warning::/> /'; } >> out/links.md
+          fi
 
       - name: Post the links on the PR
         if: github.event_name == 'pull_request'

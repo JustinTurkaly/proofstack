@@ -91,12 +91,22 @@ folder alone because it has no `pages.json`.
 3. Optionally add the variables `CLOUDFLARE_PROJECT` (the Pages project name,
    default `proofstack`) and `PROOFSTACK_SITE_URL` (only for a custom domain;
    the default is `https://PROJECT.pages.dev`).
-4. Merge to main, or open a PR. The first run creates the Pages project.
+4. Optionally add the secret `LINEAR_API_KEY` (a Linear personal API key).
+   Then each PR's run adds its own tickets' plan and evidence pages to those
+   Linear tickets as links, replacing the links that PR added before. The
+   tickets come from the branch name and PR title, matched with each plan's
+   `ticket`. Without the secret the step says so and goes on, and a Linear
+   error is a warning in the log and the PR comment, never a failed build.
+5. Merge to main, or open a PR. The first run creates the Pages project.
+   `tools/pages-project/ensure.sh` does that: it reads the project first, so
+   a run against an existing project makes no create call, and a create that
+   loses to another run at the same moment goes on rather than failing. If the
+   project's production branch isn't `main`, it says so and leaves it.
    Production publishes into `_site` restored from the Actions cache, so every
    version stays, and deploys it to the project's `main` branch. A preview
    starts from an empty site. PRs from forks get no secrets, so they get no
    preview.
-5. After the first run, check the project's address in Cloudflare. A
+6. After the first run, check the project's address in Cloudflare. A
    `*.pages.dev` name is shared across all of Cloudflare, so if `proofstack`
    is taken you get one with a suffix; set `PROOFSTACK_SITE_URL` to it so the
    links in the pages are right. If you made the project yourself with

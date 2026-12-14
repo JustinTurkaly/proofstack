@@ -1,0 +1,172 @@
+{
+ "schema": "proofstack.plan/v1",
+ "title": "CI adds plan and evidence links to Linear",
+ "ticket": "HONEY-185",
+ "spec": "examples/linear-links/spec.md",
+ "scenarios": [
+  {
+   "id": "SC-1",
+   "title": "The PR's own ticket gets its plan and evidence links",
+   "covers": [
+    "REQ-1",
+    "REQ-2",
+    "REQ-4"
+   ],
+   "steps": [
+    {
+     "id": "SC-1.1",
+     "kind": "cli",
+     "name": "Publish for the PR's own ticket",
+     "cli": {
+      "command": "tools/linear-links/test.sh",
+      "args": [
+       "links"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "linear-links links: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-2",
+   "title": "A rerun replaces this PR's links",
+   "covers": [
+    "REQ-3"
+   ],
+   "steps": [
+    {
+     "id": "SC-2.1",
+     "kind": "cli",
+     "name": "Publish again on the same PR",
+     "cli": {
+      "command": "tools/linear-links/test.sh",
+      "args": [
+       "rerun"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "linear-links rerun: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-3",
+   "title": "Other tickets are left alone",
+   "covers": [
+    "REQ-2"
+   ],
+   "steps": [
+    {
+     "id": "SC-3.1",
+     "kind": "cli",
+     "name": "Publish only another ticket's plan",
+     "cli": {
+      "command": "tools/linear-links/test.sh",
+      "args": [
+       "others"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "linear-links others: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-4",
+   "title": "No key, no posting",
+   "covers": [
+    "REQ-6"
+   ],
+   "steps": [
+    {
+     "id": "SC-4.1",
+     "kind": "cli",
+     "name": "Publish with no key",
+     "cli": {
+      "command": "tools/linear-links/test.sh",
+      "args": [
+       "no-key"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "linear-links no-key: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-5",
+   "title": "Linear being down is a warning",
+   "covers": [
+    "REQ-5",
+    "REQ-7",
+    "REQ-8"
+   ],
+   "steps": [
+    {
+     "id": "SC-5.1",
+     "kind": "cli",
+     "name": "Publish while Linear is down",
+     "cli": {
+      "command": "tools/linear-links/test.sh",
+      "args": [
+       "down"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "linear-links down: ok"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

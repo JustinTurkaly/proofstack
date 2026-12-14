@@ -1,0 +1,217 @@
+{
+ "schema": "proofstack.plan/v1",
+ "title": "Pages project setup is safe to run twice",
+ "ticket": "HONEY-183",
+ "spec": "examples/pages-project/spec.md",
+ "scenarios": [
+  {
+   "id": "SC-1",
+   "title": "A missing project is created",
+   "covers": [
+    "REQ-1"
+   ],
+   "steps": [
+    {
+     "id": "SC-1.1",
+     "kind": "cli",
+     "name": "Set up a missing project",
+     "cli": {
+      "command": "tools/pages-project/test.sh",
+      "args": [
+       "missing"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "pages-project missing: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-2",
+   "title": "An existing project needs no create call",
+   "covers": [
+    "REQ-2",
+    "REQ-5"
+   ],
+   "steps": [
+    {
+     "id": "SC-2.1",
+     "kind": "cli",
+     "name": "Set up a project that exists",
+     "cli": {
+      "command": "tools/pages-project/test.sh",
+      "args": [
+       "exists"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "pages-project exists: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-3",
+   "title": "A create that loses to another job still goes on",
+   "covers": [
+    "REQ-2",
+    "REQ-3"
+   ],
+   "steps": [
+    {
+     "id": "SC-3.1",
+     "kind": "cli",
+     "name": "Lose the create to another job",
+     "cli": {
+      "command": "tools/pages-project/test.sh",
+      "args": [
+       "race"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "pages-project race: ok"
+      }
+     ]
+    },
+    {
+     "id": "SC-3.2",
+     "kind": "cli",
+     "name": "Wait for the other job's project to show up",
+     "cli": {
+      "command": "tools/pages-project/test.sh",
+      "args": [
+       "slow"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "pages-project slow: ok"
+      }
+     ]
+    },
+    {
+     "id": "SC-3.3",
+     "kind": "cli",
+     "name": "Run two jobs at once against a new project",
+     "cli": {
+      "command": "tools/pages-project/test.sh",
+      "args": [
+       "together"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "pages-project together: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-4",
+   "title": "Other settings are reported, not changed",
+   "covers": [
+    "REQ-4",
+    "REQ-5"
+   ],
+   "steps": [
+    {
+     "id": "SC-4.1",
+     "kind": "cli",
+     "name": "Set up a project with another production branch",
+     "cli": {
+      "command": "tools/pages-project/test.sh",
+      "args": [
+       "other-branch"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "pages-project other-branch: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-5",
+   "title": "A real failure still fails",
+   "covers": [
+    "REQ-1"
+   ],
+   "steps": [
+    {
+     "id": "SC-5.1",
+     "kind": "cli",
+     "name": "Set up when the create fails",
+     "cli": {
+      "command": "tools/pages-project/test.sh",
+      "args": [
+       "broken"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "pages-project broken: ok"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
