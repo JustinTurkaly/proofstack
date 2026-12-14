@@ -40,6 +40,7 @@ on:
 permissions:
   contents: read
   pull-requests: write # for the comment with the preview links
+  actions: read # for the PR's Actions minutes in that comment
 
 defaults:
   run:
@@ -339,6 +340,9 @@ jobs:
           SITE: ${{ steps.deploy.outputs.url }}
           # The PR's own ticket, from its branch and title, gets the full report.
           NAMES: ${{ github.head_ref || github.ref_name }} ${{ github.event.pull_request.title }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
         run: |
           pairs=()
           for f in out/published.json out/published-*.json; do
@@ -353,6 +357,14 @@ jobs:
             echo "[Every spec format by every test format]($SITE/formats/)"
             if [ "${{ steps.site.outputs.code }}" = 0 ]; then echo "The run passed."; else echo "The run failed; the evidence page shows where."; fi
             echo "Built from ${COMMIT:0:7}."
+            if [ -n "$PR" ]; then
+              # What this PR has used so far: its Actions minutes, measured
+              # here, and the agent's own usage section from the PR body.
+              echo
+              scripts/actions-cost --repo "$GITHUB_REPOSITORY" --pr "$PR" --markdown || echo "Couldn't read this PR's Actions minutes."
+              usage=$(printf '%s\n' "$BODY" | tr -d '\r' | awk '/^## Agent usage/{on=1; next} on && /^## /{exit} on' | sed '/^[[:space:]]*$/d')
+              if [ -n "$usage" ]; then printf '\n**Agent usage**, from the PR description:\n\n%s\n' "$usage"; fi
+            fi
           } > out/links.md
           cat out/links.md >> "$GITHUB_STEP_SUMMARY"
 

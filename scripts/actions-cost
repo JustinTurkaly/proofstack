@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Report GitHub Actions minutes and estimated cost before and after a change.
+
+GitHub bills each job by its run time rounded up to a whole minute, so this
+reads every job of every workflow run (reruns included) through `gh api`,
+rounds each one up, and splits the totals at a cut-over time: by default the
+moment a pull request merged.
+
+    scripts/actions-cost --since-pr 54
+    scripts/actions-cost --since-pr 54 --repo JustinTurkaly/ad-tracer
+    scripts/actions-cost --cutover 2026-12-14T17:31:16Z --days 7 --json
+    scripts/actions-cost --pr 57 --markdown   # one PR's minutes so far
+
+With --pr it adds up the finished jobs of every run on that PR's branch, so a
+job still running counts on the next look. CI puts that line in the PR's
+Proofstack comment.
+
+The cost is an estimate at --rate dollars per Linux minute; set it to match
+your bill. Minutes inside a plan's free allowance cost nothing on the bill.
+"""
+import argparse
+import datetime as dt
+import json
+import math
+import subprocess
+import sys
+
+
+def gh(path):
+    out = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+    if out.returncode != 0:
+        sys.exit(f"gh api {path}: {out.stderr.strip() or out.stdout.strip()}")
+    return json.loads(out.stdout)
+
+
+def paged(path, key):
+    sep = "&" if "?" in path else "?"
+    page = 1
+    while True:
+        data = gh(f"{path}{sep}per_page=100&page={page}")
+        items = data[key] if key else data
+        yield from items
+        if len(items) < 100:
+            return
+        page += 1
+
+
+def when(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def run_minutes(repo, run_id):
+    total = 0
+    for job in paged(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=all", "jobs"):
+        if not job.get("started_at") or not job.get("completed_at"):
+            continue
+        secs = (when(job["completed_at"]) - when(job["started_at"])).total_seconds()
+        if secs > 0:
+            total += math.ceil(secs / 60)
+    return total
+
+
+def pr_usage(repo, number, rate):
+    pr = gh(f"repos/{repo}/pulls/{number}")
+    branch = pr["head"]["ref"]
+    # Match runs by the PR's own commits: a branch name can be reused, and a
+    # run stops naming its PR once the PR is merged.
+    shas = {c["sha"] for c in paged(f"repos/{repo}/pulls/{number}/commits", None)}
+    runs = [r for r in paged(f"repos/{repo}/actions/runs?branch={branch}", "workflow_runs")
+            if r.get("event") in ("pull_request", "pull_request_target") and r.get("head_sha") in shas]
+    by_workflow = {}
+    for r in runs:
+        name = r.get("name") or "workflow"
+        by_workflow[name] = by_workflow.get(name, 0) + run_minutes(repo, r["id"])
+    minutes = sum(by_workflow.values())
+    return {"repo": repo, "pr": number, "branch": branch, "rate": rate, "runs": len(runs),
+            "minutes": minutes, "cost": round(minutes * rate, 2), "by_workflow": by_workflow}
+
+
+def pr_markdown(u):
+    parts = ", ".join(f"{name} {m} min" for name, m in sorted(u["by_workflow"].items(), key=lambda kv: -kv[1]) if m)
+    line = f"**Actions so far:** {u['minutes']} Linux minutes (about ${u['cost']:.2f} at ${u['rate']}/min) over {u['runs']} runs"
+    return line + (f": {parts}." if parts else ".") + " Jobs still running count on the next push."
+
+
+def window(repo, start, end, rate):
+    runs = list(paged(f"repos/{repo}/actions/runs?created={start:%Y-%m-%dT%H:%M:%SZ}..{end:%Y-%m-%dT%H:%M:%SZ}", "workflow_runs"))
+    minutes = sum(run_minutes(repo, r["id"]) for r in runs)
+    merged = 0
+    for pr in paged(f"repos/{repo}/pulls?state=closed&sort=updated&direction=desc", None):
+        if when(pr["updated_at"]) < start:
+            break
+        if pr.get("merged_at") and start <= when(pr["merged_at"]) < end:
+            merged += 1
+    days = max((end - start).total_seconds() / 86400, 1 / 24)
+    return {
+        "from": f"{start:%Y-%m-%dT%H:%M:%SZ}",
+        "to": f"{end:%Y-%m-%dT%H:%M:%SZ}",
+        "days": round(days, 2),
+        "runs": len(runs),
+        "minutes": minutes,
+        "cost": round(minutes * rate, 2),
+        "merged_prs": merged,
+        "minutes_per_day": round(minutes / days, 1),
+        "cost_per_day": round(minutes * rate / days, 2),
+        "minutes_per_merged_pr": round(minutes / merged, 1) if merged else None,
+        "cost_per_merged_pr": round(minutes * rate / merged, 2) if merged else None,
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--repo", default="JustinTurkaly/proofstack")
+    ap.add_argument("--pr", type=int, help="report one PR's minutes so far instead")
+    ap.add_argument("--markdown", action="store_true", help="with --pr, print one Markdown line")
+    ap.add_argument("--since-pr", type=int, help="cut over when this PR merged")
+    ap.add_argument("--pr-repo", help="repo of --since-pr (default --repo)")
+    ap.add_argument("--cutover", help="cut-over time, RFC 3339")
+    ap.add_argument("--days", type=float, default=7, help="days before the cut-over to compare (default 7)")
+    ap.add_argument("--rate", type=float, default=0.006, help="dollars per Linux minute (default 0.006)")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+
+    if a.pr:
+        u = pr_usage(a.repo, a.pr, a.rate)
+        print(pr_markdown(u) if a.markdown else json.dumps(u, indent=2))
+        return
+    if a.since_pr:
+        merged = gh(f"repos/{a.pr_repo or a.repo}/pulls/{a.since_pr}").get("merged_at")
+        if not merged:
+            sys.exit(f"PR {a.since_pr} hasn't merged")
+        cut = when(merged)
+    elif a.cutover:
+        cut = when(a.cutover)
+    else:
+        sys.exit("give --pr, --since-pr or --cutover")
+    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    report = {
+        "repo": a.repo,
+        "rate": a.rate,
+        "before": window(a.repo, cut - dt.timedelta(days=a.days), cut, a.rate),
+        "after": window(a.repo, cut, now, a.rate),
+    }
+    if a.json:
+        print(json.dumps(report, indent=2))
+        return
+    print(f"{a.repo}, Linux minutes rounded up per job, at ${a.rate}/min")
+    for name in ("before", "after"):
+        w = report[name]
+        per_pr = f"{w['minutes_per_merged_pr']} min (${w['cost_per_merged_pr']}) per merged PR" if w["merged_prs"] else "no merged PRs"
+        print(f"  {name:6} {w['from']} to {w['to']} ({w['days']} days): {w['runs']} runs, "
+              f"{w['minutes']} min (${w['cost']}), {w['minutes_per_day']} min (${w['cost_per_day']}) a day, "
+              f"{w['merged_prs']} merged PRs, {per_pr}")
+
+
+if __name__ == "__main__":
+    main()
