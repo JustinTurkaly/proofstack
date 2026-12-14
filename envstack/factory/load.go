@@ -223,8 +223,7 @@ func (lib Library) resolve() []Problem {
 				return false
 			}
 		}
-		p, ok := lib[f.Extends]
-		if !ok {
+		if _, ok := lib[f.Extends]; !ok {
 			ps = append(ps, Problem{File: f.File, Path: "$." + name + ".extends", Message: "there is no factory " + f.Extends,
 				Fix: "name one of: " + strings.Join(lib.Names(), ", ")})
 			return false
@@ -232,7 +231,7 @@ func (lib Library) resolve() []Problem {
 		if !visit(f.Extends, append(seen, name)) {
 			return false
 		}
-		p = lib[f.Extends] // now merged with its own parents
+		p := lib[f.Extends] // now merged with its own parents
 		merged := &Factory{Name: f.Name, File: f.File, Description: f.Description, Store: p.Store, Key: p.Key,
 			Fields: map[string]any{}, Traits: map[string]*Trait{}, Via: p.Via, Request: p.Request, Capture: p.Capture}
 		for k, v := range p.Fields {

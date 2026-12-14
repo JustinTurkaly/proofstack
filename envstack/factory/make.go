@@ -528,7 +528,7 @@ func (s *scope) lookup(expr string) (any, error) {
 		}
 	case "item":
 		if !s.hasItem {
-			return nil, errors.New("${item} only means something in an also: record with each:")
+			return nil, errors.New("${item} works only in an also record that has each")
 		}
 		return walk(s.item, rest, expr)
 	case "fields":
