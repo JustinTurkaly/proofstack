@@ -63,8 +63,11 @@ def run_minutes(repo, run_id):
 def pr_usage(repo, number, rate):
     pr = gh(f"repos/{repo}/pulls/{number}")
     branch = pr["head"]["ref"]
+    # Match runs by the PR's own commits: a branch name can be reused, and a
+    # run stops naming its PR once the PR is merged.
+    shas = {c["sha"] for c in paged(f"repos/{repo}/pulls/{number}/commits", None)}
     runs = [r for r in paged(f"repos/{repo}/actions/runs?branch={branch}", "workflow_runs")
-            if r.get("event") in ("pull_request", "pull_request_target")]
+            if r.get("event") in ("pull_request", "pull_request_target") and r.get("head_sha") in shas]
     by_workflow = {}
     for r in runs:
         name = r.get("name") or "workflow"
