@@ -176,3 +176,21 @@ func TestLoadProblems(t *testing.T) {
 		}
 	}
 }
+
+func TestCountOneIsNumbered(t *testing.T) {
+	dir, lib := setup(t, "one:\n  make:\n    solo: { advertiser: [], count: 1 }\n    bare: advertiser\n")
+	ds, err := Load(dir, lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ds["one"].Make[0].names(); !reflect.DeepEqual(got, []string{"solo_1"}) {
+		t.Errorf("count 1: %v", got)
+	}
+	if got := ds["one"].Make[1].names(); !reflect.DeepEqual(got, []string{"bare"}) {
+		t.Errorf("no count: %v", got)
+	}
+	dir2, lib2 := setup(t, "bad:\n  make:\n    x: { advertiser: [], count: 2.5 }\n")
+	if _, err := Load(dir2, lib2); err == nil {
+		t.Errorf("count 2.5: %v", err)
+	}
+}

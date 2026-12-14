@@ -31,7 +31,7 @@ type Entry struct {
 	Factory string         `json:"factory"`
 	Traits  []string       `json:"traits,omitempty"`
 	Set     map[string]any `json:"set,omitempty"`
-	Count   int            `json:"count"`
+	Count   int            `json:"count,omitempty"` // 0: one record, kept as Name; N: Name_1 to Name_N
 }
 
 // Dataset is one scene.
@@ -169,7 +169,7 @@ func loadFile(path, rel string, factories factory.Library) ([]*Dataset, []proble
 // entry reads one record of make: a factory name, or a map with the
 // factory as one key.
 func entry(name string, raw json.RawMessage, factories factory.Library) (Entry, error) {
-	e := Entry{Name: name, Count: 1}
+	e := Entry{Name: name}
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		f, traits, _ := strings.Cut(s, ":")
@@ -185,7 +185,10 @@ func entry(name string, raw json.RawMessage, factories factory.Library) (Entry, 
 	}
 	for _, k := range sortedKeys(m) {
 		if k == "count" {
-			n, _ := m[k].(json.Number).Int64()
+			n, err := m[k].(json.Number).Int64()
+			if err != nil || n < 1 {
+				return e, fmt.Errorf("count is %v; use a whole number from 1 to 10000", m[k])
+			}
 			e.Count = int(n)
 			continue
 		}
@@ -303,7 +306,7 @@ func (lib Library) Plan(name string) ([]*Dataset, error) {
 
 // names are the names an entry's records are kept by.
 func (e Entry) names() []string {
-	if e.Count <= 1 {
+	if e.Count == 0 {
 		return []string{e.Name}
 	}
 	out := make([]string, e.Count)

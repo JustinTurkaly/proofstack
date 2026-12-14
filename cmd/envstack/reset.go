@@ -109,6 +109,9 @@ func (a *app) data(args []string) error {
 	if err := points.Valid(name); err != nil {
 		return badInput("pick a name like after_login", "%v", err)
 	}
+	if sub == "snapshot" && name == basePoint {
+		return badInput("pick another name; envstack data load starts from point base, which up saves", "point base is the data up started with and can't be saved over")
+	}
 	return a.point("data "+sub, sub, name, flagsOnly)
 }
 
@@ -153,7 +156,7 @@ func (a *app) point(cmd, action, name string, args []string) error {
 		if err != nil {
 			return err
 		}
-		if err == nil && action == "restore" {
+		if err == nil && action == "restore" && !r.Failed() {
 			err = rewriteStores(ctx, components(c.real), s.inst.Path(), name, r)
 			if err == nil {
 				// The records kept by name are the point's, not the ones

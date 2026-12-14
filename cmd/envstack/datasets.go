@@ -263,7 +263,7 @@ func (s *starter) loadDataset(ctx context.Context, real *stackfile.Plan, name st
 	var r *health.Reset
 	if points.Exists(dir, basePoint) {
 		r, err = points.Restore(ctx, dir, basePoint, stores)
-		if err == nil {
+		if err == nil && !r.Failed() {
 			err = rewriteStores(ctx, comps, dir, basePoint, r)
 		}
 	} else {
@@ -300,7 +300,7 @@ func (s *starter) loadDataset(ctx context.Context, real *stackfile.Plan, name st
 	for _, d := range plan {
 		for _, e := range d.Make {
 			byName[e.Name] = e.Factory
-			for i := 1; i <= e.Count && e.Count > 1; i++ {
+			for i := 1; i <= e.Count; i++ {
 				byName[fmt.Sprintf("%s_%d", e.Name, i)] = e.Factory
 			}
 		}
@@ -321,8 +321,13 @@ func (s *starter) loadDataset(ctx context.Context, real *stackfile.Plan, name st
 	}
 	doc.Reset = save
 	if save.Failed() {
-		return nil, &cliError{Code: exitUnhealthy, Message: "the dataset went in, but the reset point wasn't saved",
-			Fix: "see the reset section of the report; envstack data snapshot reset saves it again"}
+		// Part of the point may be the new data, so drop what says which
+		// dataset it holds and what to write again.
+		_ = inst.Remove(datasetFile)
+		_ = os.Remove(filepath.Join(points.Dir(dir, points.Default), pointRecords))
+		_ = os.Remove(filepath.Join(points.Dir(dir, points.Default), pointState))
+		return nil, &cliError{Code: exitUnhealthy, Message: "the dataset went in, but the reset point wasn't saved, so reset may not bring all of it back",
+			Fix: "see the reset section of the report, then run envstack data load " + name + " again"}
 	}
 	kinds := map[string]string{}
 	for _, x := range stores {
