@@ -592,6 +592,7 @@ jobs:
           proofstack emit --to curl -o /tmp/lint-helpers "$d/ir/plan.json"
           diff -ru --exclude=.proofstack "$d/curl" /tmp/lint-helpers
           proofstack run -o out/run-lint-helpers.json --html out/evidence-lint-helpers.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-lint-helpers.json
           test "$(jq -r .status out/run-lint-helpers.json)" = passed
 
       - name: Write the example plan out and compare
