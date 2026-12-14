@@ -70,9 +70,9 @@ Press Replay to step through the Go code a request ran, with the values at each 
 
 ![Go replay on the evidence page: step through the handler, into the validate call and back out](docs/showcase/go-replay.gif)
 
-Run a database check's query again on the page and watch the rows come back:
+Open a database check to see its query, its checks and the rows it read, then run it again on the page:
 
-![A database check on the evidence page: open the step, press Run query, and the row loads](docs/showcase/sql-checks.gif)
+![A database check on the evidence page: open the step to see the query and the row it read, then press Run query](docs/showcase/sql-checks.gif)
 
 These clips are filmed by Proofstack itself: the plan in `examples/showcase` clicks through real evidence pages with `run --record gif`, checking each page as it goes.
 

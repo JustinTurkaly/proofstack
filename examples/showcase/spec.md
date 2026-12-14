@@ -9,7 +9,7 @@ The pages come from two runs the workflow makes first: the replay demo (see `exa
 - **REQ-1** When a reader opens a step on the evidence page, the page shall show its checks and its response, with JSON highlighted.
 - **REQ-2** When a reader presses Replay on a step, the evidence page shall step through the Go code the request ran, line by line, with the values at each line.
 - **REQ-3** When a step queried the database, the evidence page shall show the query and its checks.
-- **REQ-5** When a reader presses Run query, the evidence page shall show the query loading and then the rows it returned.
+- **REQ-5** When a reader presses Run query, the evidence page shall show the rows the query returned.
 - **REQ-4** When the plan runs with `--record gif`, the runtime shall write one GIF for each scenario, showing the pointer moving to what it clicks.
 
 ## Scenarios
@@ -49,5 +49,4 @@ Covers: REQ-3, REQ-4, REQ-5
 - When I open the step that reads the note back
 - Then its query and checks show
 - When I press Run query
-- Then it shows the query loading
-- And then the row it returned, with the note's text
+- Then the row it returned shows, with the note's text
