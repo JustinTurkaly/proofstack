@@ -146,3 +146,37 @@ func TestLines(t *testing.T) {
 		t.Errorf("LineOf a missing path = %d, want 6", n)
 	}
 }
+
+func TestExpandNamesDontCollide(t *testing.T) {
+	doc := `{"schema": "proofstack.plan/v1", "title": "t",
+	  "blocks": [
+	    {"id": "b", "title": "B", "params": [{"name": "x", "default": ""}], "steps": [{"id": "s", "kind": "cli", "name": "s{{param.x}}", "cli": {"command": "true"}}]},
+	    {"id": "b-2", "title": "B2", "steps": [{"id": "s", "kind": "cli", "name": "s", "cli": {"command": "true"}}]}
+	  ],
+	  "scenarios": [{"id": "S", "title": "s", "setup": [{"block": "b"}, {"block": "b"}, {"block": "b-2"}], "steps": [{"id": "S.1", "kind": "cli", "name": "n", "cli": {"command": "true"}}]}]}`
+	p := blockPlan(t, doc)
+	if errs := Check(p); len(errs) > 0 {
+		t.Fatalf("an empty default should count as a default: %v", errs)
+	}
+	got, err := Expand(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, st := range got.Scenarios[0].Steps {
+		ids = append(ids, st.ID)
+	}
+	if strings.Join(ids, " ") != "S.b.s S.b-3.s S.b-2.s S.1" {
+		t.Errorf("ids = %v", ids)
+	}
+}
+
+func TestDefaultCantUseParam(t *testing.T) {
+	doc := `{"schema": "proofstack.plan/v1", "title": "t",
+	  "blocks": [{"id": "b", "title": "B", "params": [{"name": "x"}, {"name": "y", "default": "{{param.x}}"}], "steps": [{"id": "s", "kind": "cli", "name": "s", "cli": {"command": "true"}}]}],
+	  "scenarios": [{"id": "S", "title": "s", "setup": [{"block": "b", "args": [{"name": "x", "value": "1"}]}], "steps": [{"id": "S.1", "kind": "cli", "name": "n", "cli": {"command": "true"}}]}]}`
+	errs := CheckBlocks(blockPlan(t, doc))
+	if len(errs) != 1 || errs[0].Path != "$.blocks[0].params[1].default" {
+		t.Errorf("errs = %v", errs)
+	}
+}

@@ -20,10 +20,11 @@ type Block struct {
 	Steps  []Step  `json:"steps"`
 }
 
-// Param is a value a block takes. A param with no default must be given.
+// Param is a value a block takes. A param with no default must be given;
+// a default may be "".
 type Param struct {
-	Name    string `json:"name"`
-	Default string `json:"default,omitempty"`
+	Name    string  `json:"name"`
+	Default *string `json:"default,omitempty"`
 }
 
 // Use runs a block, with values for its params.
@@ -98,7 +99,7 @@ func CheckBlocks(p *Plan) []schema.Error {
 			}
 		}
 		for _, prm := range b.Params {
-			if prm.Default == "" && !given[prm.Name] {
+			if prm.Default == nil && !given[prm.Name] {
 				add(path+".args", fmt.Sprintf("block %q needs a value for %q", u.Block, prm.Name), fmt.Sprintf("add {\"name\": %q, \"value\": ...} to args, or give the param a default", prm.Name))
 			}
 		}
@@ -110,8 +111,11 @@ func CheckBlocks(p *Plan) []schema.Error {
 	}
 	for i, b := range p.Blocks {
 		declared := map[string]bool{}
-		for _, prm := range b.Params {
+		for k, prm := range b.Params {
 			declared[prm.Name] = true
+			if prm.Default != nil && paramRef.MatchString(*prm.Default) {
+				add(fmt.Sprintf("$.blocks[%d].params[%d].default", i, k), "a default can't use another param", "write the default value itself")
+			}
 		}
 		for j, u := range b.Setup {
 			checkUse(fmt.Sprintf("$.blocks[%d].setup[%d]", i, j), u, declared)
@@ -178,7 +182,7 @@ func Expand(p *Plan) (*Plan, error) {
 		var steps []Step
 		used := map[string]int{}
 		for _, u := range sc.Setup {
-			prefix := sc.ID + "." + useName(u.Block, used)
+			prefix := sc.ID + "." + useName(u.Block, used, blocks)
 			got, err := expandUse(blocks, u, nil, prefix)
 			if err != nil {
 				return nil, fmt.Errorf("scenario %s: %w", sc.ID, err)
@@ -194,24 +198,38 @@ func Expand(p *Plan) (*Plan, error) {
 		sc.Steps = append(steps, sc.Steps...)
 		out.Scenarios[i] = sc
 	}
+	// The new ids must not meet a scenario's own: check what came out.
+	if errs := Check(&out); len(errs) > 0 {
+		return nil, fmt.Errorf("after expanding setup blocks, %s: %s", errs[0].Path, errs[0].Message)
+	}
 	return &out, nil
 }
 
 // useName names one use of a block within its parent: the block's id, then
-// BLOCK-2, BLOCK-3 for later uses of the same block.
-func useName(id string, used map[string]int) string {
-	used[id]++
-	if n := used[id]; n > 1 {
-		return fmt.Sprintf("%s-%d", id, n)
+// BLOCK-2, BLOCK-3 for later uses of the same block, skipping any name that
+// is already taken or is another block's id.
+func useName(id string, used map[string]int, blocks map[string]Block) string {
+	if used[id] == 0 {
+		used[id] = 1
+		return id
 	}
-	return id
+	for n := 2; ; n++ {
+		name := fmt.Sprintf("%s-%d", id, n)
+		if _, isBlock := blocks[name]; isBlock || used[name] > 0 {
+			continue
+		}
+		used[name] = 1
+		return name
+	}
 }
 
 func expandUse(blocks map[string]Block, u Use, outer map[string]string, prefix string) ([]Step, error) {
 	b := blocks[u.Block]
 	vals := map[string]string{}
 	for _, prm := range b.Params {
-		vals[prm.Name] = prm.Default
+		if prm.Default != nil {
+			vals[prm.Name] = *prm.Default
+		}
 	}
 	for _, a := range u.Args {
 		vals[a.Name] = fillParams(a.Value, outer)
@@ -219,7 +237,7 @@ func expandUse(blocks map[string]Block, u Use, outer map[string]string, prefix s
 	var steps []Step
 	used := map[string]int{}
 	for _, inner := range b.Setup {
-		got, err := expandUse(blocks, inner, vals, prefix+"."+useName(inner.Block, used))
+		got, err := expandUse(blocks, inner, vals, prefix+"."+useName(inner.Block, used, blocks))
 		if err != nil {
 			return nil, err
 		}
