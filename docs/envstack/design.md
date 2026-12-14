@@ -152,6 +152,7 @@ outputs:
 
 - **Dependencies** are compose service names. `${port.5432}` is the host port Compose published for container port 5432 in this instance, so the file works with fixed or random ports. A dependency is ready when Compose says it is healthy, or, with `wait: completed`, when a one-shot container has exited 0.
 - **Services** are the repo's own programs: `go: PATH` builds that package; `command:` runs anything else. Each gets a free port as `${port}` unless one is fixed, and every service gets `url`, `host` and `port` that others can reference.
+- **References** are `${host}`; `${port}` (a service's own port); `${port.N}` (a dependency's host port for container port N); `${NAME.url}`, `${NAME.host}` and `${NAME.port}` for a service; `${NAME.url}`, `${NAME.admin_url}`, `${NAME.host}` and `${NAME.port.N}` for a dependency; and `${env.NAME}` or `${env.NAME:-default}` for a variable from the environment. `$${` writes a literal `${`. A dependency's own url may use only `${host}`, `${port.N}` and `${env.NAME}`. `envstack up --dry-run` checks every reference, names any it can't resolve with its line, and prints the resolved plan with secret-looking values masked.
 - **Surfaces** are what a person or a test uses from outside. Their checks are plain HTTP checks or Hurl files.
 - **Outputs** and dataset outputs become the vars file Proofstack reads.
 
