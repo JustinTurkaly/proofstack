@@ -1118,6 +1118,38 @@
           }
         }
       ]
+    },
+    {
+      "id": "KS-14",
+      "title": "Native Playwright",
+      "summary": "A browser check and a step written as plain Playwright code.",
+      "steps": [
+        {
+          "id": "KS-14.1",
+          "kind": "ui",
+          "name": "Open the form",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/form"
+          },
+          "expect": [
+            {
+              "subject": "native",
+              "op": "native",
+              "raw": "await expect.soft(page.locator(\".error\")).toBeHidden();"
+            }
+          ]
+        },
+        {
+          "id": "KS-14.2",
+          "kind": "native",
+          "name": "Send the form in Playwright code",
+          "native": {
+            "format": "playwright",
+            "code": "await page.getByRole(\"textbox\", { name: \"Name\" }).fill(\"Ada\");\nawait page.getByRole(\"textbox\", { name: \"Name\" }).press(\"Enter\");\nawait expect.soft(page.getByTestId(\"out\")).toHaveText(\"Hello Ada (Small)\");"
+          }
+        }
+      ]
     }
   ]
 }
