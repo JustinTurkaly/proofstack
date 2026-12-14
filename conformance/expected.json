@@ -347,6 +347,17 @@
     },
     "KS-13.6": {
       "status": "skipped"
+    },
+    "KS-14.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "failed"
+        }
+      ]
+    },
+    "KS-14.2": {
+      "status": "skipped"
     }
   }
 }
