@@ -43,11 +43,12 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 	if err != nil {
 		return nil, nil, err
 	}
+	*name = t.inst.Name
 	if t.state == nil {
 		return nil, nil, &cliError{Code: exitUnhealthy, Message: "instance " + *name + " isn't up",
 			Fix: "run envstack up --instance " + *name}
 	}
-	unlock, err := t.inst.Lock(2 * time.Minute)
+	unlock, err := t.inst.Lock(lockWait, lockHolder())
 	if err != nil {
 		return nil, nil, lockError(err)
 	}
@@ -92,7 +93,7 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 		return 0, errors.New("the stack file asks for more ports than up picked")
 	}}
 	if len(t.state.Ports) == 0 && len(t.state.Services) > 0 {
-		ports.pick = freePorts(t.f)
+		ports.pick = freePorts(t.f, nil, nil)
 		s.warn("", "instance "+*name+" was started by an older envstack that didn't save its ports, so services may be checked on the wrong port",
 			"run envstack up --instance "+*name+" once to save them")
 	}
@@ -103,7 +104,7 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 		}
 		return 0, false
 	}
-	opts := stackfile.PlanOptions{Instance: *name, FreePort: ports.next, PublishedPort: published, Reveal: true, Env: env}
+	opts := stackfile.PlanOptions{Instance: *name, FreePort: ports.next, PublishedPort: published, Reveal: true, Env: env, AutoPorts: t.state.AutoPorts}
 	if c.real, err = t.f.Plan(opts); err == nil {
 		ports.replay()
 		opts.Reveal = false

@@ -132,11 +132,14 @@ const usageText = `envstack: start a repo's running environment and prove it's h
 Works now:
   envstack version [--json]          the version, commit and schema versions
   envstack schema [stack|report]     print a JSON Schema (default: stack)
-  envstack up [--file F] [--instance NAME] [--wait 5m] [--profile P | --requires FILE]
+  envstack up [--file F] [--instance NAME|auto] [--ports fixed|auto] [--wait 5m]
+              [--profile P | --requires FILE]
                                      start the dependencies with Compose and the services on
                                      the host, check them, and print the health report;
                                      a profile or a plan's requires block picks the parts
-                                     and runs each real, as a mock or as a stub
+                                     and runs each real, as a mock or as a stub;
+                                     --ports auto gives every part a free port, so
+                                     instances run side by side
   envstack up --dry-run              check the stack file and print what up would start
   envstack plan [--profile P | --requires FILE]
                                      the parts an environment needs, each with its mode and
@@ -145,7 +148,8 @@ Works now:
   envstack config show NAME [--diff] the config file Envstack wrote for a service, or with
                                      --diff what changed from the committed one
   envstack down [--keep-data]        stop the services and the instance's Compose project
-  envstack status                    what is running for an instance, and what to run next
+  envstack status                    what is running for an instance, every other instance,
+                                     and what to run next
   envstack health                    check every part and surface again, restarting nothing;
                                      exits 1 when anything fails
   envstack restart NAME              build and start one host service again, then check it

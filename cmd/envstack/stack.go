@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -43,6 +44,8 @@ type starter struct {
 	surfaceWait time.Duration
 	tServices   time.Time // when up began building the services
 	cmd         string    // the command, for messages: up, health or restart
+	auto        bool      // up --ports auto
+	old         *instance.State
 	env         *stackfile.Environment
 	// early holds the parts of mock and stub services, filed before the
 	// services are reported.
@@ -54,7 +57,7 @@ func (a *app) progress(format string, args ...any) {
 }
 
 // startStack is envstack up without --dry-run.
-func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env *stackfile.Environment) error {
+func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env *stackfile.Environment, auto bool) error {
 	if f.Generated() {
 		return &cliError{Code: exitBadInput,
 			Message: "this stack file has no compose file; starting a generated stack comes in M7",
@@ -63,11 +66,11 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	s := &starter{a: a, f: f, inst: instance.New(f.Dir, name), start: time.Now(), wait: wait, env: env}
+	s := &starter{a: a, f: f, inst: instance.New(f.Dir, name), start: time.Now(), wait: wait, env: env, auto: auto}
 	if err := s.inst.Prepare(); err != nil {
 		return err
 	}
-	unlock, err := s.inst.Lock(2 * time.Minute)
+	unlock, err := s.inst.Lock(lockWait, lockHolder())
 	if err != nil {
 		return lockError(err)
 	}
@@ -104,8 +107,20 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		}
 	}
 
-	ports := &portMemo{pick: freePorts(f)}
-	draft, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, Env: env})
+	s.old = old
+	var prev, reserve []int
+	if old != nil {
+		prev = old.Ports // the same ports again while they're free
+		if auto && old.AutoPorts {
+			for _, m := range old.Published {
+				for _, p := range m {
+					reserve = append(reserve, p) // autoPorts asks Compose for these again
+				}
+			}
+		}
+	}
+	ports := &portMemo{pick: freePorts(f, prev, reserve)}
+	draft, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, Env: env, AutoPorts: auto})
 	if err != nil {
 		return err
 	}
@@ -124,7 +139,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		}
 	}
 	s.state = &instance.State{Stack: f.Name, Instance: name, Project: draft.Project, Compose: f.Compose,
-		Started: s.start.UTC(), Deps: deps, Services: []*instance.ServiceState{}, Ports: ports.given}
+		Started: s.start.UTC(), Deps: deps, Services: []*instance.ServiceState{}, Ports: ports.given, AutoPorts: auto}
 	mocks := s.mocks(draft)
 	composeSvcs := append([]string{}, deps...)
 	for _, m := range mocks {
@@ -152,7 +167,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		if info.StartedByEnvstack {
 			a.progress("the Docker daemon wasn't running; started dockerd (log: %s)", rel(f.Dir, info.Log))
 		}
-		if err := s.buildOverride(deps, mocks); err != nil {
+		if err := s.buildOverride(ctx, deps, mocks); err != nil {
 			return err
 		}
 		if err := s.inst.SaveState(s.state); err != nil {
@@ -178,6 +193,18 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 
 	// Every port is known now, so the real plan can resolve.
 	ps := s.ps(ctx, deps)
+	for _, n := range deps {
+		if c := ps[n]; c != nil && len(c.Ports) > 0 {
+			if s.state.Published == nil {
+				s.state.Published = map[string]map[string]int{}
+			}
+			m := map[string]int{}
+			for cp, hp := range c.Ports {
+				m[strconv.Itoa(cp)] = hp
+			}
+			s.state.Published[n] = m
+		}
+	}
 	published := func(dep string, container int) (int, bool) {
 		if c := ps[dep]; c != nil {
 			h, ok := c.Ports[container]
@@ -186,12 +213,12 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		return 0, false
 	}
 	ports.replay()
-	real, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published, Reveal: true, Env: env})
+	real, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published, Reveal: true, Env: env, AutoPorts: auto})
 	if err != nil {
 		return err
 	}
 	ports.replay()
-	shown, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published, Env: env})
+	shown, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published, Env: env, AutoPorts: auto})
 	if err != nil {
 		return err
 	}
@@ -364,7 +391,55 @@ func composeFix(name, out string, p *compose.Project) string {
 
 // buildOverride hands the proxy and certificate bundle to the compose
 // services that are built.
-func (s *starter) buildOverride(deps []string, mocks []compose.Mock) error {
+// autoPorts is, for up --ports auto, the ports list each compose
+// dependency that fixes a host port gets instead: every container port
+// on 127.0.0.1, on the host port the last up got while it's still free or
+// still this instance's, else on one Compose picks.
+func (s *starter) autoPorts(ctx context.Context, deps []string) map[string][]string {
+	if !s.auto {
+		return nil
+	}
+	var running map[string]*compose.Container
+	reuse := s.old != nil && s.old.AutoPorts && len(s.old.Published) > 0
+	if reuse {
+		running, _ = s.project.Ps(ctx)
+	}
+	mine := map[int]bool{} // the host services' ports, picked already
+	for _, p := range s.state.Ports {
+		mine[p] = true
+	}
+	out := map[string][]string{}
+	for _, n := range deps {
+		cs := s.f.ComposeServices[n]
+		if cs == nil {
+			continue
+		}
+		fixed := false
+		for _, h := range cs.Ports {
+			fixed = fixed || h != 0
+		}
+		if !fixed {
+			continue
+		}
+		var list []string
+		for _, c := range cs.ContainerPorts() {
+			host := ""
+			if reuse {
+				if p := s.old.Published[n][strconv.Itoa(c)]; p != 0 && !mine[p] && cs.Ports[c] != p {
+					if rc := running[n]; (rc != nil && rc.Ports[c] == p) || portFree(p) {
+						host = strconv.Itoa(p)
+					}
+				}
+			}
+			list = append(list, "127.0.0.1:"+host+":"+strconv.Itoa(c))
+		}
+		out[n] = list
+	}
+	return out
+}
+
+func (s *starter) buildOverride(ctx context.Context, deps []string, mocks []compose.Mock) error {
+	ports := s.autoPorts(ctx, deps)
 	var built []string
 	for _, n := range deps {
 		if cs := s.f.ComposeServices[n]; cs != nil && cs.Build {
@@ -375,7 +450,7 @@ func (s *starter) buildOverride(deps []string, mocks []compose.Mock) error {
 	if len(built) == 0 {
 		px = nil
 	}
-	if px == nil && len(mocks) == 0 {
+	if px == nil && len(mocks) == 0 && len(ports) == 0 {
 		return nil
 	}
 	caDir := ""
@@ -396,7 +471,7 @@ func (s *starter) buildOverride(deps []string, mocks []compose.Mock) error {
 	if px == nil {
 		built = nil
 	}
-	b, err := compose.Override(compose.OverrideSpec{Built: built, ProxyEnv: proxyEnv, CADir: caDir, Mocks: mocks})
+	b, err := compose.Override(compose.OverrideSpec{Built: built, ProxyEnv: proxyEnv, CADir: caDir, Mocks: mocks, Ports: ports})
 	if err != nil {
 		return err
 	}
@@ -899,7 +974,7 @@ func lockError(err error) error {
 	var le *instance.LockedError
 	if errors.As(err, &le) {
 		return &cliError{Code: exitBadInput, Message: err.Error(),
-			Fix: "another envstack command is using instance " + le.Instance + "; wait for it to finish (lsof .envstack/" + le.Instance + "/lock shows which process holds it)"}
+			Fix: "wait for that command to finish, then run this one again; another instance (--instance NAME) can run alongside"}
 	}
 	return err
 }
@@ -918,4 +993,20 @@ func dockerError(err error) error {
 		return &cliError{Code: exitToolMissing, Message: msg, Fix: de.Fix}
 	}
 	return err
+}
+
+// lockWait is how long a command waits for another one on the same
+// instance before it refuses: short, so agents get a clear answer.
+// ENVSTACK_LOCK_WAIT changes it, like ENVSTACK_LOCK_WAIT=0s to refuse at
+// once.
+var lockWait = func() time.Duration {
+	if d, err := time.ParseDuration(os.Getenv("ENVSTACK_LOCK_WAIT")); err == nil && d >= 0 {
+		return d
+	}
+	return 3 * time.Second
+}()
+
+// lockHolder says who holds the lock, for a refused command to name.
+func lockHolder() string {
+	return fmt.Sprintf("pid %d, envstack %s", os.Getpid(), strings.Join(os.Args[1:], " "))
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -66,19 +67,38 @@ func TestLock(t *testing.T) {
 		t.Skip("advisory lock only")
 	}
 	i := New(t.TempDir(), "main")
-	unlock, err := i.Lock(time.Second)
+	unlock, err := i.Lock(time.Second, "pid 1, envstack up")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = i.Lock(300 * time.Millisecond)
+	_, err = i.Lock(300*time.Millisecond, "pid 2, envstack down")
 	var le *LockedError
-	if !errors.As(err, &le) || le.Instance != "main" {
+	if !errors.As(err, &le) || le.Instance != "main" || le.Holder != "pid 1, envstack up" {
 		t.Fatalf("second lock: %v", err)
 	}
 	unlock()
-	unlock2, err := i.Lock(time.Second)
+	unlock2, err := i.Lock(time.Second, "pid 3, envstack up")
 	if err != nil {
 		t.Fatal(err)
 	}
 	unlock2()
+}
+
+func TestList(t *testing.T) {
+	dir := t.TempDir()
+	if names, err := List(dir); err != nil || len(names) != 0 {
+		t.Fatalf("no instances: %v %v", names, err)
+	}
+	for _, n := range []string{"b", "a"} {
+		if err := New(dir, n).SaveState(&State{Instance: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := New(dir, "empty").Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	names, err := List(dir)
+	if err != nil || strings.Join(names, ",") != "a,b" {
+		t.Fatalf("List = %v %v", names, err)
+	}
 }

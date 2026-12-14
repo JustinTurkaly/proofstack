@@ -367,6 +367,19 @@ jobs:
           test "$(jq -r .status out/run-envstack-config.json)" = passed
           proofstack plan -o out/plan-envstack-config.html "$d/curl"
 
+      - name: Envstack runs instances of one stack side by side, tested by Proofstack (HONEY-198)
+        run: |
+          d=examples/envstack-instances
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-instances "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-instances
+          proofstack run -o out/run-envstack-instances.json --html out/evidence-envstack-instances.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-instances.json
+          test "$(jq -r .status out/run-envstack-instances.json)" = passed
+          proofstack plan -o out/plan-envstack-instances.html "$d/curl"
+
       # The Hurl installed above is moved aside, so the plan runs on a
       # machine with no Hurl and exec has to bring the pinned one.
       - name: Envstack hands a healthy stack to Proofstack with pinned Hurl, tested by Proofstack (HONEY-200)

@@ -1,0 +1,5 @@
+{
+  "title": "Envstack runs instances of one stack side by side",
+  "ticket": "HONEY-198",
+  "spec": "examples/envstack-instances/spec.md"
+}

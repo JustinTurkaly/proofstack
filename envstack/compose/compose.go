@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // Project is one instance's Compose project.
@@ -252,6 +254,10 @@ type OverrideSpec struct {
 	ProxyEnv map[string]string // the machine's proxy settings
 	CADir    string            // a folder holding ca.crt, or ""
 	Mocks    []Mock
+	// Ports replaces the host ports a compose service publishes, as
+	// "127.0.0.1:HOST:CONTAINER" with HOST empty for Compose to pick.
+	// The list replaces the compose file's own (Compose's !override).
+	Ports map[string][]string
 }
 
 // BuildOverride is the compose file that hands the machine's proxy
@@ -300,12 +306,72 @@ func Override(o OverrideSpec) ([]byte, error) {
 			"labels":  map[string]string{"dev.envstack.mock": "true"},
 		}
 	}
+	for n, ports := range o.Ports {
+		svc, _ := svcs[n].(map[string]any)
+		if svc == nil {
+			svc = map[string]any{}
+			svcs[n] = svc
+		}
+		svc["ports"] = ports
+	}
 	// JSON is YAML, so Compose reads this as it is.
 	b, err := json.MarshalIndent(map[string]any{"services": svcs}, "", "  ")
 	if err != nil {
 		return nil, err
 	}
-	return append([]byte("# Written by envstack for this instance. Not a file to edit.\n"), append(b, '\n')...), nil
+	if len(o.Ports) > 0 {
+		// Compose merges a ports list with the compose file's own, so the
+		// fixed ports would stay; the !override tag replaces them, and
+		// JSON can't carry a tag.
+		if b, err = tagOverride(b, o.Ports); err != nil {
+			return nil, err
+		}
+	}
+	return append([]byte("# Written by envstack for this instance. Not a file to edit.\n"), append(bytes.TrimRight(b, "\n"), '\n')...), nil
+}
+
+// tagOverride re-encodes the override as YAML with each replaced ports
+// list tagged !override.
+func tagOverride(b []byte, ports map[string][]string) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		return nil, err
+	}
+	svcs := mapValue(doc.Content[0], "services")
+	for n := range ports {
+		if p := mapValue(mapValue(svcs, n), "ports"); p != nil {
+			p.Tag, p.Style = "!override", 0
+		}
+	}
+	clearStyle(doc.Content[0])
+	var out bytes.Buffer
+	enc := yaml.NewEncoder(&out)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), enc.Close()
+}
+
+func mapValue(m *yaml.Node, key string) *yaml.Node {
+	if m == nil || m.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// clearStyle drops the flow and quoting styles JSON parses as, so the
+// file reads as plain YAML; the encoder still quotes what needs it.
+func clearStyle(n *yaml.Node) {
+	n.Style = 0
+	for _, c := range n.Content {
+		clearStyle(c)
+	}
 }
 
 // Stop stops services and keeps their containers and data, for parts the

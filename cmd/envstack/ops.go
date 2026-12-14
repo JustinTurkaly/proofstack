@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/JustinTurkaly/proofstack/envstack/compose"
@@ -29,8 +30,9 @@ type target struct {
 }
 
 func (a *app) target(file, name string, needFile bool) (*target, error) {
-	if !reInstance.MatchString(name) {
-		return nil, badInput("use lower case letters, digits and -, starting with a letter, 31 at most", "instance %q isn't a usable name", name)
+	name, err := instanceName(name, file)
+	if err != nil {
+		return nil, err
 	}
 	t := &target{}
 	f, err := stackfile.Load(file)
@@ -86,6 +88,7 @@ func (a *app) down(args []string) error {
 	if err != nil {
 		return err
 	}
+	*name = t.inst.Name
 	doc := struct {
 		Instance string   `json:"instance"`
 		Stopped  []string `json:"stopped_services"`
@@ -105,7 +108,7 @@ func (a *app) down(args []string) error {
 		}
 		return a.result(doc, func(w io.Writer) { fmt.Fprintf(w, "Instance %s isn't up; nothing to stop.%s\n", *name, hint) })
 	}
-	unlock, err := t.inst.Lock(2 * time.Minute)
+	unlock, err := t.inst.Lock(lockWait, lockHolder())
 	if err != nil {
 		return lockError(err)
 	}
@@ -159,6 +162,41 @@ type statusDoc struct {
 	Dependencies []*health.Part `json:"dependencies"`
 	Services     []*health.Part `json:"services"`
 	Next         string         `json:"next"`
+	// Instances lists every instance of this stack file, this one too.
+	Instances []*instanceDoc `json:"instances"`
+}
+
+// instanceDoc is one line of status's list of instances.
+type instanceDoc struct {
+	Name    string            `json:"name"`
+	Running bool              `json:"running"`
+	Ports   bool              `json:"auto_ports,omitempty"`
+	URLs    map[string]string `json:"urls,omitempty"`
+}
+
+// instances checks every instance with a saved state beside the stack file.
+// The current instance's check is passed in, so it runs once.
+func (t *target) instances(curRunning bool) ([]*instanceDoc, error) {
+	names, err := instance.List(t.dir)
+	if err != nil {
+		return nil, err
+	}
+	out := []*instanceDoc{}
+	for _, n := range names {
+		if n == t.inst.Name {
+			if t.state != nil {
+				out = append(out, &instanceDoc{Name: n, Running: curRunning, Ports: t.state.AutoPorts, URLs: t.state.URLs})
+			}
+			continue
+		}
+		o := &target{f: t.f, dir: t.dir, inst: instance.New(t.dir, n)}
+		if o.state, err = o.inst.LoadState(); err != nil || o.state == nil {
+			continue
+		}
+		_, _, all := o.check()
+		out = append(out, &instanceDoc{Name: n, Running: all, Ports: o.state.AutoPorts, URLs: o.state.URLs})
+	}
+	return out, nil
 }
 
 func (a *app) status(args []string) error {
@@ -176,18 +214,43 @@ func (a *app) status(args []string) error {
 	if err != nil {
 		return err
 	}
+	*name = t.inst.Name
 	doc := &statusDoc{Instance: *name, Dependencies: []*health.Part{}, Services: []*health.Part{}}
 	if t.f != nil {
 		doc.Stack = t.f.Name
 	}
+	var all bool
+	if t.state != nil {
+		doc.Dependencies, doc.Services, all = t.check()
+	}
+	if doc.Instances, err = t.instances(all); err != nil {
+		return err
+	}
+	printOthers := func(w io.Writer) {
+		var others []string
+		for _, o := range doc.Instances {
+			if o.Name == *name {
+				continue
+			}
+			st := "stopped"
+			if o.Running {
+				st = "up"
+			}
+			others = append(others, o.Name+" ("+st+")")
+		}
+		if len(others) > 0 {
+			fmt.Fprintf(w, "Other instances: %s.\n", strings.Join(others, ", "))
+		}
+	}
 	if t.state == nil {
 		doc.Next = "envstack up --instance " + *name
-		return a.result(doc, func(w io.Writer) { fmt.Fprintf(w, "Instance %s isn't up. Start it with %s.\n", *name, doc.Next) })
+		return a.result(doc, func(w io.Writer) {
+			fmt.Fprintf(w, "Instance %s isn't up. Start it with %s.\n", *name, doc.Next)
+			printOthers(w)
+		})
 	}
 	st := t.state
 	doc.Stack, doc.Started = st.Stack, &st.Started
-	var all bool
-	doc.Dependencies, doc.Services, all = t.check()
 	doc.Running = all
 	doc.Next = "envstack down --instance " + *name
 	if !all {
@@ -202,6 +265,7 @@ func (a *app) status(args []string) error {
 		for _, p := range append(append([]*health.Part{}, doc.Dependencies...), doc.Services...) {
 			fmt.Fprintf(w, "  %-14s %-10s %s\n", p.Name, p.State, p.URL)
 		}
+		printOthers(w)
 		fmt.Fprintf(w, "Next: %s\n", doc.Next)
 	})
 }
@@ -226,6 +290,7 @@ func (a *app) logs(args []string) error {
 	if err != nil {
 		return err
 	}
+	*name = t.inst.Name
 	doc := struct {
 		Name  string   `json:"name"`
 		Kind  string   `json:"kind"` // service (a host process) or container

@@ -1,0 +1,524 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack runs instances of one stack side by side",
+  "ticket": "HONEY-198",
+  "spec": "examples/envstack-instances/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Two instances of a stack with fixed ports run side by side",
+      "covers": [
+        "REQ-1",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start instance a with free ports",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-instances/stack/envstack.yaml",
+              "--instance",
+              "a",
+              "--ports",
+              "auto"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.dependencies[0].url",
+              "value": "redis://127.0.0.1:"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "pinger"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.services[0].url",
+              "value": "http://127.0.0.1:"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Start instance b with free ports while a runs",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-instances/stack/envstack.yaml",
+              "--instance",
+              "b",
+              "--ports",
+              "auto"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.dependencies[0].url",
+              "value": "redis://127.0.0.1:"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "pinger"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.services[0].url",
+              "value": "http://127.0.0.1:"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Read instance b's compose override",
+          "cli": {
+            "command": "cat",
+            "args": [
+              "examples/envstack-instances/stack/.envstack/b/compose.override.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "ports: !override"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "- 127.0.0.1::6379"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "cli",
+          "name": "List the instances",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "status",
+              "--json",
+              "--file",
+              "examples/envstack-instances/stack/envstack.yaml",
+              "--instance",
+              "a"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instance",
+              "value": "a"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.running",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instances[0].name",
+              "value": "a"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instances[0].running",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instances[0].auto_ports",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instances[1].name",
+              "value": "b"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instances[1].running",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instances[1].auto_ports",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "SC-1.5",
+          "kind": "cli",
+          "name": "Ask each instance's pinger whether its Redis answers",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "for i in a b; do envstack exec --file examples/envstack-instances/stack/envstack.yaml --instance $i -- sh -c 'echo \"$0: $(curl -fsS \"$PROOFSTACK_VAR_pinger_url/healthz\")\"' $i; done"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "a: ok, redis at 127.0.0.1:"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "b: ok, redis at 127.0.0.1:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "The lock, starting again and taking one instance down",
+      "covers": [
+        "REQ-3",
+        "REQ-4",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Take instance b down while up is still changing it",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack up --file examples/envstack-instances/stack/envstack.yaml --instance b --ports auto >/dev/null 2>&1 & sleep 0.5; ENVSTACK_LOCK_WAIT=0s envstack down --json --file examples/envstack-instances/stack/envstack.yaml --instance b; c=$?; wait; exit $c"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.code",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.error.message",
+              "value": "another envstack command is changing instance b: pid "
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "envstack up --file examples/envstack-instances/stack/envstack.yaml --instance b --ports auto"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Start instance b again and compare its addresses",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "s=examples/envstack-instances/stack/.envstack/b/state.json; before=$(jq -c .urls \"$s\"); envstack up --file examples/envstack-instances/stack/envstack.yaml --instance b --ports auto >/dev/null 2>&1 || exit 1; after=$(jq -c .urls \"$s\"); if [ \"$before\" = \"$after\" ]; then echo \"same addresses: $after\"; else echo \"moved: $before to $after\"; fi"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "starts_with",
+              "value": "same addresses: {"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Stop instance a",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--json",
+              "--file",
+              "examples/envstack-instances/stack/envstack.yaml",
+              "--instance",
+              "a"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instance",
+              "value": "a"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.compose",
+              "value": "removed"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.4",
+          "kind": "cli",
+          "name": "Check instance b",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "health",
+              "--json",
+              "--file",
+              "examples/envstack-instances/stack/envstack.yaml",
+              "--instance",
+              "b"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.5",
+          "kind": "cli",
+          "name": "Stop instance b",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--json",
+              "--file",
+              "examples/envstack-instances/stack/envstack.yaml",
+              "--instance",
+              "b"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instance",
+              "value": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Instance names",
+      "covers": [
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Ask for the status of the auto-named instance",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "status",
+              "--json",
+              "--file",
+              "examples/envstack-instances/stack/envstack.yaml",
+              "--instance",
+              "auto"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.instance",
+              "value": "proofstack"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.running",
+              "value": false
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Ask for the status of an instance named with capitals",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "status",
+              "--json",
+              "--file",
+              "examples/envstack-instances/stack/envstack.yaml",
+              "--instance",
+              "Bad_Name"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.message",
+              "value": "instance \"Bad_Name\" isn't a usable name"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
