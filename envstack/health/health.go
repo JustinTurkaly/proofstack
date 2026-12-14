@@ -22,6 +22,7 @@ type Report struct {
 	Healthy      bool       `json:"healthy"`
 	TookMS       int64      `json:"took_ms"`
 	Restarted    string     `json:"restarted,omitempty"`
+	Environment  string     `json:"environment,omitempty"`
 	Timings      *Timings   `json:"timings,omitempty"`
 	Docker       *Docker    `json:"docker,omitempty"`
 	Dependencies []*Part    `json:"dependencies"`
@@ -70,6 +71,8 @@ const (
 	Failed     = "failed"
 	NotStarted = "not_started"
 	Stopped    = "stopped"
+	// Stubbed is a stub that only sets config keys: nothing runs.
+	Stubbed = "stubbed"
 )
 
 // Surface is one surface and its checks.

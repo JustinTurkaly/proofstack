@@ -1,0 +1,430 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack runs parts real, as mocks or as stubs",
+  "ticket": "HONEY-216",
+  "spec": "examples/envstack-modes/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Mocks and stubs stand in for the api's neighbours",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3",
+        "REQ-4",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the api-only profile as instance modes",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "modes",
+              "--profile",
+              "api-only"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment",
+              "value": "profile api-only"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].mode",
+              "value": "stub"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "stubbed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].name",
+              "value": "platforms"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].mode",
+              "value": "mock"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.dependencies[1].url",
+              "value": "http://127.0.0.1:"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "audit"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].mode",
+              "value": "stub"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.services[0].url",
+              "value": "tcp://127.0.0.1:"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].name",
+              "value": "billing"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].mode",
+              "value": "mock"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.services[1].url",
+              "value": "http://127.0.0.1:"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[2].name",
+              "value": "api"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[2].mode",
+              "value": "real"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[2].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].name",
+              "value": "api"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Ask the api for its status",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "exec",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "modes",
+              "--",
+              "sh",
+              "-c",
+              "curl -fsS \"$PROOFSTACK_VAR_api_url/status\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "platforms ok, billing ok, cache off"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A stub that gets data is named in the report",
+      "covers": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Have the api send an audit event",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "exec",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "modes",
+              "--",
+              "sh",
+              "-c",
+              "curl -fsS \"$PROOFSTACK_VAR_api_url/audit\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "sent to audit"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Check instance modes again",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "health",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "modes"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.warnings[0].part",
+              "value": "audit"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.warnings[0].message",
+              "value": "audit runs as a stub, and something used it: api once sent it data"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.warnings[0].fix",
+              "value": "modes: { audit: real }"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Stop instance modes",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "modes"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A mode a part doesn't have is refused",
+      "covers": [
+        "REQ-1",
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Plan with a requires block that asks for audit as a mock",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "plan",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--requires",
+              "examples/envstack-modes/stack/bad-requires.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.code",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "asks for audit as mock, and audit supports real and stub"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "add mock: { wiremock: DIR } to audit"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Start with the same requires block",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "refused",
+              "--requires",
+              "examples/envstack-modes/stack/bad-requires.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "audit supports real and stub"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Check that nothing started",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "status",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "refused"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.running",
+              "value": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

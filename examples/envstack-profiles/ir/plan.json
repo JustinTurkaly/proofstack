@@ -1,0 +1,608 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack starts the environment a profile or a plan needs",
+  "ticket": "HONEY-217",
+  "spec": "examples/envstack-profiles/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Profiles are listed with what they start",
+      "covers": [
+        "REQ-8"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "List the modes stack's profiles",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "profiles",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stack",
+              "value": "modes"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.profiles[0].name",
+              "value": "api-only"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.profiles[0].parts[3].name",
+              "value": "audit"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.profiles[0].parts[3].mode",
+              "value": "stub"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.profiles[1].name",
+              "value": "full"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.profiles[1].parts[1].name",
+              "value": "platforms"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.profiles[1].parts[1].mode",
+              "value": "mock"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.profiles[1].parts[4].name",
+              "value": "billing"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.profiles[1].parts[4].mode",
+              "value": "real"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.profiles[1].parts[5].name",
+              "value": "web"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Plan shows the environment and why, starting nothing",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3",
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Plan the api-only profile",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "plan",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--profile",
+              "api-only"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.source",
+              "value": "profile api-only"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.under_test[0]",
+              "value": "api"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[0].kind",
+              "value": "dependency"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[0].mode",
+              "value": "stub"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[0].reason",
+              "value": "needed by api, stub by profile api-only"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[2].name",
+              "value": "api"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[2].reason",
+              "value": "under test"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[4].name",
+              "value": "billing"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[4].mode",
+              "value": "mock"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.not_needed[0]",
+              "value": "web"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0]",
+              "value": "api"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Plan a requires block that names only the api",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "plan",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--requires",
+              "examples/envstack-modes/stack/requires-api.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.source",
+              "value": "requires examples/envstack-modes/stack/requires-api.yaml"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[0].mode",
+              "value": "real"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[0].reason",
+              "value": "needed by api"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[1].name",
+              "value": "platforms"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[1].mode",
+              "value": "mock"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[1].reason",
+              "value": "needed by api, mock: it has no real mode"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[3].name",
+              "value": "audit"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[3].mode",
+              "value": "real"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[4].name",
+              "value": "billing"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[4].mode",
+              "value": "mock"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.parts[4].reason",
+              "value": "needed by api, mock: services not under test run as their mock"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.not_needed[0]",
+              "value": "web"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Check that plan started nothing",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "status",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "plan"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.running",
+              "value": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Switching an instance from one profile to another",
+      "covers": [
+        "REQ-1",
+        "REQ-6",
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Start the api-only profile as instance switch",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "switch",
+              "--profile",
+              "api-only"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "stubbed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].name",
+              "value": "billing"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].mode",
+              "value": "mock"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Start the full profile on the same instance",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "switch",
+              "--profile",
+              "full"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment",
+              "value": "profile full"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].mode",
+              "value": "real"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].name",
+              "value": "billing"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].mode",
+              "value": "real"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[3].name",
+              "value": "web"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[3].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "stopped envstack-mock-billing: not needed by profile full"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "List what instance switch runs",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "status",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "switch"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.dependencies",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].name",
+              "value": "platforms"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].mode",
+              "value": "mock"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.4",
+          "kind": "cli",
+          "name": "Check instance switch again",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "health",
+              "--json",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "switch"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment",
+              "value": "profile full"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].mode",
+              "value": "real"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.5",
+          "kind": "cli",
+          "name": "Stop instance switch",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-modes/stack/envstack.yaml",
+              "--instance",
+              "switch"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

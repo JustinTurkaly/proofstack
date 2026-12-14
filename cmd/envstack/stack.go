@@ -43,6 +43,10 @@ type starter struct {
 	surfaceWait time.Duration
 	tServices   time.Time // when up began building the services
 	cmd         string    // the command, for messages: up, health or restart
+	env         *stackfile.Environment
+	// early holds the parts of mock and stub services, filed before the
+	// services are reported.
+	early map[string]*health.Part
 }
 
 func (a *app) progress(format string, args ...any) {
@@ -50,7 +54,7 @@ func (a *app) progress(format string, args ...any) {
 }
 
 // startStack is envstack up without --dry-run.
-func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) error {
+func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env *stackfile.Environment) error {
 	if f.Generated() {
 		return &cliError{Code: exitBadInput,
 			Message: "this stack file has no compose file; starting a generated stack comes in M7",
@@ -59,7 +63,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	s := &starter{a: a, f: f, inst: instance.New(f.Dir, name), start: time.Now(), wait: wait}
+	s := &starter{a: a, f: f, inst: instance.New(f.Dir, name), start: time.Now(), wait: wait, env: env}
 	if err := s.inst.Prepare(); err != nil {
 		return err
 	}
@@ -75,8 +79,15 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 	}
 
 	s.report = newReport(f, name)
+	s.report.Environment = env.Source
 	for _, w := range f.Warnings {
 		s.warn(w.Path, w.Message, w.Fix)
+	}
+	for _, w := range env.Warnings {
+		s.warn(w.Path, w.Message, w.Fix)
+	}
+	if err := saveEnv(s.inst, env); err != nil {
+		return err
 	}
 
 	// An instance that is already up keeps its containers; its host
@@ -94,31 +105,38 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 	}
 
 	ports := &portMemo{pick: freePorts(f)}
-	draft, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next})
+	draft, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, Env: env})
 	if err != nil {
 		return err
 	}
-	var deps []string // the compose services up starts
+	var deps []string // the real compose services up starts
 	for _, d := range draft.Dependencies {
-		if d.Mode == "mock" {
-			s.report.Dependencies = append(s.report.Dependencies, &health.Part{Name: d.Name, Mode: d.Mode, State: health.NotStarted,
-				Fix: "mocks start from M3; until then, add the mock to the compose file"})
-			s.warn(d.Name, d.Name+" is a mock, and Envstack starts mocks from M3, so nothing serves it yet", "add a WireMock service for it to the compose file")
-			continue
+		if d.Mode == stackfile.Real {
+			deps = append(deps, d.Name)
+		} else if d.Mode == stackfile.Stub && d.Stub == "set" {
+			s.report.Dependencies = append(s.report.Dependencies, &health.Part{Name: d.Name, Mode: d.Mode, State: health.Stubbed})
 		}
-		deps = append(deps, d.Name)
 	}
 	s.state = &instance.State{Stack: f.Name, Instance: name, Project: draft.Project, Compose: f.Compose,
 		Started: s.start.UTC(), Deps: deps, Services: []*instance.ServiceState{}, Ports: ports.given}
+	mocks := s.mocks(draft)
+	composeSvcs := append([]string{}, deps...)
+	for _, m := range mocks {
+		composeSvcs = append(composeSvcs, m.Service)
+	}
+	s.state.Deps = composeSvcs
 	// Saved before anything starts, so down can clean up even if this up
 	// is interrupted part way.
 	if err := s.inst.SaveState(s.state); err != nil {
 		return err
 	}
 	s.project = &compose.Project{Name: draft.Project, Dir: f.Dir, Files: f.Compose}
+	if old != nil {
+		s.stopUnneeded(ctx, old, composeSvcs)
+	}
 
 	// Docker and the dependencies.
-	if len(deps) > 0 {
+	if len(composeSvcs) > 0 {
 		info, err := docker.Ensure(ctx, docker.Options{LogDir: filepath.Join(f.Dir, instance.Root), Euid: os.Geteuid()})
 		if err != nil {
 			return dockerError(err)
@@ -128,17 +146,25 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 		if info.StartedByEnvstack {
 			a.progress("the Docker daemon wasn't running; started dockerd (log: %s)", rel(f.Dir, info.Log))
 		}
-		if err := s.buildOverride(deps); err != nil {
+		if err := s.buildOverride(deps, mocks); err != nil {
 			return err
 		}
 		if err := s.inst.SaveState(s.state); err != nil {
 			return err
 		}
-		a.progress("starting %s with Compose (project %s)", strings.Join(deps, ", "), draft.Project)
-		if !s.startDeps(ctx, deps) {
+		a.progress("starting %s with Compose (project %s)", strings.Join(composeSvcs, ", "), draft.Project)
+		ok := len(deps) == 0 || s.startDeps(ctx, deps)
+		if ok && len(mocks) > 0 {
+			ok = s.startMocks(ctx, draft, mocks)
+		}
+		if !ok {
 			blocker := s.firstFailed()
 			for _, sv := range draft.Services {
-				s.report.Services = append(s.report.Services, &health.Part{Name: sv.Name, Mode: sv.Mode, State: health.NotStarted, URL: sv.URL, BlockedBy: blocker})
+				p := s.servicePart(sv, sv.URL)
+				if p.State == health.NotStarted {
+					p.BlockedBy = blocker
+				}
+				s.report.Services = append(s.report.Services, p)
 			}
 			return s.finish(ctx, draft, nil)
 		}
@@ -154,16 +180,26 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 		return 0, false
 	}
 	ports.replay()
-	real, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published, Reveal: true})
+	real, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published, Reveal: true, Env: env})
 	if err != nil {
 		return err
 	}
 	ports.replay()
-	shown, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published})
+	shown, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published, Env: env})
 	if err != nil {
 		return err
 	}
 	s.state.Ports = ports.given
+	if !s.startStubDeps(ctx, real) {
+		for _, sv := range shown.Services {
+			p := s.servicePart(sv, sv.URL)
+			if p.State == health.NotStarted {
+				p.BlockedBy = s.firstFailed()
+			}
+			s.report.Services = append(s.report.Services, p)
+		}
+		return s.finish(ctx, shown, nil)
+	}
 	for _, p := range s.report.Dependencies {
 		for _, d := range shown.Dependencies {
 			if d.Name == p.Name && d.URL != "" {
@@ -322,7 +358,7 @@ func composeFix(name, out string, p *compose.Project) string {
 
 // buildOverride hands the proxy and certificate bundle to the compose
 // services that are built.
-func (s *starter) buildOverride(deps []string) error {
+func (s *starter) buildOverride(deps []string, mocks []compose.Mock) error {
 	var built []string
 	for _, n := range deps {
 		if cs := s.f.ComposeServices[n]; cs != nil && cs.Build {
@@ -330,11 +366,18 @@ func (s *starter) buildOverride(deps []string) error {
 		}
 	}
 	px := docker.FindProxy(os.LookupEnv)
-	if len(built) == 0 || px == nil {
+	if len(built) == 0 {
+		px = nil
+	}
+	if px == nil && len(mocks) == 0 {
 		return nil
 	}
 	caDir := ""
-	if px.CAFile != "" {
+	var proxyEnv map[string]string
+	if px != nil {
+		proxyEnv = px.Env
+	}
+	if px != nil && px.CAFile != "" {
 		b, err := os.ReadFile(px.CAFile)
 		if err != nil {
 			return err
@@ -344,7 +387,10 @@ func (s *starter) buildOverride(deps []string) error {
 		}
 		caDir = s.inst.Rel("ca")
 	}
-	b, err := compose.BuildOverride(built, px.Env, caDir)
+	if px == nil {
+		built = nil
+	}
+	b, err := compose.Override(compose.OverrideSpec{Built: built, ProxyEnv: proxyEnv, CADir: caDir, Mocks: mocks})
 	if err != nil {
 		return err
 	}
@@ -353,7 +399,9 @@ func (s *starter) buildOverride(deps []string) error {
 	}
 	s.project.Override = s.inst.Rel("compose.override.yaml")
 	s.state.Override = s.project.Override
-	s.a.progress("handed the proxy settings to the builds of %s (%s)", strings.Join(built, ", "), s.project.Override)
+	if len(built) > 0 {
+		s.a.progress("handed the proxy settings to the builds of %s (%s)", strings.Join(built, ", "), s.project.Override)
+	}
 	return nil
 }
 
@@ -361,7 +409,7 @@ func (s *starter) buildOverride(deps []string) error {
 // checks the surfaces.
 func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan) error {
 	for _, sv := range real.Services {
-		if sv.Config != nil {
+		if sv.Config != nil && sv.Mode == stackfile.Real {
 			s.warn(sv.Name, sv.Name+" has a config block; Envstack writes config files from M3, so "+sv.Name+" reads "+sv.Config.From+" as it is", "")
 		}
 	}
@@ -371,7 +419,7 @@ func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan
 	}
 	parts := map[string]*health.Part{}
 	for _, sv := range real.Services {
-		p := &health.Part{Name: sv.Name, Mode: sv.Mode, State: health.NotStarted, URL: shownBy[sv.Name].URL}
+		p := s.servicePart(sv, shownBy[sv.Name].URL)
 		parts[sv.Name] = p
 		s.report.Services = append(s.report.Services, p)
 	}
@@ -391,6 +439,19 @@ func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan
 		p := parts[sv.Name]
 		if failed != "" {
 			p.BlockedBy = failed
+			continue
+		}
+		switch {
+		case sv.Mode == stackfile.Mock || (sv.Mode == stackfile.Stub && sv.Stub == "set"):
+			continue // the mock was checked with the dependencies; a set stub runs nothing
+		case sv.Mode == stackfile.Stub:
+			st, err := s.stubService(sv.Name, sv.Stub, sv.Port)
+			if err != nil {
+				return err
+			}
+			if !s.run(ctx, st, st, p) {
+				failed = sv.Name
+			}
 			continue
 		}
 		if !s.run(ctx, sv, shownBy[sv.Name], p) {
@@ -558,7 +619,7 @@ func probeFor(sv *stackfile.PlannedService, dir string) health.Probe {
 
 func (s *starter) depsOK() bool {
 	for _, p := range s.report.Dependencies {
-		if p.State == health.Failed || (p.State == health.NotStarted && p.Mode != "mock") {
+		if p.State == health.Failed || p.State == health.NotStarted {
 			return false
 		}
 	}
@@ -577,9 +638,10 @@ func (s *starter) firstFailed() string {
 // finish checks the surfaces when everything is up, writes the report
 // and the vars, and prints the report.
 func (s *starter) finish(ctx context.Context, shown, real *stackfile.Plan) error {
+	s.stubWarnings()
 	healthy := s.depsOK()
 	for _, p := range s.report.Services {
-		if p.State != health.Healthy {
+		if p.State != health.Healthy && p.State != health.Stubbed {
 			healthy = false
 		}
 	}

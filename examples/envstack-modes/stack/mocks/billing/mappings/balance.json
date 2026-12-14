@@ -1,0 +1,4 @@
+{
+  "request": { "method": "GET", "url": "/balance" },
+  "response": { "status": 200, "jsonBody": { "balance": 42, "source": "mock" } }
+}

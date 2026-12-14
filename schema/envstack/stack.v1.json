@@ -628,9 +628,31 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9_-]*$",
           "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+        },
+        "surfaces": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+          },
+          "minItems": 1,
+          "description": "The surfaces to check. By default, every surface whose url points only at parts that run real."
+        },
+        "stack": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The stack's name, as a check that a plan meets the stack it was written for."
+        },
+        "profile": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "x-fix": "use lower case letters, digits, - and _, starting with a letter",
+          "description": "A profile in the stack file to start from; the other fields here change it."
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "What to start: the services under test, modes that differ from the defaults, the dataset and the surfaces to check."
     },
     "tool": {
       "type": "object",

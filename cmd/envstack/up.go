@@ -23,6 +23,7 @@ func (a *app) up(args []string) error {
 	instance := fs.String("instance", "main", "the instance name; each instance gets its own Compose project")
 	dry := fs.Bool("dry-run", false, "check the files and print what up would start, without starting anything")
 	wait := fs.Duration("wait", 5*time.Minute, "how long Compose may take to make the dependencies ready")
+	ef := addEnvFlags(fs)
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -40,10 +41,14 @@ func (a *app) up(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !*dry {
-		return a.startStack(f, *instance, *wait)
+	env, err := ef.resolve(f)
+	if err != nil {
+		return err
 	}
-	p, err := f.Plan(stackfile.PlanOptions{Instance: *instance, FreePort: freePorts(f)})
+	if !*dry {
+		return a.startStack(f, *instance, *wait, env)
+	}
+	p, err := f.Plan(stackfile.PlanOptions{Instance: *instance, FreePort: freePorts(f), Env: env})
 	if err != nil {
 		return err
 	}
@@ -99,7 +104,11 @@ func printPlan(w io.Writer, p *stackfile.Plan) {
 	fmt.Fprintf(w, "Plan for %s, instance %s (Compose project %s, %s mode). Nothing was started.\n", p.Stack, p.Instance, p.Project, p.Mode)
 	fmt.Fprintln(w, "\nDependencies, started first:")
 	for _, d := range p.Dependencies {
-		line := fmt.Sprintf("  %-14s %-5s wait %s", d.Name, d.Mode, d.Wait)
+		mode := d.Mode
+		if d.Stub != "" {
+			mode += " (" + d.Stub + ")"
+		}
+		line := fmt.Sprintf("  %-14s %-11s wait %-9s", d.Name, mode, d.Wait)
 		if d.URL != "" {
 			line += "  " + d.URL
 		}
@@ -111,7 +120,16 @@ func printPlan(w io.Writer, p *stackfile.Plan) {
 		if s.Build != "" {
 			run = "go build " + s.Build
 		}
+		if s.Mode != stackfile.Real {
+			run = s.Mode
+			if s.Stub != "" {
+				run += " (" + s.Stub + ")"
+			}
+		}
 		fmt.Fprintf(w, "  %d. %-12s %s  (%s)\n", s.Step, s.Name, s.URL, run)
+		if len(s.Unset) > 0 {
+			fmt.Fprintf(w, "     left out, pointing at parts that don't run: %s\n", strings.Join(s.Unset, ", "))
+		}
 		if len(s.Needs) > 0 {
 			fmt.Fprintf(w, "     needs %s\n", strings.Join(s.Needs, ", "))
 		}
@@ -129,6 +147,9 @@ func printPlan(w io.Writer, p *stackfile.Plan) {
 		for _, s := range p.Surfaces {
 			fmt.Fprintf(w, "  %-14s %s (%s)\n", s.Name, s.URL, plural(len(s.Checks), "check"))
 		}
+	}
+	if e := p.Environment; e != nil && len(e.NotNeeded) > 0 {
+		fmt.Fprintf(w, "\nNot started (%s): %s\n", e.Source, strings.Join(e.NotNeeded, ", "))
 	}
 	if len(p.Outputs) > 0 {
 		fmt.Fprintln(w, "\nOutputs:")

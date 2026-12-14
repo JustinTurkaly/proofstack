@@ -1,0 +1,4 @@
+# A plan's requires block that names only what is under test; Envstack
+# works out the rest.
+requires:
+  under_test: [api]

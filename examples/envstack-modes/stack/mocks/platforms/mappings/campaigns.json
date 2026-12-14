@@ -1,0 +1,4 @@
+{
+  "request": { "method": "GET", "url": "/campaigns" },
+  "response": { "status": 200, "jsonBody": [{ "id": 7, "name": "Spring launch" }] }
+}

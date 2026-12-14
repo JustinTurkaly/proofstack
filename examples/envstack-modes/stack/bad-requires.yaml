@@ -1,0 +1,4 @@
+# A plan's requires block that asks for a mode audit doesn't have.
+requires:
+  under_test: [api]
+  modes: { audit: mock }

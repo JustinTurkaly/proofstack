@@ -11,6 +11,7 @@
       "name": "aerospike",
       "mode": "real",
       "wait": "healthy",
+      "reason": "every part starts",
       "url": "127.0.0.1:<picked at start>",
       "ports": {
         "3000": 0
@@ -19,7 +20,10 @@
     {
       "name": "platforms",
       "mode": "mock",
-      "wait": "healthy",
+      "wait": "started",
+      "reason": "every part starts",
+      "mock": "mocks/platforms",
+      "port": 40001,
       "url": "http://127.0.0.1:40001",
       "ports": {
         "8080": 40001
@@ -29,6 +33,7 @@
       "name": "postgres",
       "mode": "real",
       "wait": "healthy",
+      "reason": "every part starts",
       "url": "postgres://postgres:••••@127.0.0.1:5432",
       "ports": {
         "5432": 5432
@@ -38,6 +43,7 @@
       "name": "pulsar",
       "mode": "real",
       "wait": "healthy",
+      "reason": "every part starts",
       "url": "pulsar://127.0.0.1:6650",
       "admin_url": "http://127.0.0.1:8079",
       "ports": {
@@ -48,7 +54,8 @@
     {
       "name": "pulsar-init",
       "mode": "real",
-      "wait": "completed"
+      "wait": "completed",
+      "reason": "every part starts"
     }
   ],
   "services": [
@@ -56,6 +63,7 @@
       "name": "console",
       "step": 1,
       "mode": "real",
+      "reason": "under test",
       "build": "./cmd/console",
       "command": [
         ".envstack/main/bin/console"
@@ -96,6 +104,7 @@
       "name": "integration",
       "step": 1,
       "mode": "real",
+      "reason": "under test",
       "build": "./cmd/integration",
       "command": [
         ".envstack/main/bin/integration"
@@ -123,6 +132,7 @@
       "name": "platformsim",
       "step": 1,
       "mode": "real",
+      "reason": "under test",
       "build": "./cmd/platformsim",
       "command": [
         ".envstack/main/bin/platformsim"
@@ -145,6 +155,7 @@
       "name": "web",
       "step": 2,
       "mode": "real",
+      "reason": "under test",
       "command": [
         "node",
         "server.js",
@@ -199,6 +210,76 @@
     "base_url": "http://127.0.0.1:40004",
     "console_url": "http://127.0.0.1:8081",
     "database_url": "postgres://postgres:••••@127.0.0.1:5432"
+  },
+  "environment": {
+    "source": "all",
+    "under_test": [
+      "console",
+      "integration",
+      "platformsim",
+      "web"
+    ],
+    "parts": [
+      {
+        "name": "aerospike",
+        "kind": "dependency",
+        "mode": "real",
+        "reason": "every part starts"
+      },
+      {
+        "name": "platforms",
+        "kind": "dependency",
+        "mode": "mock",
+        "reason": "every part starts"
+      },
+      {
+        "name": "postgres",
+        "kind": "dependency",
+        "mode": "real",
+        "reason": "every part starts"
+      },
+      {
+        "name": "pulsar",
+        "kind": "dependency",
+        "mode": "real",
+        "reason": "every part starts"
+      },
+      {
+        "name": "pulsar-init",
+        "kind": "dependency",
+        "mode": "real",
+        "reason": "every part starts"
+      },
+      {
+        "name": "console",
+        "kind": "service",
+        "mode": "real",
+        "reason": "under test"
+      },
+      {
+        "name": "integration",
+        "kind": "service",
+        "mode": "real",
+        "reason": "under test"
+      },
+      {
+        "name": "platformsim",
+        "kind": "service",
+        "mode": "real",
+        "reason": "under test"
+      },
+      {
+        "name": "web",
+        "kind": "service",
+        "mode": "real",
+        "reason": "under test"
+      }
+    ],
+    "not_needed": [],
+    "surfaces": [
+      "console-api",
+      "ui"
+    ]
   },
   "warnings": []
 }
