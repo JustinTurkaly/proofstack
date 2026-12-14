@@ -20,11 +20,11 @@ step_1() {
 }
 
 # step: SC-3.2 Ask for a schema that doesn't exist
-# plan: {"id":"SC-3.2","kind":"cli","name":"Ask for a schema that doesn't exist","cli":{"command":"envstack","args":["schema","factory","--json"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"json","path":"$.error.fix","op":"contains","value":"report"},{"subject":"json","path":"$.error.fix","op":"contains","value":"stack"}]}
+# plan: {"id":"SC-3.2","kind":"cli","name":"Ask for a schema that doesn't exist","cli":{"command":"envstack","args":["schema","dataset","--json"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"json","path":"$.error.fix","op":"contains","value":"report"},{"subject":"json","path":"$.error.fix","op":"contains","value":"stack"}]}
 step_2() {
 	ps_cli 'envstack' \
 		--arg 'schema' \
-		--arg 'factory' \
+		--arg 'dataset' \
 		--arg '--json'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '2'

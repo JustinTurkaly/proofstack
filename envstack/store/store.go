@@ -120,6 +120,8 @@ func (e *UnreachableError) Unwrap() error { return e.Err }
 type RefusedError struct {
 	Store string
 	Err   error
+	// Field is the field the store blamed, when it said which.
+	Field string
 }
 
 func (e *RefusedError) Error() string {

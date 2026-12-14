@@ -1,0 +1,25 @@
+# An ads console: Postgres and Pulsar under Compose, and a console service
+# whose API makes campaigns. Its factories are in envstack/factories.
+version: 1
+name: ads
+compose: compose.yaml
+
+dependencies:
+  db:
+    url: postgres://console:console@${host}:${port.5432}/console?sslmode=disable
+  bus:
+    url: pulsar://${host}:${port.6650}
+
+services:
+  console:
+    go: ./cmd/console
+    needs: [db]
+    env:
+      ADDR: "127.0.0.1:${port}"
+      DATABASE_URL: ${db.url}
+    ready: { http: /healthz }
+
+outputs:
+  db_url: ${db.url}
+  console_url: ${console.url}
+  bus_admin: "http://${host}:${bus.port.8080}"

@@ -1,0 +1,649 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack factories make seed records",
+  "ticket": "HONEY-206",
+  "spec": "examples/envstack-factories/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Factories are read from YAML and checked",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the ads stack",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-factories/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.dependencies",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.services",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "List the factories",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "factories",
+              "--json",
+              "--file",
+              "examples/envstack-factories/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.factories",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.factories[0].name",
+              "value": "advertiser"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.factories[1].store",
+              "value": "db.console.campaigns"
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.factories[1].traits",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.factories[2].via",
+              "value": "api"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Check a broken factories file",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/envstack-bad-factories && mkdir -p /tmp/envstack-bad-factories/envstack/factories && printf '%s\\n' 'user:' '  store: db.app.users' '  fields:' '    name: { fake: wizard }' '    team: { ref: team }' '  tratis: {}' > /tmp/envstack-bad-factories/envstack/factories/users.yaml && envstack data factories --json --file /tmp/envstack-bad-factories/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.error.problems",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.problems[0].path",
+              "value": "$.user.tratis"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.problems[0].fix",
+              "value": "traits"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "envstack schema factory"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "cli",
+          "name": "Check generators and refs",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "sed -i '/tratis/d' /tmp/envstack-bad-factories/envstack/factories/users.yaml && envstack data factories --json --file /tmp/envstack-bad-factories/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.error.problems",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.problems[0].message",
+              "value": "isn't a kind envstack makes"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.problems[1].message",
+              "value": "ref names no factory team"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.5",
+          "kind": "cli",
+          "name": "Print the factory schema",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "schema",
+              "factory"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.title",
+              "value": "Envstack factories file"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"via\": { \"enum\": [\"api\"]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Ad Tracer-like records from factories",
+      "covers": [
+        "REQ-2",
+        "REQ-4",
+        "REQ-5",
+        "REQ-6",
+        "REQ-8"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Make a synced campaign",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data make campaign:synced --seed 7 --json --file examples/envstack-factories/stack/envstack.yaml | jq '{record, stores: [.written[].store], ref_used: (.record.advertiser_id == .written[0].record.id), sync: [.written[] | select(.store == \"db.console.campaign_sync\") | .record.platform]}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.stores",
+              "value": 5
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[0]",
+              "value": "db.console.advertisers"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[4]",
+              "value": "bus.campaign-events"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.ref_used",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.status",
+              "value": "active"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.version",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.platforms[1]",
+              "value": "search"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.sync[0]",
+              "value": "social"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.sync[1]",
+              "value": "search"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Read the sync rows",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "docker compose -p ads-main exec -T db psql -U console -At -c 'select platform, status from campaign_sync order by platform'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "search|synced"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "social|synced"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Read the event",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack exec --file examples/envstack-factories/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_bus_admin/admin/v2/persistent/public/default/campaign-events/examinemessage?initialPosition=earliest&messagePosition=1\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.type",
+              "value": "campaign.synced"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.campaign_id"
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.platforms",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "id": "SC-2.4",
+          "kind": "cli",
+          "name": "Make advertiser acme",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "make",
+              "advertiser",
+              "west_coast",
+              "--set",
+              "name=Acme",
+              "--as",
+              "acme",
+              "--json",
+              "--file",
+              "examples/envstack-factories/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.name",
+              "value": "Acme"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.time_zone",
+              "value": "America/Los_Angeles"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.currency",
+              "value": "USD"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.as",
+              "value": "acme"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.5",
+          "kind": "cli",
+          "name": "Make a campaign for acme",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data make campaign paused synced --set 'advertiser_id=${acme.id}' --json --file examples/envstack-factories/stack/envstack.yaml | jq '{record, traits, stores: [.written[].store]}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stores[0]",
+              "value": "db.console.campaigns"
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.stores",
+              "value": 4
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.status",
+              "value": "paused"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.traits[1]",
+              "value": "synced"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.6",
+          "kind": "cli",
+          "name": "Count acme's campaigns",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "docker compose -p ads-main exec -T db psql -U console -At -c \"select 'acme paused campaigns: ' || count(*) from campaigns c join advertisers a on a.id = c.advertiser_id where a.name = 'Acme' and c.status = 'paused'\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "acme paused campaigns: 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Records made through the console's API",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Make a campaign through the API",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "id=$(envstack data make campaign_via_api --set 'advertiser_id=${acme.id}' --json --file examples/envstack-factories/stack/envstack.yaml | jq -r 'select(.written[0].store == \"console\") | .record.id') && test -n \"$id\" && docker compose -p ads-main exec -T db psql -U console -At -c \"select 'campaigns with that id: ' || count(*) from campaigns where id = '$id'\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "campaigns with that id: 1"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "A campaign the console refuses",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "make",
+              "campaign_via_api",
+              "--set",
+              "name=ab",
+              "--set",
+              "advertiser_id=${acme.id}",
+              "--json",
+              "--file",
+              "examples/envstack-factories/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "factory campaign_via_api"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "name must be at least 3 characters"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "Constraint errors and seeds",
+      "covers": [
+        "REQ-3",
+        "REQ-9"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "A campaign that breaks a constraint",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "make",
+              "campaign",
+              "big_budget",
+              "--set",
+              "advertiser_id=${acme.id}",
+              "--json",
+              "--file",
+              "examples/envstack-factories/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "factory campaign"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "trait big_budget"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "field daily_budget_cents"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "campaigns_daily_budget_cents_check"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Same seed, same rows",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack reset --file examples/envstack-factories/stack/envstack.yaml >/dev/null && envstack data make campaign:synced --seed 42 --file examples/envstack-factories/stack/envstack.yaml >/dev/null && envstack data make campaign paused --seed 43 --file examples/envstack-factories/stack/envstack.yaml >/dev/null && docker compose -p ads-main exec -T db psql -U console -At -c 'select name, time_zone from advertisers order by name; select name, objective, daily_budget_cents, start_date, platforms, status from campaigns order by name; select platform, status from campaign_sync order by platform' > /tmp/envstack-seed-1 && envstack reset --file examples/envstack-factories/stack/envstack.yaml >/dev/null && envstack data make campaign:synced --seed 42 --file examples/envstack-factories/stack/envstack.yaml >/dev/null && envstack data make campaign paused --seed 43 --file examples/envstack-factories/stack/envstack.yaml >/dev/null && docker compose -p ads-main exec -T db psql -U console -At -c 'select name, time_zone from advertisers order by name; select name, objective, daily_budget_cents, start_date, platforms, status from campaigns order by name; select platform, status from campaign_sync order by platform' > /tmp/envstack-seed-2 && diff /tmp/envstack-seed-1 /tmp/envstack-seed-2 && echo \"identical, $(wc -l < /tmp/envstack-seed-1) rows\" && cat /tmp/envstack-seed-1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "identical, 6 rows"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "social|synced"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
