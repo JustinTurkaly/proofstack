@@ -72,7 +72,8 @@ type Service struct {
 
 // Check says how to tell that a part is ready.
 type Check struct {
-	HTTP     string  `json:"http,omitempty"`
+	HTTP     string  `json:"http,omitempty"` // a path or URL, optionally after a method: POST /ping
+	Expect   *Expect `json:"expect,omitempty"`
 	TCP      bool    `json:"tcp,omitempty"`
 	Command  StrList `json:"command,omitempty"`
 	Interval string  `json:"interval,omitempty"`
@@ -93,12 +94,29 @@ type Surface struct {
 
 // SurfaceCheck is one check on a surface.
 type SurfaceCheck struct {
-	HTTP   string `json:"http,omitempty"`
-	Expect *struct {
-		Status       int    `json:"status,omitempty"`
-		BodyContains string `json:"body_contains,omitempty"`
-	} `json:"expect,omitempty"`
-	Hurl string `json:"hurl,omitempty"`
+	HTTP   string  `json:"http,omitempty"`
+	Expect *Expect `json:"expect,omitempty"`
+	Hurl   string  `json:"hurl,omitempty"`
+}
+
+// Expect is what an http check wants back: a status (any 2xx or 3xx for
+// a ready check, any 2xx for a surface check when unset) and body text.
+type Expect struct {
+	Status       int    `json:"status,omitempty"`
+	BodyContains string `json:"body_contains,omitempty"`
+}
+
+// SplitMethod splits "POST /ping" into POST and /ping. A check with no
+// method is a GET.
+func SplitMethod(http string) (method, target string) {
+	// Upper case only, as the schema has it.
+	if m, t, ok := strings.Cut(strings.TrimSpace(http), " "); ok {
+		switch m {
+		case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS":
+			return m, strings.TrimSpace(t)
+		}
+	}
+	return "GET", strings.TrimSpace(http)
 }
 
 // Data names the dataset up loads.

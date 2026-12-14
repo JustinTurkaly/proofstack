@@ -21,6 +21,8 @@ type Report struct {
 	Instance     string     `json:"instance"`
 	Healthy      bool       `json:"healthy"`
 	TookMS       int64      `json:"took_ms"`
+	Restarted    string     `json:"restarted,omitempty"`
+	Timings      *Timings   `json:"timings,omitempty"`
 	Docker       *Docker    `json:"docker,omitempty"`
 	Dependencies []*Part    `json:"dependencies"`
 	Services     []*Part    `json:"services"`
@@ -30,6 +32,13 @@ type Report struct {
 
 // SchemaID is the report's schema value.
 const SchemaID = "envstack.report/v1"
+
+// Timings says how long each layer took.
+type Timings struct {
+	DependenciesMS int64 `json:"dependencies_ms"`
+	ServicesMS     int64 `json:"services_ms"`
+	SurfacesMS     int64 `json:"surfaces_ms"`
+}
 
 // Docker is what the report says about the daemon.
 type Docker struct {
@@ -79,6 +88,8 @@ type SurfaceCheck struct {
 	Expected any    `json:"expected,omitempty"`
 	Actual   any    `json:"actual,omitempty"`
 	TookMS   *int64 `json:"took_ms,omitempty"`
+
+	fix string // the surface's fix when this check fails first
 }
 
 // Warning is something worth knowing that didn't stop the stack.
@@ -96,7 +107,10 @@ func MS(d time.Duration) *int64 {
 
 // Probe is one readiness check.
 type Probe struct {
-	HTTP     string   // a full URL; ready on any 2xx or 3xx
+	HTTP     string   // a full URL; ready on any 2xx or 3xx, or on Status
+	Method   string   // GET when empty
+	Status   int      // the status wanted, when set
+	Body     string   // text the body must contain, when set
 	TCP      string   // host:port; ready when it accepts a connection
 	Command  []string // ready when it exits 0
 	Dir      string   // where the command runs
@@ -109,12 +123,37 @@ type Probe struct {
 func (p Probe) Describe() string {
 	switch {
 	case p.HTTP != "":
-		return "GET " + p.HTTP
+		return p.method() + " " + p.HTTP
 	case p.TCP != "":
 		return "tcp " + p.TCP
 	default:
 		return strings.Join(p.Command, " ")
 	}
+}
+
+func (p Probe) method() string {
+	if p.Method == "" {
+		return "GET"
+	}
+	return p.Method
+}
+
+// Expected is what the probe wants, for the report.
+func (p Probe) Expected() string {
+	switch {
+	case p.HTTP == "":
+		if p.TCP != "" {
+			return "accepts a connection"
+		}
+		return "exit 0"
+	case p.Status != 0 && p.Body != "":
+		return fmt.Sprintf("%d with a body containing %q", p.Status, p.Body)
+	case p.Status != 0:
+		return fmt.Sprint(p.Status)
+	case p.Body != "":
+		return fmt.Sprintf("2xx or 3xx with a body containing %q", p.Body)
+	}
+	return "2xx or 3xx"
 }
 
 // Result is the outcome of waiting on a probe.
@@ -185,11 +224,17 @@ func Try(ctx context.Context, p Probe) (bool, string) {
 	defer cancel()
 	switch {
 	case p.HTTP != "":
-		code, _, err := Get(ctx, p.HTTP)
+		code, body, err := Do(ctx, p.method(), p.HTTP)
 		if err != nil {
 			return false, err.Error()
 		}
-		return code >= 200 && code < 400, fmt.Sprint(code)
+		if p.Status != 0 && code != p.Status || p.Status == 0 && (code < 200 || code >= 400) {
+			return false, fmt.Sprint(code)
+		}
+		if p.Body != "" && !strings.Contains(body, p.Body) {
+			return false, fmt.Sprintf("%d with a body without %q", code, p.Body)
+		}
+		return true, fmt.Sprint(code)
 	case p.TCP != "":
 		var d net.Dialer
 		c, err := d.DialContext(ctx, "tcp", p.TCP)

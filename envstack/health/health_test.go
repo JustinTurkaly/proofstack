@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -103,36 +105,75 @@ func TestCheckSurface(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	exp := func(status int, body string) *struct {
-		Status       int    `json:"status,omitempty"`
-		BodyContains string `json:"body_contains,omitempty"`
-	} {
-		return &struct {
-			Status       int    `json:"status,omitempty"`
-			BodyContains string `json:"body_contains,omitempty"`
-		}{status, body}
+	exp := func(status int, body string) *stackfile.Expect {
+		return &stackfile.Expect{Status: status, BodyContains: body}
 	}
+	o := SurfaceOptions{Deadline: time.Second}
 	s := CheckSurface(context.Background(), "ui", srv.URL, []stackfile.SurfaceCheck{
 		{HTTP: "GET /", Expect: exp(200, "Ad Tracer")},
-		{HTTP: "head /api", Expect: exp(204, "")},
+		{HTTP: "HEAD /api", Expect: exp(204, "")},
 		{HTTP: "/"},
-		{Hurl: "tests/smoke/ui.hurl"},
-	})
-	if s.State != Healthy || len(s.Checks) != 4 || s.Checks[1].Check != "HEAD /api" || s.Checks[3].State != "not_checked" {
+	}, o)
+	if s.State != Healthy || len(s.Checks) != 3 || s.Checks[1].Check != "HEAD /api" || s.Checks[0].Actual != 200 {
 		b, _ := json.Marshal(s)
 		t.Fatalf("got %s", b)
 	}
+	start := time.Now()
 	s = CheckSurface(context.Background(), "ui", srv.URL, []stackfile.SurfaceCheck{
 		{HTTP: "GET /", Expect: exp(0, "Campaigns")},
 		{HTTP: "GET /missing"},
-	})
+	}, o)
 	if s.State != Failed || s.Checks[0].State != "failed" || s.Checks[1].Actual != 404 || !strings.Contains(s.Fix, "GET /") {
 		b, _ := json.Marshal(s)
-		t.Fatalf("got %s", b)
+		t.Fatalf("failing: %s", b)
 	}
-	s = CheckSurface(context.Background(), "api", srv.URL, []stackfile.SurfaceCheck{{Hurl: "x.hurl"}})
-	if s.State != "not_checked" || !strings.Contains(s.Fix, "M2") {
-		t.Fatalf("hurl only: %+v", s)
+	if d := time.Since(start); d < time.Second {
+		t.Errorf("failed checks should retry until the deadline, took %s", d)
+	}
+
+	// Hurl: none installed, then a stand-in that passes and one that fails.
+	s = CheckSurface(context.Background(), "api", srv.URL, []stackfile.SurfaceCheck{{Hurl: "x.hurl"}}, o)
+	if s.State != Failed || !strings.Contains(s.Fix, "tools:") {
+		t.Fatalf("no hurl: %+v", s)
+	}
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "hurl")
+	os.WriteFile(fake, []byte("#!/bin/sh\necho \"$@\" > args\n[ \"$4\" = good.hurl ] && exit 0\necho 'error: Assert status code'; echo '  expected 200, actual 500'; exit 4\n"), 0o755)
+	o.Dir, o.Hurl = dir, fake
+	s = CheckSurface(context.Background(), "api", srv.URL+"/", []stackfile.SurfaceCheck{{Hurl: "good.hurl"}}, o)
+	args, _ := os.ReadFile(filepath.Join(dir, "args"))
+	if s.State != Healthy || s.Checks[0].State != "passed" || strings.TrimSpace(string(args)) != "--test --variable base_url="+srv.URL+" good.hurl" {
+		t.Fatalf("good hurl: %+v %q", s.Checks[0], args)
+	}
+	s = CheckSurface(context.Background(), "api", srv.URL, []stackfile.SurfaceCheck{{Hurl: "bad.hurl"}}, o)
+	if s.State != Failed || !strings.Contains(s.Checks[0].Actual.(string), "exit 4") || !strings.Contains(s.Checks[0].Actual.(string), "actual 500") {
+		t.Fatalf("bad hurl: %+v", s.Checks[0])
+	}
+}
+
+func TestProbeExpect(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(405)
+			return
+		}
+		w.WriteHeader(201)
+		w.Write([]byte("pong"))
+	}))
+	defer srv.Close()
+	ok, got := Try(context.Background(), Probe{HTTP: srv.URL, Method: "POST", Status: 201, Body: "pong"})
+	if !ok {
+		t.Fatalf("POST: %s", got)
+	}
+	if ok, got = Try(context.Background(), Probe{HTTP: srv.URL}); ok || got != "405" {
+		t.Fatalf("GET: %v %s", ok, got)
+	}
+	if ok, got = Try(context.Background(), Probe{HTTP: srv.URL, Method: "POST", Body: "ready"}); ok || !strings.Contains(got, "without") {
+		t.Fatalf("body: %v %s", ok, got)
+	}
+	p := Probe{HTTP: srv.URL, Method: "POST", Status: 201, Body: "pong"}
+	if p.Describe() != "POST "+srv.URL || p.Expected() != `201 with a body containing "pong"` {
+		t.Fatal(p.Describe(), p.Expected())
 	}
 }
 

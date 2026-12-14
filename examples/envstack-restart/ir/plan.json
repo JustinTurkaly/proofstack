@@ -1,0 +1,609 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack rechecks and restarts a running stack",
+  "ticket": "HONEY-191",
+  "spec": "examples/envstack-restart/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Health rechecks a healthy stack and saves the report",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the probe stack as instance again",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/envstack.yaml",
+              "--instance",
+              "again"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Check it again with health",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "health",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/envstack.yaml",
+              "--instance",
+              "again"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Read the report health saved",
+          "cli": {
+            "command": "cat",
+            "args": [
+              "examples/envstack-health/stack/.envstack/again/report.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.schema",
+              "value": "envstack.report/v1"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "cli",
+          "name": "Read api's log, which shows it started once",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "logs",
+              "api",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/envstack.yaml",
+              "--instance",
+              "again"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.lines",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.lines[0]",
+              "value": "pinger listening"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Health finds a stopped service and restart brings it back",
+      "covers": [
+        "REQ-3",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Stop the worker behind Envstack's back",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "kill \"$(jq -r '.services[] | select(.name == \"worker\") | .pid' examples/envstack-health/stack/.envstack/again/state.json)\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Check the stack with health",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "health",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/envstack.yaml",
+              "--instance",
+              "again"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].name",
+              "value": "worker"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.services[1].log_tail",
+              "value": "worker up"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.services[1].fix",
+              "value": "envstack restart worker"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].state",
+              "value": "not_checked"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Restart the worker",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "restart",
+              "worker",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/envstack.yaml",
+              "--instance",
+              "again"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.restarted",
+              "value": "worker"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.4",
+          "kind": "cli",
+          "name": "Restart api, which is rebuilt and keeps its port",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "restart",
+              "api",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/envstack.yaml",
+              "--instance",
+              "again"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.restarted",
+              "value": "api"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "path": "$.services[0].ready_ms",
+              "value": 900
+            }
+          ]
+        },
+        {
+          "id": "SC-2.5",
+          "kind": "cli",
+          "name": "Stop instance again",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-health/stack/envstack.yaml",
+              "--instance",
+              "again"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A port that is already in use",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Start the fixed-port stack as instance first",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/fixed.yaml",
+              "--instance",
+              "first"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Start it again as instance second, on the same port",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/fixed.yaml",
+              "--instance",
+              "second"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].check",
+              "value": "port 18431 is free"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].expected",
+              "value": "free"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].actual",
+              "value": "in use by another process"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.services[0].fix",
+              "value": "lsof -i :18431"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Stop instance second",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-health/stack/fixed.yaml",
+              "--instance",
+              "second"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "SC-3.4",
+          "kind": "cli",
+          "name": "Stop instance first",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-health/stack/fixed.yaml",
+              "--instance",
+              "first"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "Health reports a surface that answers 500",
+      "covers": [
+        "REQ-1",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Start the stack whose api answers 500 as instance fivehundred",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/broken.yaml",
+              "--instance",
+              "fivehundred"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Check it again with health",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "health",
+              "--json",
+              "--file",
+              "examples/envstack-health/stack/broken.yaml",
+              "--instance",
+              "fivehundred"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[0].expected",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[0].actual",
+              "value": 500
+            }
+          ]
+        },
+        {
+          "id": "SC-4.3",
+          "kind": "cli",
+          "name": "Stop instance fivehundred",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-health/stack/broken.yaml",
+              "--instance",
+              "fivehundred"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

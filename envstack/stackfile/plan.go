@@ -396,13 +396,18 @@ func (r *resolver) ready(self string, s *Service, ps *PlannedService) (Check, er
 		}
 	}
 	var err error
-	if c.HTTP, err = r.resolve(self, false, c.HTTP); err != nil {
+	method, target := SplitMethod(c.HTTP)
+	if target, err = r.resolve(self, false, target); err != nil {
 		return c, err
 	}
-	if strings.HasPrefix(c.HTTP, "/") {
-		c.HTTP = ps.URL + c.HTTP
+	if strings.HasPrefix(target, "/") {
+		target = ps.URL + target
 	}
-	c.HTTP = r.mask("", c.HTTP)
+	target = r.mask("", target)
+	c.HTTP = target
+	if method != "GET" && target != "" {
+		c.HTTP = method + " " + target
+	}
 	cmd := make(StrList, 0, len(c.Command))
 	for _, a := range c.Command {
 		v, err := r.resolve(self, false, a)

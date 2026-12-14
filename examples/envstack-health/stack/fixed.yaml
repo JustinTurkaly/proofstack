@@ -1,0 +1,11 @@
+# api on a fixed port, so two instances of this stack want the same port.
+version: 1
+name: probe-fixed
+
+services:
+  api:
+    go: ./cmd/pinger
+    port: 18431
+    env:
+      ADDR: "127.0.0.1:${port}"
+    ready: { http: POST /ping, expect: { status: 201 }, timeout: 20s }

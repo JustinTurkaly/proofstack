@@ -24,6 +24,29 @@
       "type": "integer",
       "minimum": 0
     },
+    "restarted": {
+      "type": "string",
+      "description": "The service envstack restart started again, on a report from restart."
+    },
+    "timings": {
+      "type": "object",
+      "description": "How long each layer took, in milliseconds.",
+      "properties": {
+        "dependencies_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "services_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "surfaces_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
     "docker": {
       "type": "object",
       "properties": {

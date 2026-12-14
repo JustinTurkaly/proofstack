@@ -1,0 +1,5 @@
+{
+  "title": "Envstack rechecks and restarts a running stack",
+  "ticket": "HONEY-191",
+  "spec": "examples/envstack-restart/spec.md"
+}

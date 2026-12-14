@@ -13,8 +13,9 @@ import (
 func setGroup(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
 
 // Alive reports whether pid is running and still leads the process group
-// Envstack gave it. A zombie that Envstack itself hasn't reaped yet still
-// counts, which only matters for a moment.
+// Envstack gave it. A zombie is not running: once the envstack that
+// started a service exits, the service's parent is the system's init,
+// which in a container may never reap it.
 func Alive(pid int) bool {
 	if pid <= 0 {
 		return false
@@ -23,7 +24,56 @@ func Alive(pid int) bool {
 		return false
 	}
 	pg, err := syscall.Getpgid(pid)
-	return err == nil && pg == pid
+	return err == nil && pg == pid && !zombie(pid)
+}
+
+// GroupAlive reports whether any process in the group pid leads is still
+// running, zombies aside. Without /proc it asks the kernel, which counts
+// a zombie leader too.
+func GroupAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	ents, err := os.ReadDir("/proc")
+	if err != nil {
+		err := syscall.Kill(-pid, 0)
+		return err == nil || err == syscall.EPERM
+	}
+	for _, e := range ents {
+		if _, err := strconv.Atoi(e.Name()); err != nil {
+			continue
+		}
+		b, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		if err != nil {
+			continue
+		}
+		s := string(b)
+		i := strings.LastIndexByte(s, ')')
+		if i < 0 {
+			continue
+		}
+		// After the name: state, ppid, pgrp.
+		if f := strings.Fields(s[i+1:]); len(f) > 2 && f[2] == strconv.Itoa(pid) && f[0] != "Z" {
+			return true
+		}
+	}
+	return false
+}
+
+// zombie reads the process state from /proc on Linux. Elsewhere it says
+// no, as before.
+func zombie(pid int) bool {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return false
+	}
+	s := string(b)
+	if i := strings.LastIndexByte(s, ')'); i >= 0 {
+		if f := strings.Fields(s[i+1:]); len(f) > 0 {
+			return f[0] == "Z"
+		}
+	}
+	return false
 }
 
 func terminate(pid int) { _ = syscall.Kill(-pid, syscall.SIGTERM) }

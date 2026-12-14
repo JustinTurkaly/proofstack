@@ -298,6 +298,34 @@ jobs:
           test "$(jq -r .status out/run-envstack-up.json)" = passed
           proofstack plan -o out/plan-envstack-up.html "$d/curl"
 
+      # Host services only, so no Docker: the probe stack's Go service and
+      # Hurl surface check (HONEY-190), then health and restart (HONEY-191).
+      - name: Envstack checks readiness and surfaces, tested by Proofstack (HONEY-190)
+        run: |
+          d=examples/envstack-health
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-health "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-health
+          proofstack run -o out/run-envstack-health.json --html out/evidence-envstack-health.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-health.json
+          test "$(jq -r .status out/run-envstack-health.json)" = passed
+          proofstack plan -o out/plan-envstack-health.html "$d/curl"
+
+      - name: Envstack rechecks and restarts a running stack, tested by Proofstack (HONEY-191)
+        run: |
+          d=examples/envstack-restart
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-restart "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-restart
+          proofstack run -o out/run-envstack-restart.json --html out/evidence-envstack-restart.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-restart.json
+          test "$(jq -r .status out/run-envstack-restart.json)" = passed
+          proofstack plan -o out/plan-envstack-restart.html "$d/curl"
+
       # The Hurl installed above is moved aside, so the plan runs on a
       # machine with no Hurl and exec has to bring the pinned one.
       - name: Envstack hands a healthy stack to Proofstack with pinned Hurl, tested by Proofstack (HONEY-200)

@@ -361,10 +361,12 @@ log:
 Health has three layers, and the report shows all three:
 
 1. **Running:** the container or process is alive.
-2. **Ready:** Compose's healthcheck passes for a dependency, or the service's `ready` check passes (`http`, `tcp` or `command`, each with an interval and a deadline).
-3. **Surfaces:** each surface's checks pass. This is where "the three surfaces are healthy" is proved, not just "the processes are up".
+2. **Ready:** Compose's healthcheck passes for a dependency, or the service's `ready` check passes (`http`, `tcp` or `command`, each with an interval and a deadline). An http check may name a method and what it wants back: `ready: { http: POST /ping, expect: { status: 201, body_contains: pong } }`. A dependency with no Compose healthcheck counts as ready once its container runs, and up warns about it once.
+3. **Surfaces:** each surface's checks pass. This is where "the three surfaces are healthy" is proved, not just "the processes are up". An http check is tried every 500 ms for up to 10 s after the services start (3 s in `envstack health`), and a `hurl:` check runs `hurl --test --variable base_url=<surface url> FILE` from the stack file's folder, with the pinned Hurl when `tools: hurl:` is set and the one on PATH otherwise.
 
-`envstack health` runs layers 2 and 3 again on a running stack. `envstack up` blocks until all three pass or a deadline runs out.
+Every failed check reports what it expected and what its last try saw. The report's `timings` say how long the dependencies, the services and the surfaces took.
+
+`envstack health` runs every layer again on a running stack, restarting nothing, and exits 1 when anything fails; a service whose process stopped gets the fix `envstack restart NAME`. `envstack restart NAME` stops one host service, builds it, starts it on the same port (up saves the ports it picked in the instance state), and checks it and every surface. Both write `report.json`. `envstack up` blocks until all three layers pass or one part fails.
 
 On a failure the report names the first part that failed, in start order, because one failed database usually explains five unhealthy services. It gives that part's last 40 log lines (from `docker compose logs` or the service's own log file), the check that failed with expected and actual, and a `fix`. Known causes get specific fixes: the daemon not running, a port in use, a build that fails on the proxy certificate, an image that won't pull, a container that ran out of memory.
 

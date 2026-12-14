@@ -1,0 +1,24 @@
+# The envstack health example: a Go service that takes a second to be
+# ready, a worker that needs it, and a surface with an http and a Hurl check.
+version: 1
+name: probe
+
+services:
+  api:
+    go: ./cmd/pinger
+    env:
+      ADDR: "127.0.0.1:${port}"
+      READY_DELAY: 1s
+    ready: { http: POST /ping, expect: { status: 201, body_contains: pong }, timeout: 20s }
+  worker:
+    command: [sh, -c, "echo worker up; sleep 600"]
+    needs: [api]
+    ready: { command: "true" }
+
+surfaces:
+  api:
+    url: ${api.url}
+    checks:
+      - http: GET /status
+        expect: { status: 200, body_contains: status 200 }
+      - hurl: checks/api.hurl

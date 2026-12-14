@@ -94,6 +94,10 @@ func (a *app) dispatch(args []string) error {
 		return a.tools(args)
 	case "exec":
 		return a.exec(args)
+	case "health":
+		return a.health(args)
+	case "restart":
+		return a.restart(args)
 	}
 	if m, ok := planned[cmd]; ok {
 		return &cliError{Code: exitBadInput,
@@ -106,8 +110,6 @@ func (a *app) dispatch(args []string) error {
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
 var planned = map[string]string{
-	"health":   "M2 (health report)",
-	"restart":  "M2 (health report)",
 	"plan":     "M3 (profiles, modes and service config)",
 	"profiles": "M3 (profiles, modes and service config)",
 	"config":   "M3 (profiles, modes and service config)",
@@ -131,6 +133,10 @@ Works now:
   envstack up --dry-run              check the stack file and print what up would start
   envstack down [--keep-data]        stop the services and the instance's Compose project
   envstack status                    what is running for an instance, and what to run next
+  envstack health                    check every part and surface again, restarting nothing;
+                                     exits 1 when anything fails
+  envstack restart NAME              build and start one host service again, then check it
+                                     and every surface
   envstack logs NAME [--tail N]      one part's last log lines, container or host service
   envstack env [--format dotenv|json|shell]
                                      the healthy instance's outputs, for Proofstack or a shell
@@ -141,7 +147,6 @@ Works now:
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M2  health, restart
   M3  plan, profiles, config show
   M4  reset
   M5  data load|make|snapshot|restore|infer|lint
