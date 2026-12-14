@@ -180,6 +180,13 @@ jobs:
           # envstack starting, checking and stopping a stack (HONEY-188)
           proofstack plan -o out/plan-envstack-up.html examples/envstack-up/curl
           proofstack run -o out/run-envstack-up.json --html out/evidence-envstack-up.html --commit "$COMMIT" examples/envstack-up/curl || code=$?
+          # envstack env, exec and pinned tools (HONEY-200), with the
+          # installed Hurl moved aside so exec has to bring the pinned one.
+          proofstack plan -o out/plan-envstack-exec.html examples/envstack-exec/curl
+          hurl_bin=$(command -v hurl)
+          sudo mv "$hurl_bin" /tmp/hurl.off
+          proofstack run -o out/run-envstack-exec.json --html out/evidence-envstack-exec.html --commit "$COMMIT" examples/envstack-exec/curl || code=$?
+          sudo mv /tmp/hurl.off "$hurl_bin"
           # The JSON names each page's path in the site, for the links.
           # One publish per ticket, each with its own index page.
           proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html "${recording[@]}" | tee out/published.json
@@ -187,6 +194,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-envstack-cli.html out/evidence-envstack-cli.html | tee out/published-envstack-cli.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-stackfile.html out/evidence-envstack-stackfile.html | tee out/published-envstack-stackfile.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-up.html out/evidence-envstack-up.html | tee out/published-envstack-up.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-exec.html out/evidence-envstack-exec.html | tee out/published-envstack-exec.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui
           proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?

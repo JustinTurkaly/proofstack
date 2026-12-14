@@ -88,6 +88,12 @@ func (a *app) dispatch(args []string) error {
 		return a.status(args)
 	case "logs":
 		return a.logs(args)
+	case "env":
+		return a.env(args)
+	case "tools":
+		return a.tools(args)
+	case "exec":
+		return a.exec(args)
 	}
 	if m, ok := planned[cmd]; ok {
 		return &cliError{Code: exitBadInput,
@@ -107,9 +113,6 @@ var planned = map[string]string{
 	"config":   "M3 (profiles, modes and service config)",
 	"reset":    "M4 (instances and reset)",
 	"data":     "M5 (stores, factories and datasets)",
-	"env":      "M6 (Proofstack integration)",
-	"exec":     "M6 (Proofstack integration)",
-	"tools":    "M6 (Proofstack integration)",
 	"ensure":   "M6 (Proofstack integration)",
 	"compose":  "M7 (generated compose file)",
 	"init":     "M8 (skills and v0.1.0)",
@@ -129,6 +132,11 @@ Works now:
   envstack down [--keep-data]        stop the services and the instance's Compose project
   envstack status                    what is running for an instance, and what to run next
   envstack logs NAME [--tail N]      one part's last log lines, container or host service
+  envstack env [--format dotenv|json|shell]
+                                     the healthy instance's outputs, for Proofstack or a shell
+  envstack exec -- CMD               run CMD with the outputs as PROOFSTACK_VAR_* and the
+                                     pinned tools first on PATH; exits with CMD's code
+  envstack tools                     fetch the stack file's pinned tools and list them
   envstack guide [--json]            a short how-to for agents
   envstack help                      this list
 
@@ -137,7 +145,7 @@ Coming, by milestone (docs/envstack/design.md):
   M3  plan, profiles, config show
   M4  reset
   M5  data load|make|snapshot|restore|infer|lint
-  M6  env, exec, tools, ensure
+  M6  ensure
   M7  compose write|eject
   M8  init, lint, mcp
 

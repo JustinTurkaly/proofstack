@@ -1,0 +1,12 @@
+{
+  "title": "The hello stack, run with Hurl through envstack exec",
+  "ticket": "HONEY-200",
+  "target": {
+    "base_url": "{{base_url}}"
+  },
+  "vars": [
+    {
+      "name": "base_url"
+    }
+  ]
+}

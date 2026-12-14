@@ -1,0 +1,5 @@
+{
+  "title": "Envstack hands a healthy stack to Proofstack",
+  "ticket": "HONEY-200",
+  "spec": "examples/envstack-exec/spec.md"
+}

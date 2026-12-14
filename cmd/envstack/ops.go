@@ -186,44 +186,8 @@ func (a *app) status(args []string) error {
 	}
 	st := t.state
 	doc.Stack, doc.Started = st.Stack, &st.Started
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	var ps map[string]*compose.Container
-	if len(st.Deps) > 0 && daemonAnswers(ctx) {
-		ps, _ = t.project().Ps(ctx)
-	}
-	all := true
-	for _, n := range st.Deps {
-		p := &health.Part{Name: n, URL: st.URLs[n], State: health.Stopped}
-		if c := ps[n]; c != nil {
-			switch {
-			case c.State == "exited" && c.ExitCode == 0:
-				p.State, p.ExitCode = health.Completed, intp(0)
-			case c.State == "exited":
-				p.State, p.ExitCode = health.Failed, intp(c.ExitCode)
-			case c.Health == "healthy":
-				p.State = health.Healthy
-			case c.Health == "unhealthy":
-				p.State = health.Failed
-			case c.State == "running":
-				p.State = health.Running
-			}
-		}
-		if p.State == health.Stopped || p.State == health.Failed {
-			all = false
-		}
-		doc.Dependencies = append(doc.Dependencies, p)
-	}
-	for _, s := range st.Services {
-		p := &health.Part{Name: s.Name, URL: s.URL, State: health.Stopped}
-		if proc.Running(s.Pid, s.Ident) {
-			p.State = health.Running
-		} else {
-			all = false
-			p.LogTail = docker.Tail(filepath.Join(t.dir, s.Log), 5)
-		}
-		doc.Services = append(doc.Services, p)
-	}
+	var all bool
+	doc.Dependencies, doc.Services, all = t.check()
 	doc.Running = all
 	doc.Next = "envstack down --instance " + *name
 	if !all {
@@ -314,4 +278,51 @@ func jsonBytes(v any) ([]byte, error) {
 		return nil, err
 	}
 	return append(b, '\n'), nil
+}
+
+// check looks at what the instance's saved state says is running: its
+// Compose containers and host service processes. all is false when any
+// of them stopped or failed.
+func (t *target) check() (deps, services []*health.Part, all bool) {
+	st := t.state
+	deps, services = []*health.Part{}, []*health.Part{}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var ps map[string]*compose.Container
+	if len(st.Deps) > 0 && daemonAnswers(ctx) {
+		ps, _ = t.project().Ps(ctx)
+	}
+	all = true
+	for _, n := range st.Deps {
+		p := &health.Part{Name: n, URL: st.URLs[n], State: health.Stopped}
+		if c := ps[n]; c != nil {
+			switch {
+			case c.State == "exited" && c.ExitCode == 0:
+				p.State, p.ExitCode = health.Completed, intp(0)
+			case c.State == "exited":
+				p.State, p.ExitCode = health.Failed, intp(c.ExitCode)
+			case c.Health == "healthy":
+				p.State = health.Healthy
+			case c.Health == "unhealthy":
+				p.State = health.Failed
+			case c.State == "running":
+				p.State = health.Running
+			}
+		}
+		if p.State == health.Stopped || p.State == health.Failed {
+			all = false
+		}
+		deps = append(deps, p)
+	}
+	for _, s := range st.Services {
+		p := &health.Part{Name: s.Name, URL: s.URL, State: health.Stopped}
+		if proc.Running(s.Pid, s.Ident) {
+			p.State = health.Running
+		} else {
+			all = false
+			p.LogTail = docker.Tail(filepath.Join(t.dir, s.Log), 5)
+		}
+		services = append(services, p)
+	}
+	return deps, services, all
 }
