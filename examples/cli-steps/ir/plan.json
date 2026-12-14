@@ -1,0 +1,298 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Run cli steps in the curl back end",
+  "ticket": "HONEY-221",
+  "spec": "examples/cli-steps/spec.md",
+  "vars": [
+    {
+      "name": "fixture_token",
+      "secret": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "The CLI answers in JSON",
+      "covers": [
+        "REQ-2",
+        "REQ-3",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Print the version as JSON",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "version",
+              "--json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.schemas.run",
+              "value": "proofstack.run/v1"
+            },
+            {
+              "subject": "stderr",
+              "op": "is_empty"
+            },
+            {
+              "subject": "duration",
+              "op": "less_than",
+              "value": 10000
+            }
+          ],
+          "capture": [
+            {
+              "name": "run_schema",
+              "subject": "json",
+              "path": "$.schemas.run"
+            },
+            {
+              "name": "version_code",
+              "subject": "exit_code"
+            },
+            {
+              "name": "version_err",
+              "subject": "stderr"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Run an unknown command",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack \"$WORD\" --json"
+            ],
+            "env": [
+              {
+                "name": "WORD",
+                "value": "not-{{version_code}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.code",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "not-0"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "proofstack help"
+            }
+          ],
+          "capture": [
+            {
+              "name": "unknown_out",
+              "subject": "stdout"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Ask where the loop stands in the example's folder",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "--json",
+              "status",
+              "."
+            ],
+            "dir": "examples/campaign-sync"
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "path": "$.stage",
+              "op": "exists"
+            },
+            {
+              "subject": "json",
+              "path": "$.next",
+              "op": "exists"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A fixture plan round trips and its run shows the output",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Emit the fixture to curl and read it back",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && proofstack emit --to curl -o \"$d/out\" examples/cli-steps/fixture-ir/plan.json >/dev/null && proofstack --json read \"$d/out\" | jq -S 'del(.. | .source?) | .scenarios' > \"$d/a\" && jq -S 'del(.. | .source?) | .scenarios' examples/cli-steps/fixture-ir/plan.json > \"$d/b\" && diff \"$d/a\" \"$d/b\" && echo same"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "same"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Run the fixture with a secret token",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && PROOFSTACK_VAR_fixture_token=\"$FIXTURE_TOKEN\" proofstack run -o \"$d/run.json\" --html \"$d/evidence.html\" examples/cli-steps/fixture >/dev/null; jq -c --argjson pages \"$(grep -c \"Output · exit 0\" \"$d/evidence.html\")\" --argjson leaks \"$(cat \"$d/run.json\" \"$d/evidence.html\" | grep -c \"$FIXTURE_TOKEN\")\" '.scenarios[0].steps[0].response + {run: .status, pages: $pages, leaks: $leaks}' \"$d/run.json\""
+            ],
+            "env": [
+              {
+                "name": "FIXTURE_TOKEN",
+                "value": "{{fixture_token}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.run",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.exit_code",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stdout",
+              "value": "token is ••••\n"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stderr",
+              "value": "warn\n"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.pages",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.leaks",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "The conformance suite confirms the cli claims",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Run the conformance suite for curl and list the cli claims",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json conformance --format curl | jq -c '{passed, cli: [.confirmed[] | select(test(\"cli|exit_code|stdout|stderr\"))]}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "path": "$.passed",
+              "op": "equals",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "path": "$.cli",
+              "op": "equals",
+              "value": [
+                "capture exit_code",
+                "capture stderr",
+                "capture stdout",
+                "kind cli",
+                "subject exit_code",
+                "subject stderr",
+                "subject stdout"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

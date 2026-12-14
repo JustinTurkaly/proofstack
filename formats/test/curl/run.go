@@ -57,6 +57,9 @@ type line struct {
 		Status    int        `json:"status"`
 		Headers   []run.Pair `json:"headers"`
 		Body      string     `json:"body"`
+		ExitCode  *int       `json:"exit_code"`
+		Stdout    string     `json:"stdout"`
+		Stderr    string     `json:"stderr"`
 		Truncated bool       `json:"truncated"`
 	} `json:"response"`
 	Error string `json:"error"`
@@ -232,7 +235,8 @@ func fill(s *run.Step, st plan.Step, l line, mask *run.Masker) {
 	s.Status, s.Tries, s.DurationMs = l.Status, l.Tries, l.DurationMs
 	s.Error = mask.Text(l.Error)
 	if l.Response != nil {
-		resp := &run.Response{Status: l.Response.Status, Body: mask.Text(l.Response.Body), Truncated: l.Response.Truncated}
+		resp := &run.Response{Status: l.Response.Status, Body: mask.Text(l.Response.Body), Truncated: l.Response.Truncated,
+			ExitCode: l.Response.ExitCode, Stdout: mask.Text(l.Response.Stdout), Stderr: mask.Text(l.Response.Stderr)}
 		for _, h := range l.Response.Headers {
 			resp.Headers = append(resp.Headers, run.Pair{Name: h.Name, Value: mask.Header(h.Name, h.Value)})
 		}

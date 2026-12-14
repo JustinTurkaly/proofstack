@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
@@ -135,6 +136,17 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 			if len(st.Expect) > 0 {
 				b.WriteString("\t[ \"${1:-}\" != request ] || return 0\n")
 			}
+		case plan.KindCLI:
+			if st.CLI == nil || st.CLI.Command == "" {
+				gap(st.ID, "a cli step needs a command")
+				break
+			}
+			for _, msg := range writeCLI(&b, st) {
+				gap(st.ID, msg)
+			}
+			if len(st.Expect) > 0 {
+				b.WriteString("\t[ \"${1:-}\" != request ] || return 0\n")
+			}
 		case plan.KindWait:
 			if st.Wait == nil {
 				gap(st.ID, "a wait step needs the step it repeats")
@@ -160,7 +172,7 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 				b.WriteString("\t" + l + "\n")
 			}
 		default:
-			gap(st.ID, fmt.Sprintf("the curl back end only runs HTTP requests, so a %s step can't be written", st.Kind))
+			gap(st.ID, fmt.Sprintf("the curl back end runs HTTP requests and commands, so a %s step can't be written", st.Kind))
 		}
 		for _, e := range st.Expect {
 			line, msg := expectLine(e)
@@ -206,14 +218,41 @@ func writeRequest(b *bytes.Buffer, st plan.Step) []string {
 		}
 	}
 	b.WriteString("\t" + strings.Join(args, " \\\n\t\t") + "\n")
+	return append(gaps, writeCaptures(b, st, "header", "status", "text")...)
+}
+
+// writeCLI writes the ps_cli call and the captures.
+func writeCLI(b *bytes.Buffer, st plan.Step) []string {
+	c := st.CLI
+	args := []string{"ps_cli " + quote(c.Command)}
+	for _, a := range c.Args {
+		args = append(args, "--arg "+quote(a))
+	}
+	var gaps []string
+	for _, e := range c.Env {
+		if !reEnvName.MatchString(e.Name) {
+			gaps = append(gaps, fmt.Sprintf("%q is not a variable name a command can be given", e.Name))
+			continue
+		}
+		args = append(args, "--env "+quote(e.Name+"="+e.Value))
+	}
+	if c.Dir != "" {
+		args = append(args, "--dir "+quote(c.Dir))
+	}
+	b.WriteString("\t" + strings.Join(args, " \\\n\t\t") + "\n")
+	return append(gaps, writeCaptures(b, st, "exit_code", "stdout", "stderr")...)
+}
+
+var reEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// writeCaptures writes a step's ps_capture calls. json and duration work
+// for every step; the other subjects are the ones this kind of step has.
+func writeCaptures(b *bytes.Buffer, st plan.Step, subjects ...string) []string {
+	var gaps []string
 	for _, c := range st.Capture {
-		arg, ok := c.Path, true
-		switch c.Subject {
-		case "json":
+		arg, ok := c.Path, slices.Contains(subjects, c.Subject) || c.Subject == "duration"
+		if c.Subject == "json" {
 			arg, ok = jqPath(c.Path)
-		case "header", "status", "text", "duration":
-		default:
-			ok = false
 		}
 		if !ok {
 			gaps = append(gaps, fmt.Sprintf("curl can't capture %s from %s %s", c.Name, c.Subject, c.Path))
@@ -239,7 +278,7 @@ var knownTypes = map[string]bool{
 func expectLine(e plan.Expect) (string, string) {
 	arg := ""
 	switch e.Subject {
-	case "status", "text", "duration":
+	case "status", "text", "duration", "exit_code", "stdout", "stderr":
 	case "header":
 		arg = e.Name
 	case "json":

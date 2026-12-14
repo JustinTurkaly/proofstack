@@ -87,6 +87,7 @@ type evStep struct {
 	ID, Name, Status, Duration string
 	Method, URL                string
 	Action                     string // for a browser step: what it did, in words
+	Command                    string // for a cli step: the command line
 	UI                         bool
 	Tries                      int
 	StoppedBy, StoppedByName   string // for a skipped step: the step that stopped it
@@ -158,6 +159,8 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 				s.Method, s.URL = ps.Request.Method, ps.Request.URL
 			case ps.UI != nil:
 				s.Action, s.UI = ps.UI.Describe(), true
+			case ps.CLI != nil:
+				s.Command = strings.TrimSpace(ps.CLI.Command + " " + strings.Join(ps.CLI.Args, " "))
 			}
 			switch st.Status {
 			case run.Passed:
@@ -201,6 +204,7 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 			if st.Response != nil {
 				resp := *st.Response
 				resp.Body = prettyBody(resp.Body)
+				resp.Stdout = prettyBody(resp.Stdout)
 				s.Response = &resp
 			}
 			es.Steps = append(es.Steps, s)
