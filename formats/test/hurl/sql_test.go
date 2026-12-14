@@ -116,3 +116,39 @@ func TestSQLBlockKeepsItsStepAcrossGaps(t *testing.T) {
 		t.Errorf("steps read back as %s", b)
 	}
 }
+
+func TestSeedRoundTrip(t *testing.T) {
+	want := &plan.Plan{Schema: plan.Schema, Title: "seed", Vars: []plan.Var{{Name: "base_url", Value: "http://x"}},
+		Scenarios: []plan.Scenario{{ID: "S-1", Title: "seeded", Steps: []plan.Step{
+			{ID: "S-1.1", Kind: plan.KindSeed, Name: "Make a draft", Covers: []string{"R1"},
+				Seed: &plan.Seed{Factory: "db.app.drafts:active", Count: 2, As: "draft", Set: []plan.Pair{{Name: "name", Value: "Spring"}}}},
+			{ID: "S-1.2", Kind: plan.KindHTTP, Name: "Get it", Request: &plan.Request{Method: "GET", URL: "{{base_url}}/d/{{draft_id}}"},
+				Expect: []plan.Expect{{Subject: "status", Op: "equals", Value: json.RawMessage(`200`)}}},
+			{ID: "S-1.3", Kind: plan.KindSeed, Name: "Load demo", Seed: &plan.Seed{Dataset: "demo"}},
+		}}}}
+	files, gaps := Emit(want)
+	if len(gaps) > 0 {
+		t.Fatal(gaps)
+	}
+	if !strings.Contains(string(files[0].Data), "# @seed\n") {
+		t.Errorf("no @seed block:\n%s", files[0].Data)
+	}
+	dir := t.TempDir()
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f.Name), f.Data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ReadPlan(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for j, st := range got.Scenarios[0].Steps {
+		st.Source = nil
+		if w := want.Scenarios[0].Steps[j]; !reflect.DeepEqual(st, w) {
+			a, _ := json.Marshal(st)
+			b, _ := json.Marshal(w)
+			t.Errorf("step %s read back as\n%s\nwant\n%s", w.ID, a, b)
+		}
+	}
+}

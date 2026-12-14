@@ -148,7 +148,7 @@ type factoryInfo struct {
 // factoriesCmd lists the factories; it needs no running instance.
 func (a *app) factoriesCmd(args []string) error {
 	fs := newFlags("data factories")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
+	file := fs.String("file", defaultFile(), "the stack file")
 	if _, err := a.flags(fs, args); err != nil {
 		return err
 	}

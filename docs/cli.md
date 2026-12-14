@@ -209,6 +209,21 @@ A `sql` step checks what an API call wrote. In Plan IR:
 - `row_count`, `row` (the row that `"row"` numbers from 0, as an object, or one cell of it with `"column"`) and `column` (every value in that column, as a list) can be checked and captured.
 - Works with Hurl and curl folders today; `proofstack run` runs the queries between their steps. Postgres only for now.
 
+### Seed steps
+
+A `seed` step makes the data a scenario needs through Envstack, before the requests that use it. In Plan IR:
+
+```json
+{"id": "SC-1.1", "kind": "seed", "name": "Make an active draft",
+ "seed": {"factory": "db.app.drafts:active", "set": [{"name": "name", "value": "Spring sale"}], "as": "draft"}}
+```
+
+- Give `factory` (with `:trait` names after it, `count` for more than one record, `set` for field values, which can use `{{vars}}`, and `as` for the var names) or `dataset`, never both. It runs `envstack data make` or `envstack data load`.
+- Each field of the made record becomes a var for later steps: `{{draft_id}}`, `{{draft_name}}`. With `count` above 1, `{{draft_1_id}}`, `{{draft_2_id}}` and so on, the first record also without a number, and `{{draft_count}}`. Without `as`, the factory name is the start of the var names (`db_app_drafts_id`). Fields with secret names are masked.
+- A seed step has no `expect`, `capture` or `retry`: it passes when Envstack makes the data. When it fails, the evidence page shows the command, what was asked for and Envstack's own error and fix.
+- `envstack` has to be on PATH; a plan with seed steps stops before its first step without it. `run --stack` and `--instance` reach the seed steps too, and so does the instance a `requires` block started. Envstack itself reads `ENVSTACK_FILE` and `ENVSTACK_INSTANCE` when `--file` and `--instance` aren't given.
+- Works with Hurl and curl folders, like sql steps. A `wait` can't target a seed step or wait across one.
+
 ### Shared setup steps
 
 When scenarios start the same way, write the setup once as a block and list it under each scenario's `setup`. In Plan IR:

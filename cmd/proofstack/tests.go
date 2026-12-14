@@ -337,6 +337,17 @@ func (a *app) run(args []string) error {
 			sessions, err = rf.start(dir, *vars, a.log)
 			return err
 		}
+		// Seed steps run envstack themselves: point them at the same stack.
+		if *stackFile != "" {
+			abs, err := filepath.Abs(*stackFile)
+			if err != nil {
+				return err
+			}
+			os.Setenv("ENVSTACK_FILE", abs)
+		}
+		if *instName != "" {
+			os.Setenv("ENVSTACK_INSTANCE", *instName)
+		}
 		live := term.NewLive(a.log, "", !a.json)
 		if live.Style().On() {
 			live.Wait("running the tests in " + dir)

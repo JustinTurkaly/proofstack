@@ -278,7 +278,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "PROOFSTACK_CONFORMANCE_DB=\"$PROOFSTACK_VAR_db\" proofstack conformance --json --format curl | jq -c '{format, sql: ([.confirmed[] | select(. == \"kind sql\" or . == \"subject row_count\" or . == \"subject row\" or . == \"subject column\" or . == \"capture row\")] | length), untested: (.untested // [] | length)}' "
+              "PROOFSTACK_CONFORMANCE_DB=\"$PROOFSTACK_VAR_db\" proofstack conformance --json --format curl | jq -c '{format, sql: ([.confirmed[] | select(. == \"kind sql\" or . == \"subject row_count\" or . == \"subject row\" or . == \"subject column\" or . == \"capture row\")] | length), untested: ([.untested // [] | .[] | select(. != \"kind seed\")] | length)}' "
             ]
           },
           "expect": [

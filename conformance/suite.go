@@ -41,6 +41,10 @@ const DBEnv = "PROOFSTACK_CONFORMANCE_DB"
 // needsDB is what a scenario that uses it needs a database for.
 const needsDB = "a database: set " + DBEnv + " to a Postgres connection string"
 
+// needsEnvstack is what a scenario with seed steps needs: the suite starts
+// no stack, so those scenarios always skip and their claims stay untested.
+const needsEnvstack = "a stack: seed steps make data through Envstack, which the suite doesn't start"
+
 // KitchenSink is the plan every back end runs.
 func KitchenSink() (*plan.Plan, error) {
 	var p plan.Plan
@@ -130,6 +134,9 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 		if db == "" && len(r.Missing) == 0 && slices.Contains(plan.Uses(sc), "kind "+plan.KindSQL) {
 			r.Missing = append(r.Missing, needsDB)
 		}
+		if len(r.Missing) == 0 && slices.Contains(plan.Uses(sc), "kind "+plan.KindSeed) {
+			r.Missing = append(r.Missing, needsEnvstack)
+		}
 		if len(r.Missing) > 0 {
 			r.Status = run.Skipped
 		} else {
@@ -211,24 +218,23 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 			confirmed[u] = true
 		}
 	}
-	// Without a database, claims that only the skipped database scenarios
+	// Claims that only scenarios skipped for want of a database or a stack
 	// use are untested, not failed.
 	onlyDB := map[string]bool{}
-	if db == "" {
-		other := map[string]bool{}
-		for _, sc := range p.Scenarios {
-			dbScenario := slices.Contains(results[sc.ID].Missing, needsDB)
-			for _, u := range plan.Uses(sc) {
-				if dbScenario {
-					onlyDB[u] = true
-				} else {
-					other[u] = true
-				}
+	other := map[string]bool{}
+	for _, sc := range p.Scenarios {
+		m := results[sc.ID].Missing
+		envScenario := slices.Contains(m, needsDB) || slices.Contains(m, needsEnvstack)
+		for _, u := range plan.Uses(sc) {
+			if envScenario {
+				onlyDB[u] = true
+			} else {
+				other[u] = true
 			}
 		}
-		for u := range other {
-			delete(onlyDB, u)
-		}
+	}
+	for u := range other {
+		delete(onlyDB, u)
 	}
 	for _, c := range claims {
 		switch {

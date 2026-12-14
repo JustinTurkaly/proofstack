@@ -24,6 +24,9 @@ You write the plan as Plan IR JSON, not as test code. The CLI checks it, writes 
    - Steps `SC-1.1`, `SC-1.2`, each a single request or action, with `expect` checks a reviewer can read: status, a field's value, a header.
    - Variables for anything that changes between environments (`base_url`), and `"secret": true` with no value for tokens and passwords.
    - `title`, and `ticket` when there is one.
+   - When a requirement talks about stored data ("the system shall save…", "when a draft exists…"), make the data and check it, rather than leaning on what happens to be in the database:
+     - start with a `seed` step that makes the records the scenario needs from an Envstack factory (`{"factory": "db.app.drafts:active", "as": "draft"}`) or loads a dataset (`{"dataset": "demo"}`). `envstack data list --json` shows the factories and datasets. Later steps use the record's fields as `{{draft_id}}`, `{{draft_name}}`.
+     - after the request that changes data, add a `sql` step that checks the rows it wrote, with `params` taken from captures or seeded fields.
 
 3. Check it, write the tests, and check them:
 

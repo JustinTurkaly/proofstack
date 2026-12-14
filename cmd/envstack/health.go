@@ -33,8 +33,8 @@ type checked struct {
 // dependencies, ready to check or restart its services.
 func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, []string, error) {
 	fs := newFlags(cmd)
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	name := fs.String("instance", "main", "the instance")
+	file := fs.String("file", defaultFile(), "the stack file")
+	name := fs.String("instance", defaultInstance(), "the instance")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return nil, nil, err

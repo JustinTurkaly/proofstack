@@ -8,7 +8,7 @@ import (
 
 // kindField is the field each step kind must set.
 var kindField = map[string]string{
-	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql",
+	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql", KindSeed: "seed",
 }
 
 // Check finds problems the schema can't see: repeated ids, waits that
@@ -51,7 +51,7 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 		for _, f := range []struct {
 			name string
 			set  bool
-		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}} {
+		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}, {"seed", st.Seed != nil}} {
 			if f.set && kindField[st.Kind] != f.name {
 				add(path+"."+f.name, fmt.Sprintf("is set, but the step's kind is %q", st.Kind),
 					fmt.Sprintf("remove %q, or change kind to the one that uses it", f.name))
@@ -78,6 +78,9 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 				}
 			}
 		}
+		if st.Seed != nil {
+			checkSeed(path, st, add)
+		}
 		if st.Kind != KindSQL {
 			for _, e := range st.Expect {
 				if e.Subject == "row_count" || e.Subject == "row" || e.Subject == "column" {
@@ -98,15 +101,47 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 		} else if st.Wait != nil && kindOf[st.Wait.Step] == KindSQL {
 			add(path+".wait.step", fmt.Sprintf("%q is a sql step, which a wait can't repeat", st.Wait.Step),
 				"give the sql step a retry instead")
+		} else if st.Wait != nil && kindOf[st.Wait.Step] == KindSeed {
+			add(path+".wait.step", fmt.Sprintf("%q is a seed step, which a wait can't repeat", st.Wait.Step),
+				"point the wait at a step that reads something back")
 		} else if st.Wait != nil && lastSQL[st.Wait.Step] != sqlCount {
-			add(path+".wait.step", fmt.Sprintf("a sql step stands between %q and this wait", st.Wait.Step),
-				"move the wait above the sql step, or retry the sql step instead")
+			add(path+".wait.step", fmt.Sprintf("a sql or seed step stands between %q and this wait", st.Wait.Step),
+				"move the wait above the sql or seed step, or retry the sql step instead")
 		}
 		earlier[st.ID] = true
 		kindOf[st.ID] = st.Kind
 		lastSQL[st.ID] = sqlCount
-		if st.Kind == KindSQL {
+		if st.Kind == KindSQL || st.Kind == KindSeed {
 			sqlCount++
 		}
+	}
+}
+
+// checkSeed checks a seed step: a factory or a dataset, and nothing a
+// seed step can't do.
+func checkSeed(path string, st Step, add func(path, msg, fix string)) {
+	sd := st.Seed
+	switch {
+	case sd.Factory == "" && sd.Dataset == "":
+		add(path+".seed", "names neither a factory nor a dataset", "set factory (envstack data factories lists them) or dataset (envstack data datasets)")
+	case sd.Factory != "" && sd.Dataset != "":
+		add(path+".seed", "names both a factory and a dataset", "use one seed step for each")
+	case sd.Dataset != "" && (sd.Count != 0 || len(sd.Set) > 0 || sd.As != ""):
+		add(path+".seed", "gives count, set or as with a dataset, which only a factory takes", "remove them, or make records from a factory instead")
+	}
+	if sd.Count < 0 {
+		add(path+".seed.count", "is below zero", "make 1 or more records")
+	}
+	if sd.As != "" && !SeedName.MatchString(sd.As) {
+		add(path+".seed.as", "is not usable in a var name", "use letters, digits and _, starting with a letter")
+	}
+	if len(st.Expect) > 0 {
+		add(path+".expect", "a seed step passes when Envstack makes the data, so it has nothing to check", "check what was written in a sql step after it")
+	}
+	if len(st.Capture) > 0 {
+		add(path+".capture", "a seed step hands on its record's fields itself", "use {{AS_FIELD}} in later steps, and set as to name them")
+	}
+	if st.Retry != nil {
+		add(path+".retry", "would make the data again on every try", "remove the retry")
 	}
 }

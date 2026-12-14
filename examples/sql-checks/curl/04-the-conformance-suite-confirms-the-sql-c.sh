@@ -8,11 +8,11 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-4.1 Run conformance for curl with a database
-# plan: {"id":"SC-4.1","kind":"cli","name":"Run conformance for curl with a database","cli":{"command":"sh","args":["-c","PROOFSTACK_CONFORMANCE_DB=\"$PROOFSTACK_VAR_db\" proofstack conformance --json --format curl | jq -c '{format, sql: ([.confirmed[] | select(. == \"kind sql\" or . == \"subject row_count\" or . == \"subject row\" or . == \"subject column\" or . == \"capture row\")] | length), untested: (.untested // [] | length)}' "]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.sql","op":"equals","value":5},{"subject":"json","path":"$.untested","op":"equals","value":0}]}
+# plan: {"id":"SC-4.1","kind":"cli","name":"Run conformance for curl with a database","cli":{"command":"sh","args":["-c","PROOFSTACK_CONFORMANCE_DB=\"$PROOFSTACK_VAR_db\" proofstack conformance --json --format curl | jq -c '{format, sql: ([.confirmed[] | select(. == \"kind sql\" or . == \"subject row_count\" or . == \"subject row\" or . == \"subject column\" or . == \"capture row\")] | length), untested: ([.untested // [] | .[] | select(. != \"kind seed\")] | length)}' "]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.sql","op":"equals","value":5},{"subject":"json","path":"$.untested","op":"equals","value":0}]}
 step_1() {
 	ps_cli 'sh' \
 		--arg '-c' \
-		--arg 'PROOFSTACK_CONFORMANCE_DB="$PROOFSTACK_VAR_db" proofstack conformance --json --format curl | jq -c '\''{format, sql: ([.confirmed[] | select(. == "kind sql" or . == "subject row_count" or . == "subject row" or . == "subject column" or . == "capture row")] | length), untested: (.untested // [] | length)}'\'' '
+		--arg 'PROOFSTACK_CONFORMANCE_DB="$PROOFSTACK_VAR_db" proofstack conformance --json --format curl | jq -c '\''{format, sql: ([.confirmed[] | select(. == "kind sql" or . == "subject row_count" or . == "subject row" or . == "subject column" or . == "capture row")] | length), untested: ([.untested // [] | .[] | select(. != "kind seed")] | length)}'\'' '
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect json '.sql' equals '5'

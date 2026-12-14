@@ -36,11 +36,11 @@ func reviewPlan(dir string) (*hurl.Plan, error) {
 	for _, g := range gaps {
 		notHurl[g.Scenario] = true
 	}
-	// Hurl keeps a sql step as a comment block, which the page's Hurl
-	// reader skips, so a scenario with one is drawn from the Plan IR.
+	// Hurl keeps a sql or seed step as a comment block, which the page's
+	// Hurl reader skips, so a scenario with one is drawn from the Plan IR.
 	for _, sc := range ir.Scenarios {
 		for _, st := range sc.Steps {
-			if st.Kind == plan.KindSQL {
+			if st.Kind == plan.KindSQL || st.Kind == plan.KindSeed {
 				notHurl[sc.ID] = true
 			}
 		}
@@ -223,6 +223,20 @@ func irStep(st plan.Step, n int) hurl.Step {
 		hs.Body, hs.BodyKind = st.SQL.Query, "sql"
 		for i, p := range st.SQL.Params {
 			hs.Details = append(hs.Details, [2]string{fmt.Sprintf("$%d", i+1), string(p)})
+		}
+	case st.Seed != nil:
+		if st.Seed.Dataset != "" {
+			hs.Action = "Load dataset " + st.Seed.Dataset + " with Envstack"
+		} else {
+			n := st.Seed.Count
+			if n < 1 {
+				n = 1
+			}
+			hs.Action = fmt.Sprintf("Make %d from factory %s with Envstack", n, st.Seed.Factory)
+			for _, kv := range st.Seed.Set {
+				hs.Details = append(hs.Details, [2]string{kv.Name, kv.Value})
+			}
+			hs.Details = append(hs.Details, [2]string{"later steps use", "{{" + sqlrun.SeedPrefix(st.Seed) + "_FIELD}}"})
 		}
 	default:
 		hs.Action = st.Kind + " step"

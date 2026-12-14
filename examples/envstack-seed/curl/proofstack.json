@@ -1,0 +1,21 @@
+{
+  "title": "A seed step makes the data a plan needs through Envstack",
+  "ticket": "HONEY-212",
+  "spec": "examples/envstack-seed/spec.md",
+  "vars": [
+    {
+      "name": "api_url"
+    },
+    {
+      "name": "db",
+      "secret": true
+    }
+  ],
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  }
+}

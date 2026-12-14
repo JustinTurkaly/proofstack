@@ -18,6 +18,7 @@ const (
 	KindWait   = "wait"
 	KindNative = "native"
 	KindSQL    = "sql"
+	KindSeed   = "seed"
 )
 
 // Plan is a test plan: scenarios made of typed steps.
@@ -129,7 +130,7 @@ type Source struct {
 }
 
 // Step is one action and what it should produce. Kind says which of
-// Request, UI, CLI, Wait, Native or SQL is set.
+// Request, UI, CLI, Wait, Native, SQL or Seed is set.
 type Step struct {
 	ID     string   `json:"id"`
 	Kind   string   `json:"kind"`
@@ -143,6 +144,7 @@ type Step struct {
 	Wait     *Wait     `json:"wait,omitempty"`
 	Native   *Native   `json:"native,omitempty"`
 	SQL      *SQL      `json:"sql,omitempty"`
+	Seed     *Seed     `json:"seed,omitempty"`
 	Expect   []Expect  `json:"expect,omitempty"`
 	Capture  []Capture `json:"capture,omitempty"`
 	Retry    *Retry    `json:"retry,omitempty"`
@@ -223,6 +225,26 @@ type SQL struct {
 	Params     []json.RawMessage `json:"params,omitempty"`
 	Write      bool              `json:"write,omitempty"`
 }
+
+// Seed makes the data a scenario needs through Envstack, between the
+// other steps: records from a factory (envstack data make), or a whole
+// dataset (envstack data load). Proofstack runs it itself. The made
+// record's fields become vars for later steps: {{AS_FIELD}}, where AS is
+// As, or the factory's name. With Count above 1 they are {{AS_N_FIELD}},
+// from 1, and {{AS_count}} says how many were made.
+type Seed struct {
+	// Factory is a factory's name, with traits after a colon:
+	// draft:submitted,paused.
+	Factory string `json:"factory,omitempty"`
+	Count   int    `json:"count,omitempty"`
+	// Set gives fields their values; a value may use {{vars}}.
+	Set     []Pair `json:"set,omitempty"`
+	As      string `json:"as,omitempty"`
+	Dataset string `json:"dataset,omitempty"`
+}
+
+// SeedName is what Seed.As may hold, so the vars it names are usable.
+var SeedName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Expect is one check: subject, operator and value.
 type Expect struct {

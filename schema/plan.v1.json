@@ -176,7 +176,8 @@
             "cli",
             "wait",
             "native",
-            "sql"
+            "sql",
+            "seed"
           ]
         },
         "name": {
@@ -210,6 +211,9 @@
         },
         "sql": {
           "$ref": "#/$defs/sql"
+        },
+        "seed": {
+          "$ref": "#/$defs/seed"
         },
         "expect": {
           "type": "array",
@@ -336,6 +340,23 @@
           "then": {
             "required": [
               "sql"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "seed"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "seed"
             ]
           }
         }
@@ -544,6 +565,37 @@
         "connection",
         "query"
       ]
+    },
+    "seed": {
+      "type": "object",
+      "description": "Makes the data a scenario needs through Envstack, between the other steps: records from a factory (envstack data make) or a dataset (envstack data load). Later steps use the made record's fields as {{AS_FIELD}}, where AS is as or the factory's name; with count above 1, {{AS_N_FIELD}} from 1, and {{AS_count}}.",
+      "properties": {
+        "factory": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A factory's name, with traits after a colon: draft:submitted,paused."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "set": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pair"
+          },
+          "description": "Field values; a value may use {{vars}}."
+        },
+        "as": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "dataset": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
     },
     "expect": {
       "type": "object",

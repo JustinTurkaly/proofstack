@@ -1384,6 +1384,44 @@
           ]
         }
       ]
+    },
+    {
+      "id": "KS-17",
+      "title": "Seed data, then use it",
+      "summary": "A seed step makes a record through Envstack, and the next request uses its fields.",
+      "steps": [
+        {
+          "id": "KS-17.1",
+          "kind": "seed",
+          "name": "Make one kit",
+          "seed": {
+            "factory": "db.app.kits:active",
+            "set": [
+              {
+                "name": "name",
+                "value": "Kit"
+              }
+            ],
+            "as": "kit"
+          }
+        },
+        {
+          "id": "KS-17.2",
+          "kind": "http",
+          "name": "Read the JSON endpoint with the kit's name",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/json?name={{kit_name}}"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            }
+          ]
+        }
+      ]
     }
   ]
 }

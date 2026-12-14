@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,17 +18,19 @@ import (
 // between sql steps, inside the test folder.
 const SegmentDir = ".proofstack/segments"
 
-// Has reports whether a plan has any sql step.
+// Has reports whether a plan has any step Proofstack runs itself: a sql
+// or seed step.
 func Has(p *plan.Plan) bool {
 	for _, sc := range p.Scenarios {
-		for _, st := range sc.Steps {
-			if st.Kind == plan.KindSQL {
-				return true
-			}
+		if scenarioHasSQL(sc) {
+			return true
 		}
 	}
 	return false
 }
+
+// own says whether Proofstack runs a step itself, between the back end's.
+func own(st plan.Step) bool { return st.Kind == plan.KindSQL || st.Kind == plan.KindSeed }
 
 // Connections lists the var names a plan's sql steps connect with.
 func Connections(p *plan.Plan) []string {
@@ -62,6 +65,9 @@ type Folder struct {
 	Vars   []plan.RunVar
 	Commit string
 	Query  Querier // nil means Postgres
+	// Envstack is the envstack binary seed steps run; empty means look
+	// it up on PATH.
+	Envstack string
 }
 
 // Interleave runs a plan with sql steps for a back end that can't run them
@@ -79,6 +85,13 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 	// would run wrongly, so refuse it here as well as in validate.
 	if errs := plan.Check(f.Plan); len(errs) > 0 {
 		return nil, 0, "", fmt.Errorf("the plan can't run: %s", errs[0])
+	}
+	if HasSeed(f.Plan) && f.Envstack == "" {
+		bin, err := exec.LookPath("envstack")
+		if err != nil {
+			return nil, 0, "", ErrNoEnvstack
+		}
+		f.Envstack = bin
 	}
 	segRoot := filepath.Join(f.Dir, SegmentDir)
 	if err := os.RemoveAll(segRoot); err != nil {
@@ -207,7 +220,7 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 				}
 				break
 			}
-			if steps[0].Kind == plan.KindSQL {
+			if own(steps[0]) {
 				st := steps[0]
 				steps = steps[1:]
 				all := map[string]string{}
@@ -217,7 +230,13 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 				for k, v := range captured {
 					all[k] = v
 				}
-				res, caps := Step(ctx, st, all, mask, f.Query)
+				var res run.Step
+				var caps map[string]string
+				if st.Kind == plan.KindSeed {
+					res, caps = Seed(ctx, f.Envstack, st, all, mask)
+				} else {
+					res, caps = Step(ctx, st, all, mask, f.Query)
+				}
 				out.Steps = append(out.Steps, res)
 				out.DurationMs += res.DurationMs
 				for k, v := range caps {
@@ -228,7 +247,7 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 			}
 			// The steps up to the next sql step, as one segment.
 			n := 0
-			for n < len(steps) && steps[n].Kind != plan.KindSQL {
+			for n < len(steps) && !own(steps[n]) {
 				n++
 			}
 			part := sc
@@ -288,7 +307,7 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 
 func scenarioHasSQL(sc plan.Scenario) bool {
 	for _, st := range sc.Steps {
-		if st.Kind == plan.KindSQL {
+		if own(st) {
 			return true
 		}
 	}
@@ -318,7 +337,7 @@ func rebase(s *run.Scenario, rel string) {
 // kind and its expect and capture subjects. Checks on a sql step are run
 // by Proofstack, so they take every op the back end claims.
 func WithSQL(c plan.Caps) plan.Caps {
-	c.Kinds = append(append([]string{}, c.Kinds...), plan.KindSQL)
+	c.Kinds = append(append([]string{}, c.Kinds...), plan.KindSQL, plan.KindSeed)
 	c.Subjects = append(append([]string{}, c.Subjects...), Subjects...)
 	c.Captures = append(append([]string{}, c.Captures...), Subjects...)
 	return c

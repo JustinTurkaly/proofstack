@@ -1,0 +1,10 @@
+{
+  "title": "A plan that asks for a factory the stack doesn't have",
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  }
+}
