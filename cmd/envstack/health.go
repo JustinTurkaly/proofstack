@@ -51,7 +51,13 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 	if err != nil {
 		return nil, nil, lockError(err)
 	}
-	s := &starter{a: a, f: t.f, inst: t.inst, state: t.state, start: time.Now(), report: newReport(t.f, *name), cmd: cmd}
+	env, err := loadEnv(t.inst, t.f)
+	if err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	s := &starter{a: a, f: t.f, inst: t.inst, state: t.state, start: time.Now(), report: newReport(t.f, *name), cmd: cmd, env: env}
+	s.report.Environment = env.Source
 	s.project = t.project()
 	c := &checked{s: s, unlock: unlock}
 
@@ -67,6 +73,9 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 		}
 	}
 	for _, n := range t.state.Deps {
+		if t.state.Mocks[n] != "" {
+			continue // checked once the plan gives its address
+		}
 		if noDocker != "" {
 			s.report.Dependencies = append(s.report.Dependencies, &health.Part{Name: n, Mode: "real", State: health.Failed,
 				Check: "Docker answers", Expected: "Docker answers", Actual: noDocker,
@@ -94,7 +103,7 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 		}
 		return 0, false
 	}
-	opts := stackfile.PlanOptions{Instance: *name, FreePort: ports.next, PublishedPort: published, Reveal: true}
+	opts := stackfile.PlanOptions{Instance: *name, FreePort: ports.next, PublishedPort: published, Reveal: true, Env: env}
 	if c.real, err = t.f.Plan(opts); err == nil {
 		ports.replay()
 		opts.Reveal = false
@@ -115,6 +124,18 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 			if d.Name == p.Name {
 				p.Mode, p.URL = d.Mode, d.URL
 			}
+		}
+	}
+	// Mocks and stubs, which up started outside the compose file.
+	for _, d := range c.shown.Dependencies {
+		switch {
+		case d.Mode == stackfile.Mock:
+			s.addPart(d.Name, false, s.checkMock(ctx, d.Name, d.URL, false, recheckTimeout))
+		case d.Mode == stackfile.Stub && d.Stub == "set":
+			s.addPart(d.Name, false, &health.Part{Name: d.Name, Mode: d.Mode, State: health.Stubbed})
+		case d.Mode == stackfile.Stub:
+			st := stubPlanned(d.Name, d.Stub, d.Port, nil)
+			s.addPart(d.Name, false, s.serviceNow(ctx, st, st))
 		}
 	}
 	return c, pos, nil
@@ -203,7 +224,7 @@ func (a *app) health(args []string) error {
 	s.surfaceWait = 3 * time.Second
 	t := time.Now()
 	for i, sv := range c.real.Services {
-		s.report.Services = append(s.report.Services, s.serviceNow(ctx, sv, c.shown.Services[i]))
+		s.report.Services = append(s.report.Services, s.serviceCheck(ctx, sv, c.shown.Services[i]))
 	}
 	s.times.ServicesMS = time.Since(t).Milliseconds()
 	return s.finish(ctx, c.shown, c.real)
@@ -236,6 +257,10 @@ func (a *app) restart(args []string) error {
 		}
 		return badInput("envstack status lists the services", "no service named %q", name)
 	}
+	if m := c.real.Services[idx].Mode; m != stackfile.Real {
+		return badInput("only a real service is built and started again; envstack up starts its "+m+" again",
+			"%s runs as a %s here, so there is nothing to restart", name, m)
+	}
 	s.report.Restarted = name
 	if !s.depsOK() {
 		// The old process keeps running: a new one couldn't reach what
@@ -244,7 +269,7 @@ func (a *app) restart(args []string) error {
 		for i, sv := range c.real.Services {
 			p := &health.Part{Name: sv.Name, Mode: sv.Mode, URL: c.shown.Services[i].URL, State: health.NotStarted, BlockedBy: blocker}
 			if i != idx {
-				p = s.serviceNow(ctx, sv, c.shown.Services[i])
+				p = s.serviceCheck(ctx, sv, c.shown.Services[i])
 			}
 			s.report.Services = append(s.report.Services, p)
 		}
@@ -257,7 +282,7 @@ func (a *app) restart(args []string) error {
 		p := &health.Part{Name: sv.Name, Mode: sv.Mode, URL: c.shown.Services[i].URL, State: health.NotStarted}
 		if i != idx {
 			// The others are checked as they are, before this one stops.
-			p = s.serviceNow(ctx, sv, c.shown.Services[i])
+			p = s.serviceCheck(ctx, sv, c.shown.Services[i])
 		}
 		parts[sv.Name] = p
 		s.report.Services = append(s.report.Services, p)

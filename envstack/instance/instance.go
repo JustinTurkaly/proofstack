@@ -64,6 +64,10 @@ type State struct {
 	// Ports are the free ports up picked, in the order the plan asked
 	// for them, so health and restart resolve the same plan again.
 	Ports []int `json:"ports,omitempty"`
+	// Mocks maps each mock's Compose service to the part it stands in
+	// for; Stubs maps each stub listener to the log of what callers sent.
+	Mocks map[string]string `json:"mocks,omitempty"`
+	Stubs map[string]string `json:"stubs,omitempty"`
 }
 
 // ServiceState is one host service.

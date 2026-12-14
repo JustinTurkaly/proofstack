@@ -186,6 +186,12 @@ jobs:
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
           done
+          # envstack modes (HONEY-216) and profiles (HONEY-217), with
+          # WireMock and Redis under Compose.
+          for d in envstack-modes envstack-profiles; do
+            proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
+            proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
+          done
           # envstack env, exec and pinned tools (HONEY-200), with the
           # installed Hurl moved aside so exec has to bring the pinned one.
           proofstack plan -o out/plan-envstack-exec.html examples/envstack-exec/curl
@@ -203,6 +209,8 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-envstack-exec.html out/evidence-envstack-exec.html | tee out/published-envstack-exec.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-health.html out/evidence-envstack-health.html | tee out/published-envstack-health.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-restart.html out/evidence-envstack-restart.html | tee out/published-envstack-restart.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-modes.html out/evidence-envstack-modes.html | tee out/published-envstack-modes.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-profiles.html out/evidence-envstack-profiles.html | tee out/published-envstack-profiles.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui
           proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?

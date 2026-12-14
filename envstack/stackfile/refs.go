@@ -237,7 +237,7 @@ func (f *File) checkRef(ctx refContext, r Ref) (string, string) {
 // always mocks: it has mock: and nothing else to run.
 func (f *File) MockOnly(dep string) bool {
 	d := f.Dependencies[dep]
-	return d != nil && d.Mock != nil && d.Stub == nil && d.Image == "" && d.Preset == "" && f.ComposeServices[dep] == nil
+	return d != nil && d.Mock != nil && d.Image == "" && d.Preset == "" && f.ComposeServices[dep] == nil
 }
 
 // FixedDepPort returns the host port a generated-mode dependency fixes for

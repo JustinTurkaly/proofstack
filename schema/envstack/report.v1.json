@@ -82,6 +82,10 @@
       "items": {
         "$ref": "#/$defs/warning"
       }
+    },
+    "environment": {
+      "type": "string",
+      "description": "Where the shape of the stack came from: all, profile NAME or requires FILE."
     }
   },
   "required": [
@@ -113,7 +117,8 @@
             "completed",
             "failed",
             "not_started",
-            "stopped"
+            "stopped",
+            "stubbed"
           ]
         },
         "url": {

@@ -126,9 +126,12 @@ type Data struct {
 
 // Requires is a profile, or a plan's requires block.
 type Requires struct {
-	UnderTest any               `json:"under_test"`
-	Modes     map[string]string `json:"modes"`
-	Dataset   string            `json:"dataset"`
+	Stack     string            `json:"stack,omitempty"`
+	Profile   string            `json:"profile,omitempty"`
+	UnderTest any               `json:"under_test,omitempty"`
+	Modes     map[string]string `json:"modes,omitempty"`
+	Dataset   string            `json:"dataset,omitempty"`
+	Surfaces  []string          `json:"surfaces,omitempty"`
 }
 
 // StrList is a string or a list of strings.
@@ -241,6 +244,7 @@ func Load(path string) (*File, error) {
 		ps, composeOK = append(ps, cp...), false
 	}
 	ps = append(ps, f.checkNeeds(name)...)
+	ps = append(ps, f.checkModes(name)...)
 	if composeOK {
 		// References to published ports mean nothing until the compose
 		// files read cleanly.

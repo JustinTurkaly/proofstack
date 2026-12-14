@@ -238,7 +238,15 @@ func (a *app) logs(args []string) error {
 			logPath = filepath.Join(t.dir, s.Log)
 		}
 	}
-	isService := t.f != nil && t.f.Services[part] != nil || t.state != nil && t.state.Service(part) != nil
+	mockOf := ""
+	if t.state != nil {
+		for svc, p := range t.state.Mocks {
+			if p == part {
+				mockOf = svc
+			}
+		}
+	}
+	isService := mockOf == "" && (t.f != nil && t.f.Services[part] != nil || t.state != nil && t.state.Service(part) != nil)
 	if isService {
 		if _, err := os.Stat(logPath); err != nil {
 			return &cliError{Code: exitBadInput, Message: part + " has no log yet; it hasn't been started on instance " + *name,
@@ -247,6 +255,9 @@ func (a *app) logs(args []string) error {
 		doc.Kind, doc.Lines = "service", docker.Tail(logPath, *tail)
 	} else {
 		p := t.project()
+		if mockOf != "" {
+			part = mockOf
+		}
 		known := t.f != nil && t.f.ComposeServices[part] != nil
 		if t.state != nil {
 			for _, d := range t.state.Deps {
@@ -295,6 +306,9 @@ func (t *target) check() (deps, services []*health.Part, all bool) {
 	all = true
 	for _, n := range st.Deps {
 		p := &health.Part{Name: n, URL: st.URLs[n], State: health.Stopped}
+		if part := st.Mocks[n]; part != "" {
+			p.Name, p.Mode, p.URL = part, stackfile.Mock, st.URLs[part]
+		}
 		if c := ps[n]; c != nil {
 			switch {
 			case c.State == "exited" && c.ExitCode == 0:

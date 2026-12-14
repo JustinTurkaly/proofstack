@@ -98,6 +98,12 @@ func (a *app) dispatch(args []string) error {
 		return a.health(args)
 	case "restart":
 		return a.restart(args)
+	case "plan":
+		return a.planCmd(args)
+	case "profiles":
+		return a.profilesCmd(args)
+	case "__stub":
+		return a.stubCmd(args)
 	}
 	if m, ok := planned[cmd]; ok {
 		return &cliError{Code: exitBadInput,
@@ -110,16 +116,14 @@ func (a *app) dispatch(args []string) error {
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
 var planned = map[string]string{
-	"plan":     "M3 (profiles, modes and service config)",
-	"profiles": "M3 (profiles, modes and service config)",
-	"config":   "M3 (profiles, modes and service config)",
-	"reset":    "M4 (instances and reset)",
-	"data":     "M5 (stores, factories and datasets)",
-	"ensure":   "M6 (Proofstack integration)",
-	"compose":  "M7 (generated compose file)",
-	"init":     "M8 (skills and v0.1.0)",
-	"lint":     "M8 (skills and v0.1.0)",
-	"mcp":      "M8 (skills and v0.1.0)",
+	"config":  "M3 (profiles, modes and service config)",
+	"reset":   "M4 (instances and reset)",
+	"data":    "M5 (stores, factories and datasets)",
+	"ensure":  "M6 (Proofstack integration)",
+	"compose": "M7 (generated compose file)",
+	"init":    "M8 (skills and v0.1.0)",
+	"lint":    "M8 (skills and v0.1.0)",
+	"mcp":     "M8 (skills and v0.1.0)",
 }
 
 const usageText = `envstack: start a repo's running environment and prove it's healthy.
@@ -127,10 +131,16 @@ const usageText = `envstack: start a repo's running environment and prove it's h
 Works now:
   envstack version [--json]          the version, commit and schema versions
   envstack schema [stack|report]     print a JSON Schema (default: stack)
-  envstack up [--file F] [--instance NAME] [--wait 5m]
+  envstack up [--file F] [--instance NAME] [--wait 5m] [--profile P | --requires FILE]
                                      start the dependencies with Compose and the services on
-                                     the host, check them, and print the health report
+                                     the host, check them, and print the health report;
+                                     a profile or a plan's requires block picks the parts
+                                     and runs each real, as a mock or as a stub
   envstack up --dry-run              check the stack file and print what up would start
+  envstack plan [--profile P | --requires FILE]
+                                     the parts an environment needs, each with its mode and
+                                     why, starting nothing
+  envstack profiles                  the stack file's profiles and what each starts
   envstack down [--keep-data]        stop the services and the instance's Compose project
   envstack status                    what is running for an instance, and what to run next
   envstack health                    check every part and surface again, restarting nothing;
@@ -147,7 +157,7 @@ Works now:
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M3  plan, profiles, config show
+  M3  config show
   M4  reset
   M5  data load|make|snapshot|restore|infer|lint
   M6  ensure

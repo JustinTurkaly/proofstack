@@ -73,7 +73,7 @@ func TestErrors(t *testing.T) {
 	}{
 		{[]string{"nope"}, exitBadInput, `unknown command "nope"`, "envstack help"},
 		{nil, exitBadInput, "no command given", "envstack help"},
-		{[]string{"plan"}, exitBadInput, "comes in M3", "milestones"},
+		{[]string{"reset"}, exitBadInput, "comes in M4", "milestones"},
 		{[]string{"ensure"}, exitBadInput, "comes in M6", "milestones"},
 		{[]string{"version", "--bogus"}, exitBadInput, "flag provided but not defined", "flags"},
 		{[]string{"schema", "factory"}, exitBadInput, `unknown schema "factory"`, "use one of: report, stack"},

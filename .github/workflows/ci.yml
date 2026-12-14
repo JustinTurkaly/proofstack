@@ -326,6 +326,34 @@ jobs:
           test "$(jq -r .status out/run-envstack-restart.json)" = passed
           proofstack plan -o out/plan-envstack-restart.html "$d/curl"
 
+      # Mocks run WireMock with Compose, and the full profile starts Redis:
+      # the hosted runners have Docker.
+      - name: Envstack runs parts real, as mocks or as stubs, tested by Proofstack (HONEY-216)
+        run: |
+          d=examples/envstack-modes
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-modes "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-modes
+          proofstack run -o out/run-envstack-modes.json --html out/evidence-envstack-modes.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-modes.json
+          test "$(jq -r .status out/run-envstack-modes.json)" = passed
+          proofstack plan -o out/plan-envstack-modes.html "$d/curl"
+
+      - name: Envstack starts the environment a profile or a plan needs, tested by Proofstack (HONEY-217)
+        run: |
+          d=examples/envstack-profiles
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-profiles "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-profiles
+          proofstack run -o out/run-envstack-profiles.json --html out/evidence-envstack-profiles.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-profiles.json
+          test "$(jq -r .status out/run-envstack-profiles.json)" = passed
+          proofstack plan -o out/plan-envstack-profiles.html "$d/curl"
+
       # The Hurl installed above is moved aside, so the plan runs on a
       # machine with no Hurl and exec has to bring the pinned one.
       - name: Envstack hands a healthy stack to Proofstack with pinned Hurl, tested by Proofstack (HONEY-200)

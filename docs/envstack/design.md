@@ -291,6 +291,16 @@ profiles:
 
 `envstack up --profile console` starts that shape, `envstack profiles` lists them with what each would start, and a plan can name a profile instead of spelling it out (`requires: { profile: console }`). `lint` refuses a profile whose services need something that can't start in the mode it asks for, for example a mock with no mappings folder.
 
+### What M3's first part built
+
+`envstack up --profile` and `--requires`, `envstack plan` and `envstack profiles` follow the rules above, with these details settled while building them (HONEY-216, HONEY-217):
+
+- Mocks run as Compose services named `envstack-mock-<part>` in the instance's override file, from `wiremock/wiremock`, and count as ready once `/__admin/health` answers. A mock whose folder is missing is a warning when the stack file loads and a failed part at `up`.
+- A `serve` stub is a small listener Envstack runs on the host (`envstack __stub`), stopped by `down` like any service. It looks up who connected when the connection opens, so a caller that sends data is named by the service Envstack started (or its process name) in a warning from `up` and `health`.
+- A `set` stub's keys go into config files once those land (HONEY-218). Until then, and for a service with no `config:` block, they become environment variables of the services that need the part, so keys there must be valid variable names (`CACHE_ENABLED`, not `cache.enabled`). An `env:` key that points at a part that doesn't run is left out and listed under `unset` in the plan.
+- `up` on an instance that is already up, with another environment, stops the Compose services the new one doesn't need and keeps the rest, but still builds and starts the host services again, as `up` always has. Leaving an instance that already matches as it is belongs to `envstack ensure` (M6), which is what `proofstack run` will call.
+- `lint` checks of profiles come with `lint` in M8; until then `up`, `plan` and `profiles` refuse a profile that names an unknown part or a mode the part doesn't support, with exit 2.
+
 ### Service config files
 
 Many repos keep connection details in a config file, often `config/local.yaml`, rather than in environment variables. Envstack works with that file instead of replacing it. The `config` block names the file, how the service finds it, and which keys to set:

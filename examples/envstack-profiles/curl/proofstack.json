@@ -1,0 +1,5 @@
+{
+  "title": "Envstack starts the environment a profile or a plan needs",
+  "ticket": "HONEY-217",
+  "spec": "examples/envstack-profiles/spec.md"
+}

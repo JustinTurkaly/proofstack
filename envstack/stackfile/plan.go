@@ -2,9 +2,11 @@ package stackfile
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +34,9 @@ type PlanOptions struct {
 	// Reveal keeps secret-looking values in the plan. Only the code that
 	// starts processes sets it; printed plans never do.
 	Reveal bool
+	// Env is the shape to start: which parts, in which modes. Nil means
+	// every part (File.Everything).
+	Env *Environment
 }
 
 // Plan is a stack file resolved for one instance: what starts, in which
@@ -46,14 +51,26 @@ type Plan struct {
 	Services     []*PlannedService `json:"services"` // in start order
 	Surfaces     []*PlannedSurface `json:"surfaces"`
 	Outputs      map[string]string `json:"outputs"`
+	Environment  *Environment      `json:"environment"`
 	Warnings     []Problem         `json:"warnings"`
 }
+
+// MockService is the Compose service name of the WireMock that stands in
+// for a part.
+func MockService(part string) string { return "envstack-mock-" + part }
+
+// WireMockImage is the image every mock runs.
+const WireMockImage = "wiremock/wiremock:3.9.1"
 
 // PlannedDep is a dependency as it will run.
 type PlannedDep struct {
 	Name     string         `json:"name"`
-	Mode     string         `json:"mode"` // real, or mock for an outside API
+	Mode     string         `json:"mode"` // real, mock or stub
 	Wait     string         `json:"wait"` // healthy, completed or started
+	Reason   string         `json:"reason,omitempty"`
+	Mock     string         `json:"mock,omitempty"` // the WireMock folder, as mock
+	Stub     string         `json:"stub,omitempty"` // set, tcp or http, as stub
+	Port     int            `json:"port,omitempty"` // the mock's or the stub listener's host port
 	URL      string         `json:"url,omitempty"`
 	AdminURL string         `json:"admin_url,omitempty"`
 	Ports    map[string]int `json:"ports,omitempty"` // container port to host port; 0 until Compose picks it
@@ -64,6 +81,9 @@ type PlannedService struct {
 	Name       string            `json:"name"`
 	Step       int               `json:"step"` // 1 starts first; services on the same step can start together
 	Mode       string            `json:"mode"`
+	Reason     string            `json:"reason,omitempty"`
+	Mock       string            `json:"mock,omitempty"`  // the WireMock folder, as mock
+	Stub       string            `json:"stub,omitempty"`  // set, tcp or http, as stub
 	Build      string            `json:"build,omitempty"` // the Go package to build
 	Command    []string          `json:"command"`
 	Dir        string            `json:"dir"`
@@ -73,8 +93,11 @@ type PlannedService struct {
 	URL        string            `json:"url"`
 	Needs      []string          `json:"needs"`
 	Env        map[string]string `json:"env"`
-	Ready      Check             `json:"ready"`
-	Config     *PlannedConfig    `json:"config,omitempty"`
+	// Unset are env keys left out because they point at a part that has
+	// no address here, like a stub that only sets config keys.
+	Unset  []string       `json:"unset,omitempty"`
+	Ready  Check          `json:"ready"`
+	Config *PlannedConfig `json:"config,omitempty"`
 }
 
 // PlannedConfig is a config file Envstack writes for a service.
@@ -113,47 +136,97 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 	if f.Generated() {
 		p.Mode = "generated"
 	}
+	if o.Env == nil {
+		o.Env = f.Everything()
+	}
+	p.Environment = o.Env
+	p.Warnings = append(p.Warnings, o.Env.Warnings...)
 	r := &resolver{f: f, o: o, deps: map[string]*PlannedDep{}, svcs: map[string]*PlannedService{}}
+	var err error
 
 	// Dependencies: their ports first, since everything else refers to them.
 	for _, n := range sortedKeys(f.Dependencies) {
+		ch := o.Env.Part(n)
+		if ch == nil {
+			continue
+		}
 		d := f.Dependencies[n]
-		pd := &PlannedDep{Name: n, Mode: "real", Wait: "healthy", Ports: map[string]int{}}
+		pd := &PlannedDep{Name: n, Mode: ch.Mode, Reason: ch.Reason, Wait: "healthy", Ports: map[string]int{}}
 		if d.Wait != "" {
 			pd.Wait = d.Wait
 		}
 		if cs := f.ComposeServices[n]; cs != nil && pd.Wait == "healthy" && !cs.Healthcheck {
 			pd.Wait = "started"
 		}
-		if f.MockOnly(n) {
-			pd.Mode = "mock"
-		}
-		for _, c := range f.DepPorts(n) {
-			host, err := r.depPort(n, c, pd.Mode)
-			if err != nil {
-				return nil, err
+		switch ch.Mode {
+		case Mock:
+			pd.Mock, pd.Wait = f.MockDir(n), "started"
+			if pd.Port, err = o.FreePort(); err != nil {
+				return nil, fmt.Errorf("can't find a free port for %s's mock: %w", n, err)
 			}
-			pd.Ports[strconv.Itoa(c)] = host
+			// WireMock answers on every container port the stack file
+			// names, so ${dep.port.N} and a url built from it still work.
+			pd.Ports["8080"] = pd.Port
+			for _, c := range f.DepPorts(n) {
+				pd.Ports[strconv.Itoa(c)] = pd.Port
+			}
+		case Stub:
+			pd.Stub, pd.Wait = ch.Stub, "started"
+			if ch.Stub == "tcp" || ch.Stub == "http" {
+				if pd.Port, err = o.FreePort(); err != nil {
+					return nil, fmt.Errorf("can't find a free port for %s's stub: %w", n, err)
+				}
+			}
+			// Every container port of a stubbed dependency is the one
+			// listener; with set only, nothing listens.
+			for _, c := range f.DepPorts(n) {
+				pd.Ports[strconv.Itoa(c)] = pd.Port
+			}
+		default:
+			for _, c := range f.DepPorts(n) {
+				host, err := r.depPort(n, c, pd.Mode)
+				if err != nil {
+					return nil, err
+				}
+				pd.Ports[strconv.Itoa(c)] = host
+			}
 		}
 		r.deps[n] = pd
 		p.Dependencies = append(p.Dependencies, pd)
 	}
 	// Services: a port each.
-	steps, err := f.steps()
+	steps, err := f.steps(o.Env)
 	if err != nil {
 		return nil, err
 	}
 	for _, n := range sortedKeys(f.Services) {
+		ch := o.Env.Part(n)
+		if ch == nil {
+			continue
+		}
 		s := f.Services[n]
-		ps := &PlannedService{Name: n, Step: steps[n], Mode: "real", Dir: ".", Needs: append([]string{}, s.Needs...),
+		ps := &PlannedService{Name: n, Step: steps[n], Mode: ch.Mode, Reason: ch.Reason, Dir: ".", Needs: append([]string{}, s.Needs...),
 			BuildFirst: s.BuildFirst, Env: map[string]string{}, Port: s.Port, PortFixed: s.Port != 0}
+		switch ch.Mode {
+		case Mock:
+			ps.Mock, ps.Needs, ps.BuildFirst, ps.Port, ps.PortFixed = f.MockDir(n), nil, nil, 0, false
+		case Stub:
+			ps.Stub, ps.Needs, ps.BuildFirst, ps.Port, ps.PortFixed = ch.Stub, nil, nil, 0, false
+		}
 		sort.Strings(ps.Needs)
+		if ps.Mode == Stub && ps.Stub == "set" {
+			r.svcs[n] = ps // no port: nothing listens
+			continue
+		}
 		if ps.Port == 0 {
 			if ps.Port, err = o.FreePort(); err != nil {
 				return nil, fmt.Errorf("can't find a free port for %s: %w", n, err)
 			}
 		}
 		ps.URL = fmt.Sprintf("http://%s:%d", o.Host, ps.Port)
+		if ps.Mode == Stub && ps.Stub == "tcp" {
+			ps.URL = fmt.Sprintf("tcp://%s:%d", o.Host, ps.Port)
+		}
 		r.svcs[n] = ps
 	}
 	// Now every reference can resolve.
@@ -165,13 +238,34 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 		if pd.AdminURL, err = r.resolve(pd.Name, true, d.AdminURL); err != nil {
 			return nil, err
 		}
-		if pd.Mode == "mock" && pd.URL == "" {
-			pd.URL = r.mockURL(pd)
+		if pd.Mode == Mock {
+			if pd.URL == "" {
+				pd.URL = r.mockURL(pd)
+			}
+			pd.AdminURL = ""
+		}
+		if pd.Mode == Stub && pd.Port == 0 {
+			pd.URL, pd.AdminURL = "", ""
 		}
 	}
 	order, _ := f.order()
 	for _, n := range order {
 		s, ps := f.Services[n], r.svcs[n]
+		if ps == nil {
+			continue
+		}
+		if ps.Mode != Real {
+			ps.Env = nil
+			if ps.Mode == Mock {
+				ps.Ready = Check{HTTP: ps.URL + "/__admin/health", Interval: "500ms", Timeout: "60s"}
+			} else if ps.Port != 0 {
+				ps.Ready = Check{TCP: true, Interval: "200ms", Timeout: "10s"}
+			} else {
+				ps.URL = ""
+			}
+			p.Services = append(p.Services, ps)
+			continue
+		}
 		if s.Go != "" {
 			ps.Build = s.Go
 			ps.Command = []string{filepath.ToSlash(filepath.Join(".envstack", o.Instance, "bin", n))}
@@ -185,10 +279,33 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 		}
 		for _, k := range sortedKeys(s.Env) {
 			v, err := r.resolve(n, false, fmt.Sprint(s.Env[k]))
+			var na *noAddressError
+			if errors.As(err, &na) {
+				ps.Unset = append(ps.Unset, k)
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
 			ps.Env[k] = r.mask(k, v)
+		}
+		// A stub that sets keys: for a service with no config file, the
+		// keys are environment variables.
+		if len(s.Config) == 0 {
+			for _, m := range ps.Needs {
+				if c := o.Env.Part(m); c != nil && c.Mode == Stub {
+					set, _ := f.StubSpec(m)
+					for _, k := range sortedKeys(set) {
+						if !reEnvName.MatchString(k) {
+							p.Warnings = append(p.Warnings, Problem{File: filepath.Base(f.Path), Path: "$.dependencies." + m + ".stub.set." + k,
+								Message: fmt.Sprintf("%s is stubbed with %s, which %s can't take as an environment variable, and %s has no config file", m, k, n, n),
+								Fix:     "give " + n + " a config: block, or name the key like an environment variable (" + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(k)) + ")"})
+							continue
+						}
+						ps.Env[k] = r.mask(k, fmt.Sprint(set[k]))
+					}
+				}
+			}
 		}
 		if ps.Ready, err = r.ready(n, s, ps); err != nil {
 			return nil, err
@@ -201,7 +318,7 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 		p.Services = append(p.Services, ps)
 	}
 	sort.SliceStable(p.Services, func(i, j int) bool { return p.Services[i].Step < p.Services[j].Step })
-	for _, n := range sortedKeys(f.Surfaces) {
+	for _, n := range o.Env.Surfaces {
 		s := f.Surfaces[n]
 		u, err := r.resolve("", false, s.URL)
 		if err != nil {
@@ -211,6 +328,10 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 	}
 	for _, n := range sortedKeys(f.Outputs) {
 		v, err := r.resolve("", false, f.Outputs[n])
+		var na *noAddressError
+		if errors.As(err, &na) {
+			continue // it points at a part that doesn't run here
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -233,7 +354,7 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 
 // steps gives each service the earliest step it can start on: one more than
 // the latest step of the services it needs.
-func (f *File) steps() (map[string]int, error) {
+func (f *File) steps(e *Environment) (map[string]int, error) {
 	order, cyc := f.order()
 	if cyc != nil {
 		return nil, fmt.Errorf("needs form a cycle: %s", strings.Join(cyc, " → "))
@@ -241,7 +362,14 @@ func (f *File) steps() (map[string]int, error) {
 	steps := map[string]int{}
 	for _, n := range order {
 		st := 1
+		if c := e.Part(n); c == nil || c.Mode != Real {
+			steps[n] = st // a mock or stub needs nothing
+			continue
+		}
 		for _, m := range f.Services[n].Needs {
+			if c := e.Part(m); c == nil || c.Mode == Mock {
+				continue // mocks start with the dependencies
+			}
 			if f.Services[m] != nil && steps[m]+1 > st {
 				st = steps[m] + 1
 			}
@@ -329,10 +457,18 @@ func (r *resolver) value(self string, selfIsDep bool, ref Ref) (string, error) {
 	if part == "" {
 		part = self
 	}
+	if r.f.Dependencies[part] != nil || r.f.Services[part] != nil {
+		d, s := r.deps[part], r.svcs[part]
+		if (d == nil && s == nil) || (d != nil && d.Mode == Stub && d.Port == 0) || (s != nil && s.Mode == Stub && s.Port == 0) {
+			if part != self {
+				return "", &noAddressError{Part: part}
+			}
+		}
+	}
 	if d := r.deps[part]; d != nil {
 		switch ref.Field {
 		case "url":
-			if d.URL == "" && d.Mode == "mock" {
+			if d.Mode == Mock && d.URL == "" {
 				return r.mockURL(d), nil
 			}
 			return d.URL, nil
@@ -435,6 +571,11 @@ func (r *resolver) config(self string, raw json.RawMessage) (*PlannedConfig, err
 	var err error
 	for _, k := range sortedKeys(c.Set) {
 		pc.Set[k], err = r.resolveAny(self, k, c.Set[k])
+		var na *noAddressError
+		if errors.As(err, &na) {
+			delete(pc.Set, k) // the committed value stays: nothing runs there
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -468,6 +609,16 @@ func (r *resolver) resolveAny(self, name string, v any) (any, error) {
 	}
 	return v, nil
 }
+
+// noAddressError is a reference to a part that has no address in this
+// environment: it doesn't start, or it is a stub that only sets keys.
+type noAddressError struct{ Part string }
+
+func (e *noAddressError) Error() string {
+	return e.Part + " has no address here: it doesn't start, or it is a stub that only sets config keys"
+}
+
+var reEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // MissingEnvError is ${env.NAME} with NAME unset and no default.
 type MissingEnvError struct{ Name string }

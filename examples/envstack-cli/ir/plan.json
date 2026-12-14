@@ -93,7 +93,7 @@
           "cli": {
             "command": "envstack",
             "args": [
-              "plan",
+              "reset",
               "--json"
             ]
           },
@@ -112,7 +112,7 @@
             {
               "subject": "json",
               "op": "contains",
-              "value": "comes in M3",
+              "value": "comes in M4",
               "path": "$.error.message"
             },
             {

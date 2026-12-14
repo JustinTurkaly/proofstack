@@ -1,0 +1,5 @@
+{
+  "title": "Envstack runs parts real, as mocks or as stubs",
+  "ticket": "HONEY-216",
+  "spec": "examples/envstack-modes/spec.md"
+}

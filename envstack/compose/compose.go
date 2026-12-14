@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -236,30 +235,70 @@ func (p *Project) Down(ctx context.Context, keepData bool) error {
 	return nil
 }
 
+// Mock is a WireMock service Envstack adds for a part that runs as a mock.
+type Mock struct {
+	Service string // the Compose service name, like envstack-mock-billing
+	Image   string
+	Dir     string // the mappings folder on the host, absolute
+	Port    int    // the host port for WireMock's 8080
+	// Root says Dir holds mappings/ (and maybe __files/) rather than being
+	// the mappings folder itself.
+	Root bool
+}
+
+// OverrideSpec is what goes in an instance's own compose file.
+type OverrideSpec struct {
+	Built    []string          // services Compose builds, which get the proxy
+	ProxyEnv map[string]string // the machine's proxy settings
+	CADir    string            // a folder holding ca.crt, or ""
+	Mocks    []Mock
+}
+
 // BuildOverride is the compose file that hands the machine's proxy
-// settings and certificate bundle to each service Compose builds. Builds
-// run on the host network so they reach a proxy on 127.0.0.1. The bundle
-// is an extra build context named envstack-ca, holding ca.crt; a
-// Dockerfile trusts it with
+// settings and certificate bundle to each service Compose builds.
+func BuildOverride(services []string, proxyEnv map[string]string, caDir string) ([]byte, error) {
+	return Override(OverrideSpec{Built: services, ProxyEnv: proxyEnv, CADir: caDir})
+}
+
+// Override is the compose file Envstack writes for one instance. Builds
+// get the machine's proxy and run on the host network so they reach a
+// proxy on 127.0.0.1. The certificate bundle is an extra build context
+// named envstack-ca, holding ca.crt; a Dockerfile trusts it with
 //
 //	COPY --from=envstack-ca ca.crt /usr/local/share/ca-certificates/envstack.crt
 //	RUN update-ca-certificates
 //
-// and the ENVSTACK_CA_CERT build argument names that file.
-func BuildOverride(services []string, proxyEnv map[string]string, caDir string) ([]byte, error) {
-	sort.Strings(services)
+// and the ENVSTACK_CA_CERT build argument names that file. Each mock is a
+// WireMock service with its mappings mounted read-only and port 8080
+// published on 127.0.0.1.
+func Override(o OverrideSpec) ([]byte, error) {
 	svcs := map[string]any{}
-	for _, s := range services {
-		args := map[string]string{}
-		for k, v := range proxyEnv {
-			args[k] = v
+	if len(o.ProxyEnv) > 0 || o.CADir != "" {
+		for _, s := range o.Built {
+			args := map[string]string{}
+			for k, v := range o.ProxyEnv {
+				args[k] = v
+			}
+			build := map[string]any{"network": "host", "args": args}
+			if o.CADir != "" {
+				args["ENVSTACK_CA_CERT"] = "/usr/local/share/ca-certificates/envstack.crt"
+				build["additional_contexts"] = map[string]string{"envstack-ca": o.CADir}
+			}
+			svcs[s] = map[string]any{"build": build}
 		}
-		build := map[string]any{"network": "host", "args": args}
-		if caDir != "" {
-			args["ENVSTACK_CA_CERT"] = "/usr/local/share/ca-certificates/envstack.crt"
-			build["additional_contexts"] = map[string]string{"envstack-ca": caDir}
+	}
+	for _, m := range o.Mocks {
+		target := "/home/wiremock/mappings"
+		if m.Root {
+			target = "/home/wiremock"
 		}
-		svcs[s] = map[string]any{"build": build}
+		svcs[m.Service] = map[string]any{
+			"image":   m.Image,
+			"ports":   []string{fmt.Sprintf("127.0.0.1:%d:8080", m.Port)},
+			"volumes": []string{m.Dir + ":" + target + ":ro"},
+			"command": []string{"--disable-banner"},
+			"labels":  map[string]string{"dev.envstack.mock": "true"},
+		}
 	}
 	// JSON is YAML, so Compose reads this as it is.
 	b, err := json.MarshalIndent(map[string]any{"services": svcs}, "", "  ")
@@ -267,6 +306,19 @@ func BuildOverride(services []string, proxyEnv map[string]string, caDir string) 
 		return nil, err
 	}
 	return append([]byte("# Written by envstack for this instance. Not a file to edit.\n"), append(b, '\n')...), nil
+}
+
+// Stop stops services and keeps their containers and data, for parts the
+// instance no longer needs.
+func (p *Project) Stop(ctx context.Context, services []string) error {
+	if len(services) == 0 {
+		return nil
+	}
+	out, errb, err := p.run(ctx, append([]string{"stop"}, services...)...)
+	if err != nil {
+		return fmt.Errorf("docker compose stop failed: %s", lastLines(string(out)+string(errb), 3))
+	}
+	return nil
 }
 
 func lastLines(s string, n int) string {

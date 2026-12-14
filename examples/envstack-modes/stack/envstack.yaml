@@ -1,0 +1,57 @@
+# The envstack modes example: an api that calls a platforms API (only
+# ever a WireMock mock), a cache, a billing service and an audit service.
+# Each profile picks which of them run real, as a mock or as a stub.
+version: 1
+name: modes
+compose: compose.yaml
+
+dependencies:
+  cache:
+    url: redis://${host}:${port.6379}
+    stub: { set: { CACHE_ENABLED: "false" } }
+  platforms:
+    mock: { wiremock: mocks/platforms }
+
+services:
+  api:
+    go: ./cmd/modesapp
+    needs: [cache, platforms, billing, audit]
+    env:
+      ROLE: api
+      ADDR: 127.0.0.1:${port}
+      CACHE_URL: ${cache.url}
+      PLATFORMS_URL: ${platforms.url}
+      BILLING_URL: ${billing.url}
+      AUDIT_ADDR: ${host}:${audit.port}
+    ready: { http: GET /status, timeout: 30s }
+  billing:
+    go: ./cmd/modesapp
+    env: { ROLE: billing, ADDR: "127.0.0.1:${port}" }
+    ready: { http: GET /balance }
+    mock: { wiremock: mocks/billing }
+    stub: { serve: http }
+  audit:
+    go: ./cmd/modesapp
+    env: { ROLE: audit, ADDR: "127.0.0.1:${port}" }
+    stub: { serve: tcp }
+  web:
+    command: [sh, -c, "echo web up; sleep 600"]
+    needs: [api]
+    ready: { command: "true" }
+
+surfaces:
+  api:
+    url: ${api.url}
+    checks:
+      - http: GET /status
+        expect: { status: 200, body_contains: platforms ok }
+
+outputs:
+  api_url: ${api.url}
+
+profiles:
+  api-only:
+    under_test: [api]
+    modes: { cache: stub, billing: mock, audit: stub }
+  full:
+    under_test: all
