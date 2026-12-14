@@ -27,8 +27,7 @@ type evReplay struct {
 type pageReplays struct {
 	Steps   map[string]*pageReplay    `json:"steps"`
 	Sources map[string]*replay.Source `json:"sources"`
-	// Repo and Commit, when known, link a file to GitHub at the run's commit.
-	Repo   string `json:"repo,omitempty"`
+	// Commit, when known, links a file to GitHub at the run's commit.
 	Commit string `json:"commit,omitempty"`
 }
 
@@ -39,8 +38,10 @@ type pageReplay struct {
 	Total   int        `json:"total"`
 	Stops   []pageStop `json:"stops"`
 	// Root is the folder the files are in on the machine that recorded, for
-	// editor links; Prefix is where that folder sits in the repository.
+	// editor links; Repo is the GitHub repository it is checked out from at
+	// the run's commit, and Prefix is where the folder sits in it.
 	Root   string `json:"root,omitempty"`
+	Repo   string `json:"repo,omitempty"`
 	Prefix string `json:"prefix,omitempty"`
 }
 
@@ -137,16 +138,17 @@ func replays(r *run.Report, dir string) (map[string]*evReplay, *pageReplays) {
 		return nil, nil
 	}
 	if r.Commit != "" {
-		if data.Repo = repoWeb(dir); data.Repo != "" {
-			data.Commit = r.Commit
-			prefixes := map[string]string{}
-			for _, pr := range data.Steps {
-				p, ok := prefixes[pr.Root]
-				if !ok {
-					p = repoPrefix(pr.Root)
-					prefixes[pr.Root] = p
-				}
-				pr.Prefix = p
+		type link struct{ web, prefix string }
+		seen := map[string]link{}
+		for _, pr := range data.Steps {
+			l, ok := seen[pr.Root]
+			if !ok {
+				l.web, l.prefix = rootGitHub(pr.Root, r.Commit)
+				seen[pr.Root] = l
+			}
+			if l.web != "" {
+				pr.Repo, pr.Prefix = l.web, l.prefix
+				data.Commit = r.Commit
 			}
 		}
 	}

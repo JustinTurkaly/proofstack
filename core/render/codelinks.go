@@ -9,17 +9,25 @@ import (
 	"time"
 )
 
-// repoWeb is the https address of the GitHub repository a folder is in,
-// for links to a file at a commit: from GitHub Actions' variables, or else
-// the folder's origin remote. It is empty when neither names a GitHub repo.
-func repoWeb(dir string) string {
-	if srv, repo := os.Getenv("GITHUB_SERVER_URL"), os.Getenv("GITHUB_REPOSITORY"); srv != "" && repo != "" {
-		return githubWeb(srv + "/" + repo)
+// rootGitHub is the https address of the GitHub repository a replay's
+// module root is checked out from, and where the root sits in it, for links
+// to a file at a commit. It is empty unless root is a git checkout of a
+// GitHub repository whose HEAD is commit, so a link never points at another
+// repository or another version of the file.
+func rootGitHub(root, commit string) (web, prefix string) {
+	if root == "" || len(commit) < 7 {
+		return "", ""
 	}
-	if dir == "" {
-		return ""
+	if st, err := os.Stat(root); err != nil || !st.IsDir() {
+		return "", ""
 	}
-	return githubWeb(git(dir, "config", "--get", "remote.origin.url"))
+	if head := git(root, "rev-parse", "HEAD"); head == "" || !strings.HasPrefix(head, commit) {
+		return "", ""
+	}
+	if web = githubWeb(git(root, "config", "--get", "remote.origin.url")); web == "" {
+		return "", ""
+	}
+	return web, git(root, "rev-parse", "--show-prefix")
 }
 
 var reGitHubRemote = regexp.MustCompile(`^(?:https://(?:[^@/]+@)?|ssh://git@|git@)github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$`)
@@ -32,18 +40,6 @@ func githubWeb(remote string) string {
 		return ""
 	}
 	return "https://github.com/" + m[1]
-}
-
-// repoPrefix is where root sits in its git checkout, as "sub/dir/" or "",
-// so a file relative to root can be linked from the repository's top.
-func repoPrefix(root string) string {
-	if root == "" {
-		return ""
-	}
-	if st, err := os.Stat(root); err != nil || !st.IsDir() {
-		return ""
-	}
-	return git(root, "rev-parse", "--show-prefix")
 }
 
 func git(dir string, args ...string) string {

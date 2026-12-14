@@ -79,7 +79,7 @@ On the first line of each call the frame isn't set up yet, so that stop keeps on
 }
 ```
 
-- Function and file names are relative to the module, so a replay reads the same on any machine. `root` is the module's folder on the machine that recorded it, used only to build links that open a file in an editor there.
+- Function and file names are relative to the module, so a replay reads the same on any machine. `root` is the module's folder on the machine that recorded it, used only to build links that open a file in an editor there. It is saved in the replay and in the evidence page, so a published page shows that folder's path.
 - Secret values a test captures during the run (a token from a login step) are masked in the saved replay too, after the run ends.
 - `sources` keeps only the lines around the stops (6 each side), read from the service's source files, so the page can show the code without the repo. Lines far from every stop are empty strings, and source lines are masked for secret values and URL passwords.
 - A `vars` entry lists the step's arguments and locals that are in scope. Values are rendered by Proofstack from Delve's value tree, so masking applies to every field and map key, not to a finished string.
@@ -105,7 +105,7 @@ Each Run IR step that has a replay gets a link, so the run stays small. `schema/
 A step with a replay gets a **Replay** button beside its request and response. It opens a step-through view:
 
 - the code, with Go syntax highlighting and the current line marked, scrolled to the stop (HONEY-232);
-- the file and line as a link that opens it in the reader's editor (HONEY-234): VS Code by default, or Cursor, a JetBrains IDE or GitHub, picked in an "Open code in" menu and kept in the browser. A run made with `--commit` in a GitHub checkout also links the file on GitHub at that commit. Editor links use the replay's `root`; "Set code folder…" points them at the reader's own checkout;
+- the file and line as a link that opens it in the reader's editor (HONEY-234): VS Code by default, or Cursor, a JetBrains IDE or GitHub, picked in an "Open code in" menu and kept in the browser. A run made with `--commit` also links the file on GitHub, when the service's module folder is a checkout of a GitHub repository at that commit. Editor links use the replay's `root`; "Set code folder…" points one service's links at the reader's own checkout;
 - the call stack as a breadcrumb (handler › validate › Problems.Err);
 - the values in scope as a table of name, type and value (HONEY-235). Structs, maps and slices open as trees, the ones that changed since the last stop are marked with what they were, and Go's own temporaries are hidden behind "Show Go internals";
 - Back, Next, Step out, and a slider over all stops; arrow keys move one stop.
