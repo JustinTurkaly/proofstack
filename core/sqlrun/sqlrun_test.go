@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
@@ -283,5 +284,23 @@ func TestSecretNumberHiddenWhenUsedLater(t *testing.T) {
 	}
 	if r.Scenarios[0].Steps[1].DurationMs != 482913 {
 		t.Error("a duration equal to the secret was masked")
+	}
+}
+
+// A secret-named number equal to the year, captured for later steps, must
+// not touch the report's times or break it.
+func TestSecretYearKeepsTheReport(t *testing.T) {
+	rows := &Rows{Columns: []string{"author_id", "session_count"}, Values: [][]any{{json.Number("2026"), json.Number("2026")}}}
+	mask := run.NewMasker(nil)
+	st := step([]plan.Expect{{Subject: "row", Row: intp(0), Column: "session_count", Op: "equals", Value: json.RawMessage(`2026`)}},
+		[]plan.Capture{{Name: "author", Subject: "row", Row: intp(0), Column: "author_id"}})
+	out, _ := Step(context.Background(), st, map[string]string{"db": conn, "who": "Kit"}, mask, fixed(rows, nil))
+	r := &run.Report{Schema: run.Schema, StartedAt: time.Date(2026, 12, 14, 4, 0, 0, 5e8, time.UTC), Plan: run.PlanRef{Hash: "abc-2026"},
+		Scenarios: []run.Scenario{{ID: "S", Steps: []run.Step{out}}}}
+	if err := mask.Report(r); err != nil {
+		t.Fatalf("the report broke: %v", err)
+	}
+	if r.StartedAt.Year() != 2026 || r.Plan.Hash != "abc-2026" {
+		t.Errorf("machine fields changed: %v %q", r.StartedAt, r.Plan.Hash)
 	}
 }

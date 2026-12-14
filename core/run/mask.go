@@ -10,7 +10,8 @@ import (
 // Masker hides secrets in anything a run saves: the values of secret
 // variables, auth headers, bearer tokens and JSON fields named like secrets.
 type Masker struct {
-	values []string // longest first, so one secret inside another is fully hidden
+	values  []string // longest first, so one secret inside another is fully hidden
+	numbers []string // secrets that are numbers, hidden only as a whole number
 }
 
 var (
@@ -35,6 +36,12 @@ func (m *Masker) Add(values ...string) {
 		if len(v) < 4 {
 			continue
 		}
+		if reNumber.MatchString(v) {
+			// A number is hidden only where it stands alone, so a secret
+			// 2026 can't cut into a date or a longer number.
+			m.numbers = append(m.numbers, v)
+			continue
+		}
 		m.values = append(m.values, v)
 		// A secret with quotes, backslashes or control characters shows up
 		// escaped inside JSON bodies and values, so hide that form too.
@@ -45,11 +52,44 @@ func (m *Masker) Add(values ...string) {
 	sort.Slice(m.values, func(i, j int) bool { return len(m.values[i]) > len(m.values[j]) })
 }
 
+var reNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+
+// numbersIn masks each secret number where it stands alone in s: not
+// next to a digit, a letter, "_" or ".".
+func (m *Masker) numbersIn(s string) string {
+	for _, n := range m.numbers {
+		var b strings.Builder
+		last := 0
+		for from := 0; ; {
+			i := strings.Index(s[from:], n)
+			if i < 0 {
+				break
+			}
+			i += from
+			end := i + len(n)
+			if (i == 0 || !isWordByte(s[i-1])) && (end == len(s) || !isWordByte(s[end])) {
+				b.WriteString(s[last:i])
+				b.WriteString(Masked)
+				last = end
+			}
+			from = i + 1
+		}
+		b.WriteString(s[last:])
+		s = b.String()
+	}
+	return s
+}
+
+func isWordByte(c byte) bool {
+	return c == '.' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
 // Text masks secrets anywhere in s.
 func (m *Masker) Text(s string) string {
 	for _, v := range m.values {
 		s = strings.ReplaceAll(s, v, Masked)
 	}
+	s = m.numbersIn(s)
 	s = reBearer.ReplaceAllString(s, "$1 "+Masked)
 	return reSecretJSON.ReplaceAllString(s, `$1"`+Masked+`"`)
 }
@@ -168,6 +208,10 @@ func (m *Masker) walk(v any, inValue bool) any {
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, val := range x {
+			if !inValue && machineKeys[k] {
+				out[k] = val // times, hashes and commits never hold a secret
+				continue
+			}
 			child := inValue || k == "expected" || k == "actual"
 			switch val.(type) {
 			case string, json.Number:
@@ -183,7 +227,15 @@ func (m *Masker) walk(v any, inValue bool) any {
 	return v
 }
 
+// machineKeys are report fields a tool writes, never a test's data.
+var machineKeys = map[string]bool{"started_at": true, "hash": true, "commit": true, "schema": true}
+
 func (m *Masker) has(s string) bool {
+	for _, v := range m.numbers {
+		if v == s {
+			return true
+		}
+	}
 	for _, v := range m.values {
 		if v == s {
 			return true

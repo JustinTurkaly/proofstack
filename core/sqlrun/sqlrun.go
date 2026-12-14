@@ -428,14 +428,12 @@ func hideSecretColumns(rows *Rows, mask *run.Masker) {
 			continue
 		}
 		for _, r := range rows.Values {
-			// Text and numbers, not true or false or NULL: the report
-			// masks numbers only inside compared values, so a numeric
-			// secret can't hide a duration or break the JSON.
+			// Text only: the rows hide these cells whole, and checks and
+			// captures of the column are masked by name. A number joins
+			// the mask only when a capture hands it to later steps.
 			if k < len(r) {
-				switch v := r[k].(type) {
-				case nil, bool:
-				default:
-					mask.Add(Text(v))
+				if v, ok := r[k].(string); ok {
+					mask.Add(v)
 				}
 			}
 		}
