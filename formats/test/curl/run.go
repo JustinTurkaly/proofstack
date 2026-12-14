@@ -235,8 +235,12 @@ func fill(s *run.Step, st plan.Step, l line, mask *run.Masker) {
 	s.Status, s.Tries, s.DurationMs = l.Status, l.Tries, l.DurationMs
 	s.Error = mask.Text(l.Error)
 	if l.Response != nil {
-		resp := &run.Response{Status: l.Response.Status, Body: mask.Text(l.Response.Body), Truncated: l.Response.Truncated,
-			ExitCode: l.Response.ExitCode, Stdout: mask.Text(l.Response.Stdout), Stderr: mask.Text(l.Response.Stderr)}
+		text := mask.Text
+		if l.Response.Truncated {
+			text = mask.Cut // a cut can split a secret, so hide a part left at the end
+		}
+		resp := &run.Response{Status: l.Response.Status, Body: text(l.Response.Body), Truncated: l.Response.Truncated,
+			ExitCode: l.Response.ExitCode, Stdout: text(l.Response.Stdout), Stderr: text(l.Response.Stderr)}
 		for _, h := range l.Response.Headers {
 			resp.Headers = append(resp.Headers, run.Pair{Name: h.Name, Value: mask.Header(h.Name, h.Value)})
 		}

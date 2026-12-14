@@ -124,18 +124,36 @@ ps_cli() {
 		ps_fail "the folder $dir does not exist"
 		return 0
 	fi
+	# Look a bare name up with the step's own env, so a PATH it sets counts.
 	case "$cmd" in
 	*/*) ;;
-	*) command -v "$cmd" >/dev/null 2>&1 || { ps_fail "$cmd is not installed or not on PATH"; return 0; } ;;
+	*)
+		if ! (for e in ${envs[@]+"${envs[@]}"}; do export "$e"; done; command -v -- "$cmd" >/dev/null 2>&1); then
+			ps_fail "$cmd is not installed or not on PATH"
+			return 0
+		fi
+		;;
 	esac
-	command -v timeout >/dev/null 2>&1 && to=(timeout "${PROOFSTACK_TIMEOUT:-30}")
+	local limit="${PROOFSTACK_TIMEOUT:-30}"
+	if command -v timeout >/dev/null 2>&1; then
+		to=(timeout -k 5 "$limit")
+	elif command -v gtimeout >/dev/null 2>&1; then # coreutils on macOS
+		to=(gtimeout -k 5 "$limit")
+	fi
 	start="$(ps_now_ms)"
 	(
 		[ -z "$dir" ] || cd "$dir" || exit 125
-		exec env ${envs[@]+"${envs[@]}"} ${to[@]+"${to[@]}"} "$cmd" ${args[@]+"${args[@]}"}
+		for e in ${envs[@]+"${envs[@]}"}; do export "$e"; done
+		if [ "${#to[@]}" -gt 0 ]; then
+			exec "${to[@]}" "$cmd" ${args[@]+"${args[@]}"}
+		fi
+		exec -- "$cmd" ${args[@]+"${args[@]}"}
 	) </dev/null >"$PS_STEP/stdout" 2>"$PS_STEP/stderr" || code=$?
-	if [ "${#to[@]}" -gt 0 ] && [ "$code" -eq 124 ]; then
-		ps_fail "$cmd ran longer than ${PROOFSTACK_TIMEOUT:-30} seconds"
+	# timeout exits 124 (137 after -k); a command can exit 124 by itself too,
+	# so it counts as a timeout only when the time limit was reached.
+	if [ "${#to[@]}" -gt 0 ] && { [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; } &&
+		[ $(($(ps_now_ms) - start)) -ge "$(awk -v s="$limit" 'BEGIN { printf "%d", s * 1000 - 50 }')" ]; then
+		ps_fail "$cmd ran longer than $limit seconds"
 	fi
 	jq -n --argjson code "$code" --argjson ms "$(($(ps_now_ms) - start))" \
 		--rawfile out "$PS_STEP/stdout" --rawfile err "$PS_STEP/stderr" \

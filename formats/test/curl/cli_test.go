@@ -164,3 +164,70 @@ func TestCLIOutputCut(t *testing.T) {
 		t.Fatalf("response: truncated %v, %d bytes", resp != nil && resp.Truncated, len(resp.Stdout))
 	}
 }
+
+// Review fixes: a fast exit 124 is not a timeout, the step's own PATH finds
+// its tool, a command name may hold "=", and a hanging command is stopped.
+func TestCLIEdges(t *testing.T) {
+	for _, tool := range []string{"bash", "curl", "jq", "sh", "timeout", "sleep"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not on PATH", tool)
+		}
+	}
+	bin := t.TempDir()
+	for name, script := range map[string]string{"mytool": "#!/bin/sh\necho mine\n", "a=b": "#!/bin/sh\necho odd name\n"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one := func(id string, c plan.CLI, ex ...plan.Expect) plan.Scenario {
+		return plan.Scenario{ID: id, Title: id, Steps: []plan.Step{{ID: id + ".1", Kind: plan.KindCLI, Name: "Run it", CLI: &c, Expect: ex}}}
+	}
+	p := &plan.Plan{Schema: plan.Schema, Title: "Edges", Vars: []plan.Var{{Name: "bin", Value: bin}}, Scenarios: []plan.Scenario{
+		one("SC-1", plan.CLI{Command: "sh", Args: []string{"-c", "exit 124"}}, plan.Expect{Subject: "exit_code", Op: "equals", Value: raw(`124`)}),
+		one("SC-2", plan.CLI{Command: "mytool", Env: []plan.Pair{{Name: "PATH", Value: "{{bin}}:/usr/bin:/bin"}}}, plan.Expect{Subject: "stdout", Op: "equals", Value: raw(`"mine\n"`)}),
+		one("SC-3", plan.CLI{Command: "{{bin}}/a=b"}, plan.Expect{Subject: "stdout", Op: "equals", Value: raw(`"odd name\n"`)}),
+		one("SC-4", plan.CLI{Command: "sleep", Args: []string{"5"}}),
+	}}
+	files, gaps := Emit(p)
+	if len(gaps) > 0 {
+		t.Fatal(gaps)
+	}
+	dir := t.TempDir()
+	write(t, dir, files)
+	t.Setenv("PROOFSTACK_TIMEOUT", "1")
+	res, err := Run(context.Background(), dir, RunOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{run.Passed, run.Passed, run.Passed, run.Errored} {
+		s := res.Report.Scenarios[i].Steps[0]
+		if s.Status != want {
+			t.Errorf("%s: %s, want %s (%s) %+v", s.ID, s.Status, want, s.Error, s.Response)
+		}
+	}
+	if s := res.Report.Scenarios[3].Steps[0]; !strings.Contains(s.Error, "ran longer than 1 seconds") {
+		t.Errorf("timeout error: %q", s.Error)
+	}
+}
+
+// A check on a subject the step's kind doesn't have is a gap at emit time.
+func TestCLISubjectGaps(t *testing.T) {
+	p := &plan.Plan{Schema: plan.Schema, Title: "Gaps", Scenarios: []plan.Scenario{{ID: "SC-1", Title: "Mixed", Steps: []plan.Step{
+		{ID: "SC-1.1", Kind: plan.KindHTTP, Name: "Get", Request: &plan.Request{Method: "GET", URL: "http://x"},
+			Expect: []plan.Expect{{Subject: "stdout", Op: "is_empty"}}},
+		{ID: "SC-1.2", Kind: plan.KindCLI, Name: "Run", CLI: &plan.CLI{Command: "true"},
+			Expect:  []plan.Expect{{Subject: "status", Op: "equals", Value: raw(`200`)}, {Subject: "text", Op: "is_empty"}},
+			Capture: []plan.Capture{{Name: "out", Subject: "text"}}},
+		{ID: "SC-1.3", Kind: plan.KindWait, Name: "Wait", Wait: &plan.Wait{Step: "SC-1.2", TimeoutMs: 100, IntervalMs: 10},
+			Expect: []plan.Expect{{Subject: "header", Name: "X", Op: "exists"}}},
+	}}}}
+	_, gaps := Emit(p)
+	var got []string
+	for _, g := range gaps {
+		got = append(got, g.Step+": "+g.Message)
+	}
+	want := []string{"SC-1.1: a http step has no stdout to check", "SC-1.2: a cli step has no status to check", "SC-1.3: a cli step has no header to check"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("gaps:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

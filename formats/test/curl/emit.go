@@ -106,10 +106,15 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 	b.WriteString(`source "$(dirname "${BASH_SOURCE[0]}")/` + Runtime + "\"\n")
 
 	index := map[string]int{}
+	kinds := map[string]string{} // step id to the kind of response it gets
 	var runs []string
 	for i, st := range sc.Steps {
 		n := i + 1
 		index[st.ID] = n
+		kinds[st.ID] = st.Kind
+		if st.Kind == plan.KindWait && st.Wait != nil {
+			kinds[st.ID] = kinds[st.Wait.Step]
+		}
 		if !oneLine(st.ID + st.Name) {
 			gap(st.ID, "the step id and name must each be one line")
 		}
@@ -176,6 +181,9 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 		}
 		for _, e := range st.Expect {
 			line, msg := expectLine(e)
+			if msg == "" && !subjectFits(kinds[st.ID], e.Subject) {
+				msg = fmt.Sprintf("a %s step has no %s to check", kinds[st.ID], e.Subject)
+			}
 			if msg != "" {
 				gap(st.ID, msg)
 				continue
@@ -240,7 +248,20 @@ func writeCLI(b *bytes.Buffer, st plan.Step) []string {
 		args = append(args, "--dir "+quote(c.Dir))
 	}
 	b.WriteString("\t" + strings.Join(args, " \\\n\t\t") + "\n")
-	return append(gaps, writeCaptures(b, st, "exit_code", "stdout", "stderr")...)
+	return append(gaps, writeCaptures(b, st, "exit_code", "stdout", "stderr", "text")...)
+}
+
+// subjectFits says whether a step of a kind has the subject to check: an
+// HTTP step has a status and headers, a command an exit code and output.
+// text and json read the body or stdout; native code checks anything.
+func subjectFits(kind, subject string) bool {
+	switch kind {
+	case plan.KindHTTP:
+		return !slices.Contains([]string{"exit_code", "stdout", "stderr"}, subject)
+	case plan.KindCLI:
+		return !slices.Contains([]string{"status", "header"}, subject)
+	}
+	return true
 }
 
 var reEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
