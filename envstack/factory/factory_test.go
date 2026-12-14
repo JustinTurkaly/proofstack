@@ -239,11 +239,12 @@ func TestLoadProblems(t *testing.T) {
 	cases := map[string]string{
 		"x:\n  store: a.b\n  fields: { n: { fake: wizard } }\n": "isn't a kind envstack makes",
 		"x:\n  store: a.b\n  fields: { n: { ref: nobody } }\n":  "ref names no factory nobody",
-		"x:\n  stor: a.b\n":                                               "$.x",
-		"x:\n  extends: y\ny:\n  extends: x\n":                            "cycle",
-		"x:\n  store: a.b\n  fields: { n: { uuid: true, now: true } }\n":  "one generator",
-		"x:\n  store: a.b\n  via: api\n":                                  "needs a request",
-		"x:\n  store: a.b\n  traits: { t: { also: [ { store: c } ] } }\n": "record",
+		"x:\n  stor: a.b\n":                                                      "$.x",
+		"x:\n  extends: y\ny:\n  extends: x\n":                                   "cycle",
+		"x:\n  store: a.b\n  fields: { n: { uuid: true, now: true } }\n":         "one generator",
+		"x:\n  store: a.b\n  via: api\n":                                         "needs a request",
+		"x:\n  store: a.b\n  traits: { t: { also: [ { store: c } ] } }\n":        "record",
+		"x:\n  store: a.b\n  fields: { n: { int: [0, 9223372036854775807] } }\n": "too wide",
 	}
 	for yml, want := range cases {
 		dir := t.TempDir()
@@ -287,5 +288,20 @@ func TestStateCarriesSeqAndChangesIDs(t *testing.T) {
 	}
 	if b["name"] != "Advertiser 2" || a["id"] == b["id"] {
 		t.Fatalf("second load should go on counting and draw new ids: %v %v", a, b)
+	}
+}
+
+func TestExtendsChainInAnyNameOrder(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, Dir), 0o755)
+	yml := "a_leaf:\n  extends: m_mid\n  fields: { c: 3 }\nm_mid:\n  extends: z_base\n  fields: { b: 2 }\nz_base:\n  store: s.t\n  fields: { a: 1 }\n"
+	os.WriteFile(filepath.Join(dir, Dir, "f.yaml"), []byte(yml), 0o644)
+	lib, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := lib["a_leaf"]
+	if f.Store != "s.t" || len(f.Fields) != 3 {
+		t.Fatalf("leaf store %q fields %v, want s.t and a, b, c", f.Store, f.Fields)
 	}
 }

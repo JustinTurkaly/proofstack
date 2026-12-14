@@ -53,7 +53,7 @@ func (t *Trait) UnmarshalJSON(b []byte) error {
 	t.Fields = map[string]any{}
 	for k, raw := range m {
 		if k == "also" {
-			if err := json.Unmarshal(raw, &t.Also); err != nil {
+			if err := decode(raw, &t.Also); err != nil {
 				return err
 			}
 			continue
@@ -232,6 +232,7 @@ func (lib Library) resolve() []Problem {
 		if !visit(f.Extends, append(seen, name)) {
 			return false
 		}
+		p = lib[f.Extends] // now merged with its own parents
 		merged := &Factory{Name: f.Name, File: f.File, Description: f.Description, Store: p.Store, Key: p.Key,
 			Fields: map[string]any{}, Traits: map[string]*Trait{}, Via: p.Via, Request: p.Request, Capture: p.Capture}
 		for k, v := range p.Fields {

@@ -796,7 +796,7 @@ Settled while building factories (HONEY-206):
 - A field whose name starts with `_` is a helper: other fields can use it, but it isn't written.
 - Fields are made lazily, in sorted order, so `${self.F}` and a bare `${F}` both work whatever order they are written in. A string that is exactly one `${...}` keeps the value's type; `$${` writes a literal `${`.
 - Generators are `uuid`, `now`, `today`, `one_of`, `fake`, `int`, `ref` (`factory` or `factory:trait,trait`, with an optional `field`) and `fn`. A `--set` value replaces the generator, so a set `advertiser_id` makes no advertiser.
-- The instance keeps factory state (each factory's sequence, the records named with `--as`, and a load count) in `.envstack/<instance>/factory-state.json`. Reset and restore clear it. The same seed from the same state makes the same records; a seeded run fixes now to the start of today unless `--now` says otherwise.
+- The instance keeps factory state (each factory's sequence, the records named with `--as`, and a load count) in `.envstack/<instance>/factory-state.json`. Reset, restore and `down` without `--keep-data` clear it. The same seed from the same state makes the same records; a seeded run fixes now to the start of today in UTC unless `--now` says otherwise.
 - A refusal names the factory, the trait or caller that set the field, and the field the store blamed.
 - `via: api` writes through a host service's HTTP store; its captures override the fields it returns.
 - Writing a dataset's records out as plan variables is left to datasets (HONEY-207).

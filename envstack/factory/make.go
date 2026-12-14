@@ -76,6 +76,13 @@ func New(lib Library, open Opener, dir string, seed uint64, now time.Time, st *S
 
 // MakeError says which factory, trait and field a failed record came
 // from. It wraps the store's own error, so the store's words show.
+// StoreError is an error a store gave back while opening or writing, as
+// opposed to a mistake in the factory or the values passed in.
+type StoreError struct{ Err error }
+
+func (e *StoreError) Error() string { return e.Err.Error() }
+func (e *StoreError) Unwrap() error { return e.Err }
+
 type MakeError struct {
 	Factory string
 	Trait   string // the trait that set the field, if one did
@@ -206,7 +213,7 @@ func (m *Maker) Make(ctx context.Context, factory string, traits []string, set m
 func (m *Maker) write(ctx context.Context, name string, rec store.Record, blame func(field string, err error) error) (store.Record, error) {
 	st, err := m.store(ctx, name)
 	if err != nil {
-		return nil, blame("", err)
+		return nil, blame("", &StoreError{err})
 	}
 	got, err := st.Insert(ctx, rec)
 	if err != nil {
@@ -215,7 +222,7 @@ func (m *Maker) write(ctx context.Context, name string, rec store.Record, blame 
 		if errors.As(err, &re) {
 			field = re.Field
 		}
-		return nil, blame(field, err)
+		return nil, blame(field, &StoreError{err})
 	}
 	return got, nil
 }
@@ -239,7 +246,7 @@ func (m *Maker) viaAPI(ctx context.Context, s *scope, out map[string]any) (store
 	fail := func(err error) error { return &MakeError{Factory: f.Name, Store: f.Store, Err: err} }
 	st, err := m.store(ctx, f.Store)
 	if err != nil {
-		return nil, fail(err)
+		return nil, fail(&StoreError{err})
 	}
 	if st.Kind() != "http" {
 		return nil, fail(fmt.Errorf("via: api needs a service's API, and %s is a %s store", f.Store, st.Kind()))
@@ -261,7 +268,7 @@ func (m *Maker) viaAPI(ctx context.Context, s *scope, out map[string]any) (store
 	}
 	ans, err := st.Insert(ctx, v.(map[string]any))
 	if err != nil {
-		return nil, fail(err)
+		return nil, fail(&StoreError{err})
 	}
 	rec := merge(out, nil)
 	for _, name := range sortedKeys(f.Capture) {

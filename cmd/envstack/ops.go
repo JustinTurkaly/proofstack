@@ -141,8 +141,12 @@ func (a *app) down(args []string) error {
 		return err
 	}
 	if !*keep {
-		// The Postgres copies went with the volumes.
+		// The Postgres copies went with the volumes, and so did the
+		// records the factory state names.
 		if err := points.RemoveAll(t.inst.Path()); err != nil {
+			return err
+		}
+		if err := t.inst.Remove(recordsFile); err != nil {
 			return err
 		}
 	}

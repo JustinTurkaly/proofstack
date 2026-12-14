@@ -141,6 +141,9 @@ func parseGen(m map[string]any) (*gen, error) {
 		if !ok1 || !ok2 || lo > hi {
 			return nil, errors.New("int takes [MIN, MAX], two whole numbers")
 		}
+		if hi-lo+1 <= 0 {
+			return nil, errors.New("int: the range is too wide; keep MAX - MIN under 9223372036854775807")
+		}
 		g.min, g.max = lo, hi
 	case "ref":
 		s, _ := v.(string)

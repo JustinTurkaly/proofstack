@@ -249,7 +249,10 @@ func (a *app) makeCmd(args []string) error {
 	if b, err := os.ReadFile(inst.Path(recordsFile)); err == nil {
 		d := json.NewDecoder(bytes.NewReader(b))
 		d.UseNumber()
-		_ = d.Decode(st)
+		if err := d.Decode(st); err != nil {
+			return &cliError{Code: exitBadInput, Message: fmt.Sprintf("%s isn't valid: %v", inst.Path(recordsFile), err),
+				Fix: "envstack reset puts the instance back and starts the factory state over"}
+		}
 	}
 	m := factory.New(lib, func(ctx context.Context, n string) (store.Store, error) { return store.Open(ctx, comps, n) },
 		inst.Dir, seed, now, st)
@@ -328,7 +331,7 @@ func makeNow(flag string, seeded bool) (time.Time, error) {
 	now := time.Now()
 	if seeded {
 		y, mo, d := now.Date()
-		return time.Date(y, mo, d, 0, 0, 0, 0, now.Location()), nil
+		return time.Date(y, mo, d, 0, 0, 0, 0, time.UTC), nil
 	}
 	return now.Truncate(time.Second), nil
 }
@@ -340,7 +343,8 @@ func makeError(err error, inst string, done int) error {
 	var re *store.RefusedError
 	var nf *store.NotFoundError
 	var us *store.UnsupportedError
-	if errors.As(err, &un) || errors.As(err, &re) || errors.As(err, &nf) || errors.As(err, &us) {
+	var se *factory.StoreError
+	if errors.As(err, &se) || errors.As(err, &un) || errors.As(err, &re) || errors.As(err, &nf) || errors.As(err, &us) {
 		ce := storeError(err, inst)
 		if e, ok := ce.(*cliError); ok {
 			e.Message = err.Error()
