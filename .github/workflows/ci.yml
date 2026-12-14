@@ -220,6 +220,19 @@ jobs:
           test "$(jq -r .status out/run-envstack-cli.json)" = passed
           proofstack plan -o out/plan-envstack-cli.html "$d/curl"
 
+      - name: Envstack reads, checks and plans a stack file, tested by Proofstack (HONEY-187)
+        run: |
+          d=examples/envstack-stackfile
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-stackfile "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-stackfile
+          proofstack run -o out/run-envstack-stackfile.json --html out/evidence-envstack-stackfile.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-stackfile.json
+          test "$(jq -r .status out/run-envstack-stackfile.json)" = passed
+          proofstack plan -o out/plan-envstack-stackfile.html "$d/curl"
+
       - name: Conformance, every built-in back end and the example plugin
         run: |
           export PATH="$PATH:$PWD/examples/plugins/pyhttp"

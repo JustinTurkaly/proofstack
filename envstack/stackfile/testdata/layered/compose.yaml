@@ -1,0 +1,45 @@
+# A generic compose file for tests: two stores, a broker with a one-shot
+# init container, and a cache. Envstack reads it and never writes it.
+name: demo
+
+x-health: &health
+  interval: 2s
+  timeout: 3s
+  retries: 30
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: demo
+    ports: ["5432:5432"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+
+  pulsar:
+    image: apachepulsar/pulsar:4.0.4
+    ports:
+      - "6650:6650"
+      - target: 8080
+        published: "${PULSAR_ADMIN_PORT:-8079}"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "bin/pulsar-admin", "brokers", "healthcheck"]
+
+  pulsar-init:
+    image: apachepulsar/pulsar:4.0.4
+    depends_on:
+      pulsar: { condition: service_healthy }
+    restart: "no"
+
+  aerospike:
+    image: aerospike/aerospike-server:7.2
+    ports: ["3000"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "asinfo", "-v", "status"]
+
+  app:
+    build: .
+    ports: ["8081:8081"]

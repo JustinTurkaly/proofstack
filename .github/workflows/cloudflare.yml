@@ -149,11 +149,15 @@ jobs:
           # envstack's command line, tested by Proofstack (HONEY-186)
           proofstack plan -o out/plan-envstack-cli.html examples/envstack-cli/curl
           proofstack run -o out/run-envstack-cli.json --html out/evidence-envstack-cli.html --commit "$COMMIT" examples/envstack-cli/curl || code=$?
+          # envstack reading, checking and planning a stack file (HONEY-187)
+          proofstack plan -o out/plan-envstack-stackfile.html examples/envstack-stackfile/curl
+          proofstack run -o out/run-envstack-stackfile.json --html out/evidence-envstack-stackfile.html --commit "$COMMIT" examples/envstack-stackfile/curl || code=$?
           # The JSON names each page's path in the site, for the links.
           # One publish per ticket, each with its own index page.
           proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html "${recording[@]}" | tee out/published.json
           proofstack --json publish --site _site --base-url "" out/plan-cli-steps.html out/evidence-cli-steps.html | tee out/published-cli-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-cli.html out/evidence-envstack-cli.html | tee out/published-envstack-cli.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-stackfile.html out/evidence-envstack-stackfile.html | tee out/published-envstack-stackfile.json
           # every spec format by every test format, at /formats/
           rm -rf _site/formats
           PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1
@@ -209,7 +213,7 @@ jobs:
             echo "<!-- proofstack-pages -->"
             echo "### Proofstack pages"
             echo
-            for f in out/published.json out/published-cli-steps.json out/published-envstack-cli.json; do
+            for f in out/published.json out/published-cli-steps.json out/published-envstack-cli.json out/published-envstack-stackfile.json; do
               jq -r --arg site "$SITE" '.ticket as $t | .pages[] | select(.kind != "recording") | "- **\($t) \(.kind)**: \($site)/\(.url)"' "$f"
               echo "- **$(jq -r .ticket "$f") ticket index**: $SITE/$(jq -r .index "$f")"
             done

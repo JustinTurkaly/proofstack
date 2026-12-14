@@ -93,7 +93,7 @@
           "cli": {
             "command": "envstack",
             "args": [
-              "up",
+              "down",
               "--json"
             ]
           },

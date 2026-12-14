@@ -1,0 +1,204 @@
+{
+  "stack": "demo",
+  "instance": "main",
+  "project": "demo-main",
+  "mode": "layered",
+  "compose": [
+    "compose.yaml"
+  ],
+  "dependencies": [
+    {
+      "name": "aerospike",
+      "mode": "real",
+      "wait": "healthy",
+      "url": "127.0.0.1:<picked at start>",
+      "ports": {
+        "3000": 0
+      }
+    },
+    {
+      "name": "platforms",
+      "mode": "mock",
+      "wait": "healthy",
+      "url": "http://127.0.0.1:40001",
+      "ports": {
+        "8080": 40001
+      }
+    },
+    {
+      "name": "postgres",
+      "mode": "real",
+      "wait": "healthy",
+      "url": "postgres://postgres:••••@127.0.0.1:5432",
+      "ports": {
+        "5432": 5432
+      }
+    },
+    {
+      "name": "pulsar",
+      "mode": "real",
+      "wait": "healthy",
+      "url": "pulsar://127.0.0.1:6650",
+      "admin_url": "http://127.0.0.1:8079",
+      "ports": {
+        "6650": 6650,
+        "8080": 8079
+      }
+    },
+    {
+      "name": "pulsar-init",
+      "mode": "real",
+      "wait": "completed"
+    }
+  ],
+  "services": [
+    {
+      "name": "console",
+      "step": 1,
+      "mode": "real",
+      "build": "./cmd/console",
+      "command": [
+        ".envstack/main/bin/console"
+      ],
+      "dir": ".",
+      "port": 8081,
+      "port_fixed": true,
+      "url": "http://127.0.0.1:8081",
+      "needs": [
+        "aerospike",
+        "postgres",
+        "pulsar-init"
+      ],
+      "env": {
+        "ADDR": ":8081",
+        "DATABASE_URL": "postgres://postgres:••••@127.0.0.1:5432/console?sslmode=disable",
+        "SEED_ADMIN_TOKEN": "••••"
+      },
+      "ready": {
+        "http": "http://127.0.0.1:8081/healthz",
+        "interval": "500ms",
+        "timeout": "30s"
+      },
+      "config": {
+        "from": "config/local.yaml",
+        "pass": {
+          "env": "CONFIG_FILE"
+        },
+        "set": {
+          "aerospike.hosts": [
+            "127.0.0.1:<picked at start>"
+          ],
+          "http.addr": ":8081"
+        }
+      }
+    },
+    {
+      "name": "integration",
+      "step": 1,
+      "mode": "real",
+      "build": "./cmd/integration",
+      "command": [
+        ".envstack/main/bin/integration"
+      ],
+      "dir": ".",
+      "port": 40002,
+      "port_fixed": false,
+      "url": "http://127.0.0.1:40002",
+      "needs": [
+        "platforms",
+        "postgres",
+        "pulsar-init"
+      ],
+      "env": {
+        "PLATFORMS_URL": "http://127.0.0.1:40001",
+        "PULSAR_ADMIN_URL": "http://127.0.0.1:8079"
+      },
+      "ready": {
+        "http": "http://127.0.0.1:40002/healthz",
+        "interval": "500ms",
+        "timeout": "60s"
+      }
+    },
+    {
+      "name": "platformsim",
+      "step": 1,
+      "mode": "real",
+      "build": "./cmd/platformsim",
+      "command": [
+        ".envstack/main/bin/platformsim"
+      ],
+      "dir": ".",
+      "port": 40003,
+      "port_fixed": false,
+      "url": "http://127.0.0.1:40003",
+      "needs": [],
+      "env": {
+        "ADDR": ":40003"
+      },
+      "ready": {
+        "http": "http://127.0.0.1:40003/healthz",
+        "interval": "500ms",
+        "timeout": "60s"
+      }
+    },
+    {
+      "name": "web",
+      "step": 2,
+      "mode": "real",
+      "command": [
+        "node",
+        "server.js",
+        "--port",
+        "40004"
+      ],
+      "dir": ".",
+      "build_first": {
+        "dir": "web/app",
+        "run": "npm ci && npm run build"
+      },
+      "port": 40004,
+      "port_fixed": false,
+      "url": "http://127.0.0.1:40004",
+      "needs": [
+        "console"
+      ],
+      "env": {
+        "CONSOLE_URL": "http://127.0.0.1:8081"
+      },
+      "ready": {
+        "tcp": true,
+        "interval": "500ms",
+        "timeout": "60s"
+      }
+    }
+  ],
+  "surfaces": [
+    {
+      "name": "console-api",
+      "url": "http://127.0.0.1:8081",
+      "checks": [
+        {
+          "hurl": "tests/smoke/console.hurl"
+        }
+      ]
+    },
+    {
+      "name": "ui",
+      "url": "http://127.0.0.1:40004",
+      "checks": [
+        {
+          "http": "GET /",
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    }
+  ],
+  "outputs": {
+    "base_url": "http://127.0.0.1:40004",
+    "console_url": "http://127.0.0.1:8081",
+    "database_url": "postgres://postgres:••••@127.0.0.1:5432"
+  },
+  "warnings": []
+}

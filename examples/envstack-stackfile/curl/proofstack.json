@@ -1,0 +1,5 @@
+{
+  "title": "Envstack reads, checks and plans a stack file",
+  "ticket": "HONEY-187",
+  "spec": "examples/envstack-stackfile/spec.md"
+}
