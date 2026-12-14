@@ -41,7 +41,16 @@ type Schema struct {
 	Key        []string `json:"key"`
 	Fields     []*Field `json:"fields"`
 	References []*Ref   `json:"references"`
-	Note       string   `json:"note,omitempty"`
+	// Checks are the table's checks over more than one field; a check on
+	// one field is that field's Check.
+	Checks []*TableCheck `json:"checks,omitempty"`
+	Note   string        `json:"note,omitempty"`
+}
+
+// TableCheck is a check over several fields.
+type TableCheck struct {
+	Fields []string `json:"fields"`
+	Check  string   `json:"check"`
 }
 
 // Field is one field of a store.

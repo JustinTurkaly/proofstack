@@ -142,8 +142,18 @@ func (s *pulsarStore) Insert(ctx context.Context, rec Record) (Record, error) {
 	if status >= 300 && status != http.StatusConflict {
 		return nil, s.statusErr(fmt.Sprintf("making topic %s", s.topic), status, body)
 	}
-	status, body, err = s.adminCall(ctx, http.MethodPost, "/topics/persistent/"+s.path,
-		map[string]any{"producerName": "envstack", "messages": []any{msg}})
+	req := map[string]any{"producerName": "envstack", "messages": []any{msg}}
+	// A topic with a registered schema takes messages under that schema;
+	// without its version the REST producer offers a string schema, which
+	// the broker refuses.
+	if st, sb, err := s.adminCall(ctx, http.MethodGet, "/admin/v2/schemas/"+s.path+"/schema", nil); err == nil && st < 300 {
+		if m, ok := sb.(map[string]any); ok {
+			if v, ok := m["version"].(float64); ok {
+				req["schemaVersion"] = int64(v)
+			}
+		}
+	}
+	status, body, err = s.adminCall(ctx, http.MethodPost, "/topics/persistent/"+s.path, req)
 	if err != nil {
 		return nil, err
 	}

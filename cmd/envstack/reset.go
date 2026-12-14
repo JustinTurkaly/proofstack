@@ -88,12 +88,12 @@ func (a *app) data(args []string) error {
 		return a.loadCmd(rest)
 	case "datasets":
 		return a.datasetsCmd(rest)
-	case "infer", "lint":
-		ticket := "HONEY-208 (infer and lint)"
-		return &cliError{Code: exitBadInput, Message: "envstack data " + sub + " isn't built yet; it comes in " + ticket,
-			Fix: "for now envstack data make FACTORY makes records one factory at a time"}
+	case "infer":
+		return a.inferCmd(rest)
+	case "lint":
+		return a.lintCmd(rest)
 	default:
-		return badInput("run envstack data stores, schema, insert, clear, factories, make, datasets, load, snapshot or restore", "unknown data subcommand %q", sub)
+		return badInput("run envstack data stores, schema, insert, clear, factories, make, datasets, load, infer, lint, snapshot or restore", "unknown data subcommand %q", sub)
 	}
 	var name string
 	var flagsOnly []string

@@ -204,7 +204,23 @@ func (s *pgStore) schema(ctx context.Context, c *pgx.Conn) (*Schema, error) {
 			}
 		}
 	}
-	return sc, checks.Err()
+	if err := checks.Err(); err != nil {
+		return nil, err
+	}
+	multi, err := c.Query(ctx, `SELECT (SELECT array_agg(a.attname::text ORDER BY a.attnum) FROM pg_attribute a
+			WHERE a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)), pg_get_constraintdef(c.oid)
+		FROM pg_constraint c WHERE c.conrelid = $1::regclass AND c.contype = 'c' AND array_length(c.conkey, 1) > 1 ORDER BY c.conname`, s.rel)
+	if err != nil {
+		return nil, err
+	}
+	for multi.Next() {
+		tc := &TableCheck{}
+		if err := multi.Scan(&tc.Fields, &tc.Check); err != nil {
+			return nil, err
+		}
+		sc.Checks = append(sc.Checks, tc)
+	}
+	return sc, multi.Err()
 }
 
 func (s *pgStore) Insert(ctx context.Context, rec Record) (Record, error) {

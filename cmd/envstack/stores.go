@@ -10,7 +10,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/JustinTurkaly/proofstack/envstack/health"
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 	"github.com/JustinTurkaly/proofstack/envstack/store"
 )
@@ -89,14 +88,10 @@ func (a *app) storeCmd(sub string, args []string) error {
 		part, _, _ = strings.Cut(pos[0], ".")
 	}
 	for _, d := range c.s.report.Dependencies {
-		if d.State == health.Healthy || (sub != "stores" && d.Name != part) {
+		if usable(d) || (sub != "stores" && d.Name != part) {
 			continue
 		}
-		why := d.Actual
-		if why == "" {
-			why = d.State
-		}
-		return storeError(&store.UnreachableError{Store: d.Name, Err: fmt.Errorf("%s isn't healthy (%s)", d.Name, why)}, inst)
+		return storeError(&store.UnreachableError{Store: d.Name, Err: fmt.Errorf("%s isn't healthy (%s)", d.Name, why(d))}, inst)
 	}
 
 	if sub == "stores" {
