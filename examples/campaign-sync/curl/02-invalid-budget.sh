@@ -8,12 +8,12 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-2.1 Send a negative budget
-# plan: {"id":"SC-2.1","kind":"http","name":"Send a negative budget","request":{"method":"POST","url":"{{base_url}}/v1/campaign-syncs","headers":[{"name":"Authorization","value":"Bearer {{api_token}}"},{"name":"Content-Type","value":"application/json"}],"body":{"json":{"advertiser_id":"{{advertiser_id}}","partner":"acme-ads","campaign":{"name":"Bad Budget","daily_budget_cents":-100}}}},"expect":[{"subject":"status","op":"equals","value":422},{"subject":"json","path":"$.error.field","op":"equals","value":"daily_budget_cents"},{"subject":"json","path":"$.error.message","op":"contains","value":"greater than 0"}]}
+# plan: {"id":"SC-2.1","kind":"http","name":"Send a negative budget","request":{"method":"POST","url":"{{base_url}}/v1/campaign-syncs","headers":[{"name":"Authorization","value":"Bearer {{api_token}}"},{"name":"Content-Type","value":"application/json"}],"body":{"json":{"advertiser_id":"{{advertiser_id}}","partner":"example-ads","campaign":{"name":"Bad Budget","daily_budget_cents":-100}}}},"expect":[{"subject":"status","op":"equals","value":422},{"subject":"json","path":"$.error.field","op":"equals","value":"daily_budget_cents"},{"subject":"json","path":"$.error.message","op":"contains","value":"greater than 0"}]}
 step_1() {
 	ps_request 'POST' '{{base_url}}/v1/campaign-syncs' \
 		--header 'Authorization: Bearer {{api_token}}' \
 		--header 'Content-Type: application/json' \
-		--json '{"advertiser_id":"{{advertiser_id}}","partner":"acme-ads","campaign":{"name":"Bad Budget","daily_budget_cents":-100}}'
+		--json '{"advertiser_id":"{{advertiser_id}}","partner":"example-ads","campaign":{"name":"Bad Budget","daily_budget_cents":-100}}'
 	[ "${1:-}" != request ] || return 0
 	ps_expect status '' equals '422'
 	ps_expect json '.error.field' equals '"daily_budget_cents"'

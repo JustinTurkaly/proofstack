@@ -8,12 +8,12 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-1.1 Create a sync job
-# plan: {"id":"SC-1.1","kind":"http","name":"Create a sync job","request":{"method":"POST","url":"{{base_url}}/v1/campaign-syncs","headers":[{"name":"Authorization","value":"Bearer {{api_token}}"},{"name":"Content-Type","value":"application/json"}],"body":{"json":{"advertiser_id":"{{advertiser_id}}","partner":"acme-ads","campaign":{"name":"Holiday Promo","daily_budget_cents":50000,"start_date":"2026-12-15"}}}},"expect":[{"subject":"status","op":"equals","value":202},{"subject":"json","path":"$.state","op":"equals","value":"QUEUED"},{"subject":"header","name":"Location","op":"exists"}],"capture":[{"name":"job_id","subject":"json","path":"$.job_id"}]}
+# plan: {"id":"SC-1.1","kind":"http","name":"Create a sync job","request":{"method":"POST","url":"{{base_url}}/v1/campaign-syncs","headers":[{"name":"Authorization","value":"Bearer {{api_token}}"},{"name":"Content-Type","value":"application/json"}],"body":{"json":{"advertiser_id":"{{advertiser_id}}","partner":"example-ads","campaign":{"name":"Holiday Promo","daily_budget_cents":50000,"start_date":"2026-12-15"}}}},"expect":[{"subject":"status","op":"equals","value":202},{"subject":"json","path":"$.state","op":"equals","value":"QUEUED"},{"subject":"header","name":"Location","op":"exists"}],"capture":[{"name":"job_id","subject":"json","path":"$.job_id"}]}
 step_1() {
 	ps_request 'POST' '{{base_url}}/v1/campaign-syncs' \
 		--header 'Authorization: Bearer {{api_token}}' \
 		--header 'Content-Type: application/json' \
-		--json '{"advertiser_id":"{{advertiser_id}}","partner":"acme-ads","campaign":{"name":"Holiday Promo","daily_budget_cents":50000,"start_date":"2026-12-15"}}'
+		--json '{"advertiser_id":"{{advertiser_id}}","partner":"example-ads","campaign":{"name":"Holiday Promo","daily_budget_cents":50000,"start_date":"2026-12-15"}}'
 	ps_capture 'job_id' json '.job_id'
 	[ "${1:-}" != request ] || return 0
 	ps_expect status '' equals '202'

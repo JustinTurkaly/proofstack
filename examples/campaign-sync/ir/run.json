@@ -60,7 +60,7 @@
           ],
           "response": {
             "status": 202,
-            "body": "{\"job_id\":\"job_0001\",\"state\":\"QUEUED\",\"partner\":\"acme-ads\"}"
+            "body": "{\"job_id\":\"job_0001\",\"state\":\"QUEUED\",\"partner\":\"example-ads\"}"
           }
         },
         {

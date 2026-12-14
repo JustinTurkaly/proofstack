@@ -8,7 +8,7 @@ Authorization: Bearer {{api_token}}
 Content-Type: application/json
 {
   "advertiser_id": "{{advertiser_id}}",
-  "partner": "acme-ads",
+  "partner": "example-ads",
   "campaign": {
     "name": "Bad Budget",
     "daily_budget_cents": -100
