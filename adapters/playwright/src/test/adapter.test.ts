@@ -8,7 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { emit } from '../emit';
 import { parse } from '../parse';
-import { Plan, Scenario } from '../plan';
+import { CAPS, Plan, Scenario } from '../plan';
 import { TestOut } from '../results';
 import { ARTIFACTS, received, report, scenarioResult } from '../run';
 
@@ -92,6 +92,12 @@ test('code the parser cannot type is kept as native code', () => {
   assert.match(steps[1].native?.code ?? '', /mouse\.wheel/);
   assert.equal(steps[3].kind, 'ui');
   assert.deepEqual(steps[3].expect, [{ subject: 'native', op: 'native', raw: 'await expect.soft(page).toHaveTitle(/Shop/);' }]);
+});
+
+test('caps claim the native code parse keeps, so lint passes hand-written specs', () => {
+  assert.ok(CAPS.kinds.includes('native'));
+  assert.ok(CAPS.subjects.includes('native'));
+  assert.ok(CAPS.ops.includes('native'));
 });
 
 test('steps it cannot write are reported, and their scenario left out', () => {
