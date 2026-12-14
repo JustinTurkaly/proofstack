@@ -79,6 +79,7 @@
       ],
       "env": {
         "ADDR": ":8081",
+        "CONFIG_FILE": ".envstack/main/config/console/local.yaml",
         "DATABASE_URL": "postgres://postgres:••••@127.0.0.1:5432/console?sslmode=disable",
         "SEED_ADMIN_TOKEN": "••••"
       },
@@ -89,6 +90,7 @@
       },
       "config": {
         "from": "config/local.yaml",
+        "out": ".envstack/main/config/console/local.yaml",
         "pass": {
           "env": "CONFIG_FILE"
         },

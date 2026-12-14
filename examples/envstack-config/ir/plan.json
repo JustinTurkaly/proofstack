@@ -1,0 +1,518 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack writes each service's config file for the instance",
+  "ticket": "HONEY-218",
+  "spec": "examples/envstack-config/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "The console gets its own config file and the committed one stays",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3",
+        "REQ-4",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the console-only profile as instance cfgdemo",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-config/stack/envstack.yaml",
+              "--instance",
+              "cfgdemo",
+              "--profile",
+              "console-only"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment",
+              "value": "profile console-only"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "stubbed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].name",
+              "value": "platforms"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "console"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Ask the console for the config it read",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "exec",
+              "--file",
+              "examples/envstack-config/stack/envstack.yaml",
+              "--instance",
+              "cfgdemo",
+              "--",
+              "sh",
+              "-c",
+              "curl -fsS \"$PROOFSTACK_VAR_console_url/config\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": ".envstack/cfgdemo/config/console/console.yaml"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"cache\":\"off\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"cache_addr\":\"localhost:6379\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"platforms_url\":\"http://127.0.0.1:"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Show the console's config file and its diff",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "config",
+              "show",
+              "console",
+              "--diff",
+              "--json",
+              "--file",
+              "examples/envstack-config/stack/envstack.yaml",
+              "--instance",
+              "cfgdemo"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.service",
+              "value": "console"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.from",
+              "value": "config/console.yaml"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.file",
+              "value": ".envstack/cfgdemo/config/console/console.yaml"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.generated",
+              "value": "# Written by envstack for stack config, instance cfgdemo (profile console-only)."
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.generated",
+              "value": "addr: \"127.0.0.1:"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.generated",
+              "value": "# the address it listens on"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.diff",
+              "value": "-  url: \"https://platforms.example.invalid\""
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.diff",
+              "value": "+  url: \"http://127.0.0.1:"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "cli",
+          "name": "Read the committed config file",
+          "cli": {
+            "command": "cat",
+            "args": [
+              "examples/envstack-config/stack/config/console.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "addr: \"127.0.0.1:8080\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "enabled: true"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "platforms.example.invalid"
+            },
+            {
+              "subject": "stdout",
+              "op": "starts_with",
+              "value": "# Console settings for a laptop."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "The full profile gives the real cache and runs the worker from its own folder",
+      "covers": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Start the full profile on instance cfgdemo",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-config/stack/envstack.yaml",
+              "--instance",
+              "cfgdemo",
+              "--profile",
+              "full"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment",
+              "value": "profile full"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "cache"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].mode",
+              "value": "real"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "console"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].name",
+              "value": "worker"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Ask the console and the worker for the config they read",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "exec",
+              "--file",
+              "examples/envstack-config/stack/envstack.yaml",
+              "--instance",
+              "cfgdemo",
+              "--",
+              "sh",
+              "-c",
+              "curl -fsS \"$PROOFSTACK_VAR_console_url/config\"; curl -fsS \"$PROOFSTACK_VAR_worker_url/config\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"cache\":\"ok\",\"cache_addr\":\"redis://127.0.0.1:"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": ".envstack/cfgdemo/run/worker/config/worker.yaml"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"name\":\"worker\""
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Stop instance cfgdemo",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-config/stack/envstack.yaml",
+              "--instance",
+              "cfgdemo"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A renamed key warns and a file that isn't YAML is refused",
+      "covers": [
+        "REQ-6",
+        "REQ-7",
+        "REQ-8"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Plan a stack whose console sets a key its file doesn't have",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "plan",
+              "--json",
+              "--file",
+              "examples/envstack-config/stack/renamed-key.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.warnings[0].path",
+              "value": "$.services.console.config.set.http.listen"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.warnings[0].message",
+              "value": "sets http.listen, which config/console.yaml doesn't have"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Plan a stack whose console config is JSON",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "plan",
+              "--json",
+              "--file",
+              "examples/envstack-config/stack/bad-format.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.code",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "Envstack writes only .yaml and .yml config files"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Show the console's config on an instance that never started",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "config",
+              "show",
+              "console",
+              "--json",
+              "--file",
+              "examples/envstack-config/stack/envstack.yaml",
+              "--instance",
+              "never"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.message",
+              "value": "console has no config file on instance never yet"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "run envstack up --instance never"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

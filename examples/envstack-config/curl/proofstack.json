@@ -1,0 +1,5 @@
+{
+  "title": "Envstack writes each service's config file for the instance",
+  "ticket": "HONEY-218",
+  "spec": "examples/envstack-config/spec.md"
+}

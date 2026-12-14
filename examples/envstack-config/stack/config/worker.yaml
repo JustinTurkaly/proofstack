@@ -1,0 +1,8 @@
+# Worker settings. The worker reads ./config/worker.yaml from the folder
+# it runs in.
+name: worker
+http:
+  addr: "127.0.0.1:8090"
+cache:
+  enabled: true
+  addr: "localhost:6379"

@@ -95,16 +95,24 @@ type PlannedService struct {
 	Env        map[string]string `json:"env"`
 	// Unset are env keys left out because they point at a part that has
 	// no address here, like a stub that only sets config keys.
-	Unset  []string       `json:"unset,omitempty"`
-	Ready  Check          `json:"ready"`
-	Config *PlannedConfig `json:"config,omitempty"`
+	Unset []string `json:"unset,omitempty"`
+	Ready Check    `json:"ready"`
+	// ReadyDir is where the ready command runs when it isn't Dir: a
+	// service run from its own folder is still checked from its own.
+	ReadyDir string         `json:"ready_dir,omitempty"`
+	Config   *PlannedConfig `json:"config,omitempty"`
 }
 
 // PlannedConfig is a config file Envstack writes for a service.
 type PlannedConfig struct {
 	From string         `json:"from"` // the repo's file it starts from
+	Out  string         `json:"out"`  // the file Envstack writes, from the stack file's folder
 	Pass map[string]any `json:"pass"`
 	Set  map[string]any `json:"set"`
+	// Kept are keys left at their committed value because they point at
+	// a part with no address here.
+	Kept   []string `json:"kept,omitempty"`
+	Header string   `json:"-"`
 }
 
 // PlannedSurface is a surface with its url resolved.
@@ -314,6 +322,11 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 			if ps.Config, err = r.config(n, s.Config); err != nil {
 				return nil, err
 			}
+			ws, err := f.placeConfig(r, n, ps, o)
+			if err != nil {
+				return nil, err
+			}
+			p.Warnings = append(p.Warnings, ws...)
 		}
 		p.Services = append(p.Services, ps)
 	}
@@ -574,6 +587,7 @@ func (r *resolver) config(self string, raw json.RawMessage) (*PlannedConfig, err
 		var na *noAddressError
 		if errors.As(err, &na) {
 			delete(pc.Set, k) // the committed value stays: nothing runs there
+			pc.Kept = append(pc.Kept, k)
 			continue
 		}
 		if err != nil {
