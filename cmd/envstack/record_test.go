@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/JustinTurkaly/proofstack/envstack/health"
 )
 
 func TestDataHash(t *testing.T) {
@@ -34,5 +36,14 @@ func TestDataHash(t *testing.T) {
 	write("envstack/datasets/small.yaml", "name: small\ncount: 2\n")
 	if c := dataHash(dir); c == a {
 		t.Error("a changed dataset kept the same hash")
+	}
+}
+
+func TestIsHealth(t *testing.T) {
+	if isHealth(nil) || isHealth(&health.Report{}) {
+		t.Error("a nil or partial report counts as health")
+	}
+	if !isHealth(&health.Report{Schema: health.SchemaID}) {
+		t.Error("a whole health report doesn't count")
 	}
 }

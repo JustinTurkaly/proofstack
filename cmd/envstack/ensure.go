@@ -145,7 +145,7 @@ func (a *app) ensure(args []string) error {
 	case dataset != "" && loadedDataset(inst) != dataset:
 		a.progress("loading dataset %s", dataset)
 		rep, err := a.sub("data load", append([]string{dataset}, common...))
-		if rep.Report != nil {
+		if isHealth(rep.Report) {
 			doc.Report = rep.Report
 		}
 		if err != nil {
@@ -154,7 +154,7 @@ func (a *app) ensure(args []string) error {
 		doc.Data = "loaded"
 	case st != nil && points.Exists(inst.Path(), points.Default):
 		rep, err := a.sub("reset", common)
-		if rep.Report != nil {
+		if isHealth(rep.Report) {
 			doc.Report = rep.Report
 		}
 		if err != nil {
@@ -323,4 +323,10 @@ func failing(r *health.Report) []string {
 		return bad
 	}
 	return waiting
+}
+
+// isHealth says a sub-command's report is a whole health report, not a
+// data load's or reset's own result that happens to list services.
+func isHealth(r *health.Report) bool {
+	return r != nil && r.Schema != ""
 }
