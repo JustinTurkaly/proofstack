@@ -96,6 +96,7 @@ func ReadPlan(dir string) (*plan.Plan, error) {
 		}
 		p.Scenarios = append(p.Scenarios, *sc)
 	}
+	m.ApplyRequires(p)
 	return p, nil
 }
 

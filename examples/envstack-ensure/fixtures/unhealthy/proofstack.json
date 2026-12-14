@@ -1,0 +1,9 @@
+{
+  "title": "A plan whose environment never gets healthy",
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ]
+  }
+}

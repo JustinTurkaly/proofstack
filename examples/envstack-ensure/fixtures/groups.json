@@ -1,0 +1,105 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Three scenarios in two environments",
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  },
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "G-1",
+      "title": "Two notes",
+      "steps": [
+        {
+          "id": "G-1.1",
+          "kind": "http",
+          "name": "Count the notes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G-2",
+      "title": "Five notes",
+      "requires": {
+        "dataset": "five"
+      },
+      "steps": [
+        {
+          "id": "G-2.1",
+          "kind": "http",
+          "name": "Count the notes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G-3",
+      "title": "Two notes again",
+      "steps": [
+        {
+          "id": "G-3.1",
+          "kind": "http",
+          "name": "Count the notes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

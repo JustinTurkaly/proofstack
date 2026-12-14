@@ -96,7 +96,9 @@ type folderRun struct {
 
 // recordDir, when set, asks a back end that can to take a screenshot after
 // each browser step, into that folder (see record.ReadShots).
-func runFolder(dir, varsFile, commit, recordDir string) (*folderRun, error) {
+// vars set or override variables, such as the outputs envstack ensure
+// printed.
+func runFolder(dir, varsFile, commit, recordDir string, vars map[string]string) (*folderRun, error) {
 	format, err := folderFormat(dir)
 	if err != nil {
 		return nil, err
@@ -104,11 +106,11 @@ func runFolder(dir, varsFile, commit, recordDir string) (*folderRun, error) {
 	switch format {
 	case "hurl":
 	case "curl":
-		return runCurl(dir, varsFile, commit)
+		return runCurl(dir, varsFile, commit, vars)
 	default:
-		return runPlugin(dir, format, varsFile, commit, recordDir)
+		return runPlugin(dir, format, varsFile, commit, recordDir, vars)
 	}
-	res, err := hurl.Run(context.Background(), dir, hurl.RunOptions{VarsFile: varsFile, Commit: commit})
+	res, err := hurl.Run(context.Background(), dir, hurl.RunOptions{VarsFile: varsFile, Commit: commit, Vars: vars})
 	if err != nil {
 		return nil, err
 	}
@@ -124,8 +126,8 @@ func runFolder(dir, varsFile, commit, recordDir string) (*folderRun, error) {
 	return out, nil
 }
 
-func runCurl(dir, varsFile, commit string) (*folderRun, error) {
-	res, err := curl.Run(context.Background(), dir, curl.RunOptions{VarsFile: varsFile, Commit: commit})
+func runCurl(dir, varsFile, commit string, vars map[string]string) (*folderRun, error) {
+	res, err := curl.Run(context.Background(), dir, curl.RunOptions{VarsFile: varsFile, Commit: commit, Vars: vars})
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +148,7 @@ func runCurl(dir, varsFile, commit string) (*folderRun, error) {
 // runPlugin runs a plugin's folder. Proofstack resolves the variables the
 // same way as for the built-ins, and masks the secret ones in the report,
 // since the plugin is not told which are secret.
-func runPlugin(dir, format, varsFile, commit, recordDir string) (*folderRun, error) {
+func runPlugin(dir, format, varsFile, commit, recordDir string, extra map[string]string) (*folderRun, error) {
 	b, err := testFormat(format)
 	if err != nil {
 		return nil, err
@@ -158,7 +160,7 @@ func runPlugin(dir, format, varsFile, commit, recordDir string) (*folderRun, err
 	if varsFile == "" {
 		varsFile = plan.VarsFile(dir)
 	}
-	vars, err := plan.ResolveVars(p, varsFile, nil, run.SecretName)
+	vars, err := plan.ResolveVars(p, varsFile, extra, run.SecretName)
 	if err != nil {
 		return nil, err
 	}

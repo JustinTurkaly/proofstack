@@ -1,0 +1,39 @@
+# The notes stack with the prices mock pointed at a folder that is not
+# there, so an environment that mocks prices is never healthy.
+# (Copied from envstack.yaml for the HONEY-211 plan.)
+version: 1
+name: notes
+compose: compose.yaml
+
+dependencies:
+  db:
+    url: postgres://notes:notes@${host}:${port.5432}/notes?sslmode=disable
+
+services:
+  api:
+    go: ./cmd/notesapp
+    needs: [db, prices]
+    env:
+      ROLE: api
+      ADDR: 127.0.0.1:${port}
+      DB_URL: ${db.url}
+      PRICES_URL: ${prices.url}
+    ready: { http: GET /status, timeout: 30s }
+  prices:
+    go: ./cmd/notesapp
+    env: { ROLE: prices, ADDR: "127.0.0.1:${port}" }
+    ready: { http: GET /price }
+    mock: { wiremock: mocks/gone }
+
+surfaces:
+  api:
+    url: ${api.url}
+    checks:
+      - http: GET /status
+        expect: { status: 200, body_contains: db ok }
+
+data:
+  default: two
+
+outputs:
+  api_url: ${api.url}

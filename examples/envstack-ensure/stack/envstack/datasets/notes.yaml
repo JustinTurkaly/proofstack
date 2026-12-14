@@ -1,0 +1,11 @@
+# Two scenes: the default two notes, and five for a test that pages.
+two:
+  description: Two notes.
+  make:
+    first: note
+    second: note
+
+five:
+  description: Five notes.
+  make:
+    note: { note: [], count: 5 }

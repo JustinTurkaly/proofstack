@@ -88,9 +88,10 @@ Envstack starts a repo's running environment from one stack file and proves it h
 - **Config written for you:** each service gets its own config file pointing at what's running; the committed one never changes (`config show NAME --diff`).
 - **Side by side:** `--ports auto` gives every part a free port, so parallel agents don't collide.
 - **Fast resets and data:** `envstack reset` puts every store back to the point saved once the stack was healthy, with no restart; `data snapshot`, `data restore`, `data insert` and `data schema` work the same way across stores.
-- **Proofstack's partner:** `envstack exec -- proofstack run ...` passes the stack's outputs to the plan as variables, with pinned tools such as Hurl first on `PATH`.
+- **Seed data:** factories and datasets in YAML make records in every store; `data infer` drafts factories from the live schemas and `data lint` checks them.
+- **Proofstack's partner:** a plan that declares `requires` is brought up by `proofstack run` itself, through `envstack ensure`, and gets the stack's outputs as variables. `envstack exec -- proofstack run ...` does the same for any plan, with pinned tools such as Hurl first on `PATH`.
 
-Coming next: seed-data factories and datasets, `envstack ensure` for plans that declare what they need, and a generated Compose file. The design and milestones are in [docs/envstack/design.md](docs/envstack/design.md).
+Coming next: the seed step in plans, the environment on the evidence page, and a generated Compose file. The design and milestones are in [docs/envstack/design.md](docs/envstack/design.md).
 
 ## For agents
 

@@ -28,6 +28,9 @@ type Plan struct {
 	Spec   string  `json:"spec,omitempty"` // path of the spec it was planned from
 	Target *Target `json:"target,omitempty"`
 	Vars   []Var   `json:"vars,omitempty"`
+	// Requires is the environment the plan runs in. proofstack run asks
+	// Envstack to bring it up before the first step.
+	Requires *Requires `json:"requires,omitempty"`
 	// Blocks are named setup steps that scenarios share (see Expand).
 	Blocks    []Block    `json:"blocks,omitempty"`
 	Scenarios []Scenario `json:"scenarios"`
@@ -59,8 +62,64 @@ type Scenario struct {
 	Critical bool    `json:"critical,omitempty"`
 	Source   *Source `json:"source,omitempty"`
 	// Setup names the setup blocks that run, in order, before Steps.
-	Setup []Use  `json:"setup,omitempty"`
-	Steps []Step `json:"steps"`
+	Setup []Use `json:"setup,omitempty"`
+	// Requires changes the plan's environment for this scenario: its
+	// modes are laid over the plan's, and a dataset replaces the plan's.
+	Requires *Requires `json:"requires,omitempty"`
+	Steps    []Step    `json:"steps"`
+}
+
+// Requires is the environment a plan needs, in the shape Envstack's
+// ensure reads: the services under test, modes that differ from the
+// stack's defaults, the dataset and the surfaces to check.
+type Requires struct {
+	Stack     string            `json:"stack,omitempty"`
+	Profile   string            `json:"profile,omitempty"`
+	UnderTest any               `json:"under_test,omitempty"` // "all" or a list of names
+	Modes     map[string]string `json:"modes,omitempty"`
+	Dataset   string            `json:"dataset,omitempty"`
+	Surfaces  []string          `json:"surfaces,omitempty"`
+}
+
+// For is the environment scenario sc runs in: the plan's, with the
+// scenario's modes laid over it and its dataset in place of the plan's.
+// It's nil when the plan has no requires block.
+func (p *Plan) For(sc *Scenario) *Requires {
+	return MergeRequires(p.Requires, sc.Requires)
+}
+
+// MergeRequires lays a scenario's requires over the plan's.
+func MergeRequires(base, over *Requires) *Requires {
+	if base == nil {
+		if over == nil {
+			return nil
+		}
+		r := *over
+		return &r
+	}
+	r := *base
+	if over == nil {
+		return &r
+	}
+	if len(over.Modes) > 0 {
+		r.Modes = map[string]string{}
+		for k, v := range base.Modes {
+			r.Modes[k] = v
+		}
+		for k, v := range over.Modes {
+			r.Modes[k] = v
+		}
+	}
+	if over.Dataset != "" {
+		r.Dataset = over.Dataset
+	}
+	if over.UnderTest != nil {
+		r.UnderTest = over.UnderTest
+	}
+	if len(over.Surfaces) > 0 {
+		r.Surfaces = over.Surfaces
+	}
+	return &r
 }
 
 // Source points at where a scenario or step lives in a native file.

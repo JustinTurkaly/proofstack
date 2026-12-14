@@ -1,0 +1,68 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "A plan with requires and no envstack",
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  },
+  "scenarios": [
+    {
+      "id": "N-1",
+      "title": "Say hello",
+      "steps": [
+        {
+          "id": "N-1.1",
+          "kind": "cli",
+          "name": "Say hello",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "echo hello"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "hello"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N-2",
+      "title": "Say hello again",
+      "steps": [
+        {
+          "id": "N-2.1",
+          "kind": "cli",
+          "name": "Say hello again",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "echo hello"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

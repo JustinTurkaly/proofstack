@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -275,6 +276,8 @@ func (a *app) run(args []string) error {
 	htmlOut := fs.String("html", "", "also write the evidence page to this file")
 	recordAs := fs.String("record", "", "film a walkthrough of the evidence page as gif, mp4 or png (screenshots)")
 	recordMB := fs.Int("record-max-mb", int(record.DefaultMaxBytes>>20), "largest recording to keep, in MB; a bigger one is made smaller or dropped")
+	stackFile := fs.String("stack", "", "the Envstack stack file for a plan with a requires block (default: envstack's own)")
+	instName := fs.String("instance", "", "the Envstack instance for a plan with a requires block (default: envstack's own)")
 	rf := addReplayFlags(fs)
 	pos, err := a.flags(fs, args)
 	if err != nil {
@@ -289,6 +292,7 @@ func (a *app) run(args []string) error {
 	var res *folderRun
 	var dir string
 	var replayFiles, replayNotes []string
+	var envs []envUsed
 	if len(pos) == 1 && strings.EqualFold(filepath.Ext(pos[0]), ".xml") {
 		// A JUnit report from another tool: read it, there is nothing to run.
 		r, err := junit.ReadFile(pos[0], *commit)
@@ -325,16 +329,26 @@ func (a *app) run(args []string) error {
 			}
 			defer os.RemoveAll(shotsDir)
 		}
-		sessions, err := rf.start(dir, *vars, a.log)
-		if err != nil {
+		// Replay attaches after the environment is up: ensure may start or
+		// restart the services it follows.
+		var sessions []replaySession
+		ready := func() error {
+			var err error
+			sessions, err = rf.start(dir, *vars, a.log)
 			return err
 		}
 		live := term.NewLive(a.log, "", !a.json)
 		if live.Style().On() {
 			live.Wait("running the tests in " + dir)
 		}
-		res, err = runFolder(dir, *vars, *commit, shotsDir)
+		res, envs, err = runWithEnv(dir, runOpts{varsFile: *vars, commit: *commit, recordDir: shotsDir,
+			stackFile: *stackFile, instance: *instName, log: a.log, ready: ready, replay: len(rf.targets) > 0})
 		live.Stop(err == nil && res != nil && res.report != nil && res.report.Status == "passed")
+		var bad *envUnhealthy
+		if errors.As(err, &bad) {
+			// Nothing ran and no replay started, so there is nothing to save.
+			return a.envStopped(bad, envs)
+		}
 		var rp *run.Report
 		var pl *plan.Plan
 		var secrets []string
@@ -378,6 +392,9 @@ func (a *app) run(args []string) error {
 	}
 	failing := failingSteps(r)
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
+	if len(envs) > 0 {
+		doc["environment"] = envs
+	}
 	if len(r.Recordings) > 0 {
 		doc["recordings"] = r.Recordings
 	}

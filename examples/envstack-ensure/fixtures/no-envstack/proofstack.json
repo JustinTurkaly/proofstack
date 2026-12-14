@@ -1,0 +1,10 @@
+{
+  "title": "A plan with requires and no envstack",
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  }
+}

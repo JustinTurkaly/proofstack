@@ -1,0 +1,39 @@
+# The envstack ensure example: an api that reads notes from Postgres and
+# asks a prices service for its source. prices runs real or as a WireMock
+# mock. A plan's requires block says which, and which notes to load.
+version: 1
+name: notes
+compose: compose.yaml
+
+dependencies:
+  db:
+    url: postgres://notes:notes@${host}:${port.5432}/notes?sslmode=disable
+
+services:
+  api:
+    go: ./cmd/notesapp
+    needs: [db, prices]
+    env:
+      ROLE: api
+      ADDR: 127.0.0.1:${port}
+      DB_URL: ${db.url}
+      PRICES_URL: ${prices.url}
+    ready: { http: GET /status, timeout: 30s }
+  prices:
+    go: ./cmd/notesapp
+    env: { ROLE: prices, ADDR: "127.0.0.1:${port}" }
+    ready: { http: GET /price }
+    mock: { wiremock: mocks/prices }
+
+surfaces:
+  api:
+    url: ${api.url}
+    checks:
+      - http: GET /status
+        expect: { status: 200, body_contains: db ok }
+
+data:
+  default: two
+
+outputs:
+  api_url: ${api.url}

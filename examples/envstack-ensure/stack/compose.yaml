@@ -1,0 +1,11 @@
+# The notes example's one store: Postgres. CI brings it up for HONEY-211.
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: notes, POSTGRES_PASSWORD: notes, POSTGRES_DB: notes }
+    ports: ["5432"]
+    volumes: ["./initdb:/docker-entrypoint-initdb.d:ro"]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, notes, -d, notes]
+      interval: 1s
+      retries: 60

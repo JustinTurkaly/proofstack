@@ -100,6 +100,8 @@ func (a *app) dispatch(args []string) error {
 		return a.exec(args)
 	case "health":
 		return a.health(args)
+	case "ensure":
+		return a.ensure(args)
 	case "restart":
 		return a.restart(args)
 	case "reset":
@@ -126,7 +128,6 @@ func (a *app) dispatch(args []string) error {
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
 var planned = map[string]string{
-	"ensure":  "M6 (Proofstack integration)",
 	"compose": "M7 (generated compose file)",
 	"init":    "M8 (skills and v0.1.0)",
 	"lint":    "M8 (skills and v0.1.0)",
@@ -158,6 +159,10 @@ Works now:
                                      --keep-data keeps the volumes and the saved points
   envstack status                    what is running for an instance, every other instance,
                                      and what to run next
+  envstack ensure --requires FILE|JSON
+                                     make the instance match a plan's requires block: start
+                                     what isn't up in that shape, load or reset the dataset,
+                                     print the vars; exits 1 with the health report
   envstack health                    check every part and surface again, restarting nothing;
                                      exits 1 when anything fails
   envstack restart NAME              build and start one host service again, then check it
@@ -199,7 +204,6 @@ Works now:
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M6  ensure
   M7  compose write|eject
   M8  init, lint, mcp
 
