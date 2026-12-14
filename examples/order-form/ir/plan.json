@@ -28,7 +28,7 @@
           "ui": { "action": "select", "target": { "test_id": "size" }, "value": "Large" }
         },
         {
-          "id": "SC-1.4", "kind": "ui", "name": "Send the order",
+          "id": "SC-1.4", "kind": "ui", "name": "Send the order", "critical": true,
           "ui": { "action": "press", "target": { "role": "textbox", "name": "Name" }, "value": "Enter" },
           "expect": [
             { "subject": "element", "path": "[data-testid=\"out\"]", "op": "equals", "value": "Hello Ada (Large)" }

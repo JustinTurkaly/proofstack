@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
@@ -85,9 +87,16 @@ type folderRun struct {
 	report *run.Report
 	plan   *plan.Plan
 	err    error // the run itself could not finish, as a CLI error
+	// shotsDir holds the browser tests' screenshots when the run is
+	// recorded (run --record).
+	shotsDir string
+	// secrets are the secret variables' values, to mask what the tests wrote.
+	secrets []string
 }
 
-func runFolder(dir, varsFile, commit string) (*folderRun, error) {
+// recordDir, when set, asks a back end that can to take a screenshot after
+// each browser step, into that folder (see record.ReadShots).
+func runFolder(dir, varsFile, commit, recordDir string) (*folderRun, error) {
 	format, err := folderFormat(dir)
 	if err != nil {
 		return nil, err
@@ -97,7 +106,7 @@ func runFolder(dir, varsFile, commit string) (*folderRun, error) {
 	case "curl":
 		return runCurl(dir, varsFile, commit)
 	default:
-		return runPlugin(dir, format, varsFile, commit)
+		return runPlugin(dir, format, varsFile, commit, recordDir)
 	}
 	res, err := hurl.Run(context.Background(), dir, hurl.RunOptions{VarsFile: varsFile, Commit: commit})
 	if err != nil {
@@ -137,7 +146,7 @@ func runCurl(dir, varsFile, commit string) (*folderRun, error) {
 // runPlugin runs a plugin's folder. Proofstack resolves the variables the
 // same way as for the built-ins, and masks the secret ones in the report,
 // since the plugin is not told which are secret.
-func runPlugin(dir, format, varsFile, commit string) (*folderRun, error) {
+func runPlugin(dir, format, varsFile, commit, recordDir string) (*folderRun, error) {
 	b, err := testFormat(format)
 	if err != nil {
 		return nil, err
@@ -161,6 +170,27 @@ func runPlugin(dir, format, varsFile, commit string) (*folderRun, error) {
 			secrets = append(secrets, v.Value)
 		}
 	}
+	if recordDir == "" {
+		// Not recording: a value left in the shell must not turn it on.
+		restore := setEnv(map[string]string{record.EnvRecordDir: "", record.EnvSecretVars: ""})
+		defer restore()
+	} else {
+		// The plugin is told where screenshots go and which values to hide
+		// in them. Names only: it has the values already. Always an array,
+		// so a plan without secrets sends [] rather than null.
+		names := []string{}
+		for _, v := range vars {
+			if v.Secret {
+				names = append(names, v.Name)
+			}
+		}
+		js, err := json.Marshal(names)
+		if err != nil {
+			return nil, err
+		}
+		restore := setEnv(map[string]string{record.EnvRecordDir: recordDir, record.EnvSecretVars: string(js)})
+		defer restore()
+	}
 	r, err := b.Run(context.Background(), dir, values)
 	if err != nil {
 		return nil, err
@@ -171,5 +201,29 @@ func runPlugin(dir, format, varsFile, commit string) (*folderRun, error) {
 	if commit != "" {
 		r.Commit = commit
 	}
-	return &folderRun{report: r, plan: p}, nil
+	return &folderRun{report: r, plan: p, secrets: secrets}, nil
+}
+
+// setEnv sets environment variables for this process, and the programs it
+// starts, until the returned func puts them back.
+func setEnv(vars map[string]string) func() {
+	type old struct {
+		value string
+		set   bool
+	}
+	saved := map[string]old{}
+	for k, v := range vars {
+		prev, ok := os.LookupEnv(k)
+		saved[k] = old{prev, ok}
+		os.Setenv(k, v)
+	}
+	return func() {
+		for k, o := range saved {
+			if o.set {
+				os.Setenv(k, o.value)
+			} else {
+				os.Unsetenv(k)
+			}
+		}
+	}
 }

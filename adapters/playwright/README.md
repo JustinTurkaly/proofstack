@@ -26,7 +26,11 @@ proofstack plan -o plan.html examples/order-form/playwright
 
 `run` exits 3 with the install command if Chromium is missing.
 
-The adapter also films recorded walkthroughs. `proofstack run --record gif` (or `mp4`, or `png` for screenshots) hands it the evidence page and a storyboard; it plays the storyboard in Chromium at 1280x800 and returns the screenshots, which Proofstack turns into the recording with ffmpeg. This works for any test folder, Hurl and curl included, as long as this adapter is on PATH.
+`proofstack run --record gif` (or `mp4`, or `png` for screenshots) films the tests as they use the product. Proofstack sets `PROOFSTACK_RECORD_DIR`, and `step()` in `proofstack.ts` takes a 1280x800 screenshot after each step, with a caption bar (`SC-1 · Type a name`, or `· failed: expected "Hello Ada (Large)", got "Hello Ada (Small)"`). Proofstack makes one clip per scenario from them with ffmpeg. Before each screenshot, every field and piece of text holding the value of a secret variable is covered, and so is every password field; when the page can't be checked, that step has no screenshot. Content inside an iframe is not checked. Folders written by an older version need `proofstack emit` again to take screenshots; until then, Proofstack films the evidence page instead and says why.
+
+Mark a key step with a `// critical` line at the top of its body, or a whole scenario with `tag: "@critical"` in the test's options. A key step stays on screen long enough to read, and a failed step longest.
+
+The adapter also films the evidence page for API tests: Proofstack hands it the page and a storyboard, it plays the storyboard in Chromium and returns the screenshots. This works for any test folder, Hurl and curl included, as long as this adapter is on PATH.
 
 ## What it writes
 

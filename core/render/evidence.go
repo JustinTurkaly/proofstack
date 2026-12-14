@@ -80,6 +80,7 @@ type evScenario struct {
 	Anchor                  string
 	Title, Status, Duration string
 	Passed, Total           int
+	Clip                    *evRecording // the browser going through it, when recorded
 	Steps                   []evStep
 }
 
@@ -124,16 +125,18 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 	}
 	v.Total = v.Passed + v.Failed + v.Errored + v.Skipped
 	v.Verdict = verdict(v)
+	clips := map[string]*evRecording{} // a scenario's own clip, shown in its section
 	for _, rec := range r.Recordings {
-		if rec.Scenario != "" {
-			continue // a scenario's own clip; shown with UI recordings (HONEY-179 R2)
-		}
 		er := evRecording{Path: rec.Path, Note: rec.Note}
 		if rec.Format == "gif" {
 			er.Src, _ = embedImage(dir, rec.Path)
 			if er.Src == "" && rec.Bytes > maxShot {
 				er.Note = strings.TrimSpace(er.Note + " It is too big to show in this page; open the file to watch it.")
 			}
+		}
+		if rec.Scenario != "" {
+			clips[rec.Scenario] = &er
+			continue
 		}
 		v.Recordings = append(v.Recordings, er)
 	}
@@ -146,7 +149,7 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 		}
 	}
 	for _, sc := range r.Scenarios {
-		es := evScenario{Anchor: ScenarioAnchor(sc.ID), Title: sc.Title, Status: sc.Status, Duration: dur(sc.DurationMs), Total: len(sc.Steps)}
+		es := evScenario{Anchor: ScenarioAnchor(sc.ID), Title: sc.Title, Status: sc.Status, Duration: dur(sc.DurationMs), Total: len(sc.Steps), Clip: clips[sc.ID]}
 		var stoppedBy, stoppedByName string // the last step in this scenario that failed
 		for _, st := range sc.Steps {
 			s := evStep{ID: st.ID, Name: st.Name, Status: st.Status, Duration: dur(st.DurationMs), Tries: st.Tries, Error: st.Error}

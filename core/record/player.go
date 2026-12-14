@@ -34,6 +34,10 @@ var ErrNoPlayer = backend.MissingTool("recording needs the Playwright adapter: p
 type Frame struct {
 	File string `json:"file"`
 	MS   int    `json:"ms"`
+	// Key marks a frame to keep when a folder of screenshots is over its
+	// cap. A UI clip sets it; the evidence walkthrough keeps the frames held
+	// longer than a routine step instead.
+	Key bool `json:"-"`
 }
 
 // reFrame is the only shape of frame name accepted: a plain PNG file name.

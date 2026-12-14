@@ -212,3 +212,23 @@ func TestPlayMissingBrowserIsMissingTool(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// A UI clip marks its key frames, and over the cap those are what PNG keeps,
+// however long the others show.
+func TestEncodePNGKeepsMarkedFramesOverCap(t *testing.T) {
+	dir := t.TempDir()
+	frames := writeFrames(t, dir, 3)
+	for i := range frames {
+		frames[i].MS = 900
+	}
+	frames[1].Key = true
+	fi, _ := os.Stat(filepath.Join(dir, frames[0].File))
+	dest := filepath.Join(dir, "shots")
+	enc, err := Encode(context.Background(), frames, dir, PNG, dest, 2*fi.Size()+fi.Size()/2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enc.Frames != 1 || !strings.HasPrefix(enc.Note, "kept the 1 key") {
+		t.Fatalf("got %+v", enc)
+	}
+}

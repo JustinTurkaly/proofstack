@@ -29,6 +29,8 @@ The schemas for both documents are in `schema/`.
 
 `proofstack-playwright` also answers `record`, which is not part of protocol 1: Proofstack calls it to film the evidence page for `run --record` (stdin `{"page", "out", "width", "height", "actions"}`, stdout `{"frames": [{"file", "ms"}]}`, exit 3 when the browser is missing). `PROOFSTACK_RECORDER` names another program that does the same.
 
+A browser plugin can also film its own run. With `run --record`, Proofstack sets two variables while `run` runs: `PROOFSTACK_RECORD_DIR`, an empty folder for screenshots, and `PROOFSTACK_SECRET_VARS`, a JSON array of the names of the secret variables (the plugin has their values already). After each step, write a PNG into the folder and append a line to `frames.jsonl` there: `{"scenario", "step", "status", "file", "caption", "masked"}`, where `file` is a plain file name in that folder. Cover every secret value before each screenshot and in each caption. Proofstack makes one clip per scenario, in the order of the lines. When the folder holds no `frames.jsonl`, Proofstack films the evidence page instead.
+
 ## Exit codes and errors
 
 - Exit 0 with one JSON document on stdout: success. A run whose tests failed still exits 0; the failures are in the report.

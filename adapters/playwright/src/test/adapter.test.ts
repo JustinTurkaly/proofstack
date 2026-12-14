@@ -79,6 +79,30 @@ test('a written plan reads back the same', () => {
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'playwright-plan.json'), 'utf8'), /abc/);
 });
 
+test('critical marks read back: a tag on the scenario, a comment in the step', () => {
+  const marked: Plan = {
+    ...plan,
+    scenarios: [
+      { ...plan.scenarios[0], critical: true },
+      {
+        id: 'UI-2', title: 'Plain', critical: true,
+        steps: [
+          { ...plan.scenarios[0].steps[1], id: 'UI-2.1', critical: true },
+          { id: 'UI-2.2', kind: 'native', name: 'Hand-written', critical: true, native: { format: 'playwright', code: 'await page.reload();' } },
+        ],
+      },
+    ],
+  };
+  marked.scenarios[0].steps = marked.scenarios[0].steps.map((st, i) => (i === 3 ? { ...st, critical: true } : st));
+  const dir = write(marked);
+  const spec = fs.readFileSync(path.join(dir, '001-ui-1.spec.ts'), 'utf8');
+  assert.match(spec, /^ {2}tag: "@critical",$/m);
+  assert.match(spec, /^ {4}\/\/ critical$/m);
+  const plain = fs.readFileSync(path.join(dir, '002-ui-2.spec.ts'), 'utf8');
+  assert.match(plain, /^test\("UI-2: Plain", \{\n {2}tag: "@critical",\n\}, async \(\{ page \}\) => \{$/m);
+  assert.deepEqual(strip(parse(dir)).scenarios, strip(marked).scenarios);
+});
+
 test('code the parser cannot type is kept as native code', () => {
   const dir = write(plan);
   const file = path.join(dir, '001-ui-1.spec.ts');

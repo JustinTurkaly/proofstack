@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/backend"
@@ -156,9 +157,10 @@ func encodePNG(frames []Frame, dir, dest string, maxBytes, total int64) (Encoded
 	}
 	note := ""
 	if size > maxBytes {
+		keyed := slices.ContainsFunc(frames, func(f Frame) bool { return f.Key })
 		keep = nil
 		for _, f := range frames {
-			if f.MS > holdRoutine {
+			if f.Key || (!keyed && f.MS > holdRoutine) {
 				keep = append(keep, f)
 			}
 		}

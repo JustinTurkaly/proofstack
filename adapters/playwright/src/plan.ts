@@ -22,6 +22,7 @@ export interface Scenario {
   title: string;
   summary?: string;
   covers?: string[];
+  critical?: boolean;
   source?: Source;
   steps: Step[];
 }
@@ -36,6 +37,7 @@ export interface Step {
   kind: string;
   name: string;
   covers?: string[];
+  critical?: boolean;
   request?: unknown;
   ui?: UI;
   cli?: unknown;

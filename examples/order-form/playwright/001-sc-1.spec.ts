@@ -24,6 +24,7 @@ test("SC-1: Place an order", {
   });
 
   await step("SC-1.4", "Send the order", async () => {
+    // critical
     await page.getByRole("textbox", { name: "Name", exact: true }).press("Enter");
     await expect.soft(page.locator("[data-testid=\"out\"]")).toHaveText("Hello Ada (Large)");
   });

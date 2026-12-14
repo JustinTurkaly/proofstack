@@ -356,21 +356,45 @@ jobs:
           grep -q 'data:image/png;base64,' out/evidence-failing.html
           grep -q 'Click the text &#34;Reset&#34;' out/evidence-failing.html
 
-      - name: Record walkthroughs as a GIF, an MP4 and screenshots
+      - name: Record the browser as a GIF, an MP4 and screenshots
         run: |
-          # The broken copy, so the walkthrough stops on a failed step.
+          # The broken copy: one clip per scenario, and SC-1's stops on its failed step.
           code=0
           proofstack run -o out/run-recorded.json --html out/evidence-recorded.html --record gif /tmp/broken || code=$?
           test "$code" = 1
           proofstack validate out/run-recorded.json
-          jq -e '.recordings[0] | .kind == "evidence" and .format == "gif" and .path == ".proofstack/recordings/walkthrough.gif" and .bytes > 0 and .frames > 3' out/run-recorded.json
-          test "$(head -c 6 /tmp/broken/.proofstack/recordings/walkthrough.gif)" = GIF89a
+          jq -e '.recordings | length == 2' out/run-recorded.json
+          jq -e '.recordings[0] | .kind == "ui" and .scenario == "SC-1" and .format == "gif" and .path == ".proofstack/recordings/01-sc-1.gif" and .bytes > 0 and .frames == 4' out/run-recorded.json
+          jq -e '.recordings[1] | .kind == "ui" and .scenario == "SC-2" and .frames == 3' out/run-recorded.json
+          test "$(head -c 6 /tmp/broken/.proofstack/recordings/01-sc-1.gif)" = GIF89a
+          tail -n 1 <(grep '"SC-1"' /tmp/broken/.proofstack/recordings/shots.jsonl) | jq -e '.step == "SC-1.4" and .status == "failed" and (.caption | contains("failed: expected"))'
+          test "$(grep -c 'class="walk clip"' out/evidence-recorded.html)" = 2
           grep -q 'data:image/gif;base64,' out/evidence-recorded.html
-          cp /tmp/broken/.proofstack/recordings/walkthrough.gif out/walkthrough-failing.gif
+          cp /tmp/broken/.proofstack/recordings/01-sc-1.gif out/flow-failing.gif
           proofstack run -o out/run-mp4.json --record mp4 examples/order-form/playwright
-          jq -e '.recordings[0].format == "mp4" and .recordings[0].bytes > 0' out/run-mp4.json
+          jq -e '.recordings[0] | .kind == "ui" and .format == "mp4" and .bytes > 0' out/run-mp4.json
           proofstack run -o out/run-png.json --record png examples/order-form/playwright
-          test -s examples/order-form/playwright/.proofstack/recordings/walkthrough/001.png
+          test -s examples/order-form/playwright/.proofstack/recordings/01-sc-1/001.png
+          cp -r examples/order-form/playwright/.proofstack/recordings out/flow-png
+
+      - name: Check that a secret never shows in a recording
+        run: |
+          secret=SECRET4417GIFT
+          cp -r examples/order-form/playwright /tmp/secret
+          rm -rf /tmp/secret/.proofstack
+          jq '.vars += [{"name":"gift_code","secret":true}]' /tmp/secret/playwright-plan.json > /tmp/plan.json
+          mv /tmp/plan.json /tmp/secret/playwright-plan.json
+          sed -i 's/fill("Ada")/fill(v("{{gift_code}}"))/; s/toHaveText("Hello Ada (Large)")/toHaveText(v("Hello {{gift_code}} (Large)"))/' /tmp/secret/001-sc-1.spec.ts
+          grep -q gift_code /tmp/secret/001-sc-1.spec.ts
+          PROOFSTACK_VAR_gift_code=$secret proofstack run -o out/run-secret.json --html out/evidence-secret.html --record png /tmp/secret
+          test "$(jq -r .status out/run-secret.json)" = passed
+          shots=/tmp/secret/.proofstack/recordings
+          # The fields and texts holding the secret were covered.
+          jq -se 'map(select(.step == "SC-1.2"))[0].masked >= 1' $shots/shots.jsonl
+          jq -se 'map(select(.step == "SC-1.4"))[0].masked >= 1' $shots/shots.jsonl
+          # The secret is in no file the run wrote.
+          if grep -rq "$secret" out/run-secret.json out/evidence-secret.html $shots; then echo 'secret leaked into a file'; exit 1; fi
+          cp $shots/01-sc-1/004.png out/secret-masked.png
 
       - name: Render the plan page
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
