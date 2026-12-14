@@ -2,12 +2,15 @@ name: CI
 
 on:
   pull_request:
+    # ready_for_review starts the heavy jobs when a draft PR is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
 permissions:
   contents: read
 
+# A new push cancels the run still going for the same PR or branch.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -90,6 +93,10 @@ jobs:
 
   e2e:
     name: Example plan (Hurl and curl)
+    # Heavy job: skipped while a PR is a draft. It runs when the PR is
+    # marked ready for review and on every push after that, and on main, so
+    # the full plans still run before anything merges.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     # Hurl's .deb depends on libxml2, which newer Ubuntu images renamed.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -493,6 +500,10 @@ jobs:
 
   browser:
     name: Example plan (Playwright)
+    # Heavy job: skipped while a PR is a draft. It runs when the PR is
+    # marked ready for review and on every push after that, and on main, so
+    # the full plans still run before anything merges.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -519,12 +530,29 @@ jobs:
           npm ci
           npm test
 
+      # Chromium itself is cached between runs; its system libraries still
+      # come from apt.
+      - name: Cache Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('adapters/playwright/package-lock.json') }}
+
       - name: Install Chromium
         working-directory: adapters/playwright
         run: npx playwright install --with-deps chromium
 
+      # apt once hung here until the job timed out, so the step has its own
+      # short limit and one retry.
       - name: Install ffmpeg, for recorded walkthroughs
-        run: sudo apt-get install -y -qq ffmpeg
+        timeout-minutes: 6
+        run: |
+          sudo apt-get update -qq
+          for i in 1 2; do
+            timeout 150 sudo apt-get install -y -qq --no-install-recommends ffmpeg && exit 0
+            echo "apt-get install ffmpeg failed or timed out, try $i"
+          done
+          exit 1
 
       - name: Put the adapter on PATH
         run: echo "$PWD/adapters/playwright/bin" >> "$GITHUB_PATH"
@@ -726,6 +754,10 @@ jobs:
 
   release:
     name: Release dry run
+    # Heavy job: skipped while a PR is a draft. It runs when the PR is
+    # marked ready for review and on every push after that, and on main, so
+    # the full plans still run before anything merges.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
