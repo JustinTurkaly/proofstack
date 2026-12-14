@@ -1,0 +1,595 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack starts, checks and stops a stack",
+  "ticket": "HONEY-188",
+  "spec": "examples/envstack-up/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Up starts the hello stack and every surface passes",
+      "covers": [
+        "REQ-1",
+        "REQ-3",
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the hello stack as instance proof",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-up/stack/envstack.yaml",
+              "--instance",
+              "proof"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.docker.version"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "redis"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].name",
+              "value": "seed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].state",
+              "value": "completed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].exit_code",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "hello"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[1].check",
+              "value": "GET /greeting"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].checks[1].state",
+              "value": "passed"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Read the greeting from the base_url in vars.env",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -e; . examples/envstack-up/stack/.envstack/proof/vars.env; curl -sS \"$base_url/greeting\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "hello from redis"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Status and logs read the running instance",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Ask for the instance's status",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "status",
+              "--json",
+              "--file",
+              "examples/envstack-up/stack/envstack.yaml",
+              "--instance",
+              "proof"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.running",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "redis"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].name",
+              "value": "seed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "hello"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Read the seed job's log",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "logs",
+              "seed",
+              "--file",
+              "examples/envstack-up/stack/envstack.yaml",
+              "--instance",
+              "proof"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "OK"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Read hello's log",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "logs",
+              "hello",
+              "--file",
+              "examples/envstack-up/stack/envstack.yaml",
+              "--instance",
+              "proof"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "hello listening on 127.0.0.1:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Down stops everything it started",
+      "covers": [
+        "REQ-8"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Stop instance proof",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--json",
+              "--file",
+              "examples/envstack-up/stack/envstack.yaml",
+              "--instance",
+              "proof"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.stopped_services[0]",
+              "value": "hello"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.compose",
+              "value": "removed"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Ask Docker for the project's containers",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "test -z \"$(docker ps -aq --filter label=com.docker.compose.project=hello-proof)\" && echo none left"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "none left"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Ask for the status after down",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "status",
+              "--json",
+              "--file",
+              "examples/envstack-up/stack/envstack.yaml",
+              "--instance",
+              "proof"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.running",
+              "value": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "A service that crashes before it is ready",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Start a stack whose broken service exits 3",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-up/fixtures/crash/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "broken"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].exit_code",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "ends_with",
+              "path": "$.services[0].check",
+              "value": "/healthz"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.services[0].log_tail",
+              "value": "cannot read config/local.yaml"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.services[0].fix"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].name",
+              "value": "web"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].state",
+              "value": "not_started"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[1].blocked_by",
+              "value": "broken"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Stop the crash stack",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-up/fixtures/crash/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "A seed job that fails",
+      "covers": [
+        "REQ-3",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Start a stack whose seed job exits 4",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-up/fixtures/bad-seed/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "seed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].exit_code",
+              "value": 4
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.dependencies[0].log_tail",
+              "value": "no route to the database"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].name",
+              "value": "app"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "not_started"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].blocked_by",
+              "value": "seed"
+            }
+          ]
+        },
+        {
+          "id": "SC-5.2",
+          "kind": "cli",
+          "name": "Stop the bad-seed stack",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-up/fixtures/bad-seed/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-6",
+      "title": "Docker is not installed",
+      "covers": [
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-6.1",
+          "kind": "cli",
+          "name": "Start the hello stack with no docker on PATH",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "e=$(command -v envstack); PATH=/nonexistent exec \"$e\" up --json --file examples/envstack-up/stack/envstack.yaml --instance nodocker"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "docker"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "nstall"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

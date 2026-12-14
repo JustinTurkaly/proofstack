@@ -1,0 +1,11 @@
+# A service that stops before it is ready, and one that needs it.
+version: 1
+name: crash
+
+services:
+  broken:
+    command: [sh, -c, "echo starting; echo cannot read config/local.yaml >&2; exit 3"]
+    ready: { http: /healthz, timeout: 10s }
+  web:
+    command: [sh, -c, "sleep 60"]
+    needs: [broken]

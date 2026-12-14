@@ -82,6 +82,12 @@ func (a *app) dispatch(args []string) error {
 		return a.guide(args)
 	case "up":
 		return a.up(args)
+	case "down":
+		return a.down(args)
+	case "status":
+		return a.status(args)
+	case "logs":
+		return a.logs(args)
 	}
 	if m, ok := planned[cmd]; ok {
 		return &cliError{Code: exitBadInput,
@@ -94,9 +100,6 @@ func (a *app) dispatch(args []string) error {
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
 var planned = map[string]string{
-	"down":     "M1 (Compose and host services)",
-	"status":   "M1 (Compose and host services)",
-	"logs":     "M1 (Compose and host services)",
 	"health":   "M2 (health report)",
 	"restart":  "M2 (health report)",
 	"plan":     "M3 (profiles, modes and service config)",
@@ -119,13 +122,17 @@ const usageText = `envstack: start a repo's running environment and prove it's h
 Works now:
   envstack version [--json]          the version, commit and schema versions
   envstack schema [stack|report]     print a JSON Schema (default: stack)
-  envstack up --dry-run [--file F] [--instance NAME]
-                                     check the stack file and print what up would start
+  envstack up [--file F] [--instance NAME] [--wait 5m]
+                                     start the dependencies with Compose and the services on
+                                     the host, check them, and print the health report
+  envstack up --dry-run              check the stack file and print what up would start
+  envstack down [--keep-data]        stop the services and the instance's Compose project
+  envstack status                    what is running for an instance, and what to run next
+  envstack logs NAME [--tail N]      one part's last log lines, container or host service
   envstack guide [--json]            a short how-to for agents
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M1  up (starting things), down, status, logs
   M2  health, restart
   M3  plan, profiles, config show
   M4  reset
