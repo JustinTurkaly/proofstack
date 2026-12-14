@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Writes demo.cast from real proofstack runs on the campaign-sync example.
+# Render it with: go run . -i demo.cast -o ../../docs/proofstack.gif
 # Needs proofstack and hurl on PATH and the example API running
 # (go run ./examples/mockapi from the repo root).
 set -euo pipefail
@@ -12,9 +13,11 @@ cd "$work"
 
 cast="$here/demo.cast"
 : > "$cast"
+# The recorder keeps the colors, spinners and timing of each run.
+(cd "$here" && go build -o "$work/gif" .)
+rec=("$work/gif" rec --)
 step() { # step COMMAND...: record the command and what it printed
-  echo "\$ $*" >> "$cast"
-  "$@" >> "$cast" 2>&1 || true
+  "${rec[@]}" "$@" >> "$cast"
   echo "#pause 140" >> "$cast"
 }
 

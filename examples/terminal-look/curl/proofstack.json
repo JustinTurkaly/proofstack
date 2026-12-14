@@ -1,0 +1,5 @@
+{
+  "title": "Color and spinners in the terminal, plain everywhere else",
+  "ticket": "HONEY-237",
+  "spec": "examples/terminal-look/spec.md"
+}

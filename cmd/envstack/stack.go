@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/envstack/compose"
 	"github.com/JustinTurkaly/proofstack/envstack/docker"
 	"github.com/JustinTurkaly/proofstack/envstack/health"
@@ -52,8 +53,31 @@ type starter struct {
 	early map[string]*health.Part
 }
 
+// progress notes a finished step on stderr. On a terminal it gets a check
+// mark; otherwise it is one plain "envstack: ..." line, as always.
 func (a *app) progress(format string, args ...any) {
-	fmt.Fprintf(a.log, "envstack: "+format+"\n", args...)
+	a.progressLive().Note(fmt.Sprintf(format, args...))
+}
+
+// waiting starts a spinner for something envstack waits on. Plain output
+// is the same one line progress prints.
+func (a *app) waiting(format string, args ...any) {
+	a.progressLive().Wait(fmt.Sprintf(format, args...))
+}
+
+// ready ends the spinner as done, with msg in its place.
+func (a *app) ready(format string, args ...any) {
+	a.progressLive().Done(fmt.Sprintf(format, args...))
+}
+
+// failed ends the spinner, if any, with a cross.
+func (a *app) failed() { a.progressLive().Stop(false) }
+
+func (a *app) progressLive() *term.Live {
+	if a.live == nil {
+		a.live = term.NewLive(a.log, "envstack: ", !a.json)
+	}
+	return a.live
 }
 
 // startStack is envstack up without --dry-run.
@@ -173,12 +197,13 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		if err := s.inst.SaveState(s.state); err != nil {
 			return err
 		}
-		a.progress("starting %s with Compose (project %s)", strings.Join(composeSvcs, ", "), draft.Project)
+		a.waiting("starting %s with Compose (project %s)", strings.Join(composeSvcs, ", "), draft.Project)
 		ok := len(deps) == 0 || s.startDeps(ctx, deps)
 		if ok && len(mocks) > 0 {
 			ok = s.startMocks(ctx, draft, mocks)
 		}
 		if !ok {
+			a.failed()
 			blocker := s.firstFailed()
 			for _, sv := range draft.Services {
 				p := s.servicePart(sv, sv.URL)
@@ -314,9 +339,10 @@ func (s *starter) startDeps(ctx context.Context, deps []string) bool {
 		s.report.Dependencies = append(s.report.Dependencies, p)
 	}
 	if ok {
-		s.a.progress("dependencies ready in %s", took.Round(100*time.Millisecond))
+		s.a.ready("dependencies ready in %s", took.Round(100*time.Millisecond))
 		return true
 	}
+	s.a.failed()
 	// Explain the first failure with its own log and a fix.
 	out := ""
 	var ue *compose.UpError
@@ -562,12 +588,13 @@ func (s *starter) build(ctx context.Context, real *stackfile.Plan, parts map[str
 			continue
 		}
 		dir := filepath.Join(s.f.Dir, sv.BuildFirst.Dir)
-		s.a.progress("%s: running %s in %s", sv.Name, sv.BuildFirst.Run, rel(s.f.Dir, dir))
+		s.a.waiting("%s: running %s in %s", sv.Name, sv.BuildFirst.Run, rel(s.f.Dir, dir))
 		if out, err := proc.Shell(ctx, dir, sv.BuildFirst.Run); err != nil {
 			p := parts[sv.Name]
 			p.State, p.Check, p.Actual = health.Failed, "build_first: "+sv.BuildFirst.Run, err.Error()
 			p.LogTail = docker.TailLines(out, logLines)
 			p.Fix = "the build_first step failed; run it by hand in " + rel(s.f.Dir, dir) + " and fix what it says"
+			s.a.failed()
 			s.blockRest(sv.Name)
 			return false
 		}
@@ -597,7 +624,7 @@ func (s *starter) build(ctx context.Context, real *stackfile.Plan, parts map[str
 	if n == 0 {
 		return true
 	}
-	s.a.progress("building %s on the host", plural(n, "Go service"))
+	s.a.waiting("building %s on the host", plural(n, "Go service"))
 	wg.Wait()
 	close(results)
 	var failed []result
@@ -609,6 +636,7 @@ func (s *starter) build(ctx context.Context, real *stackfile.Plan, parts map[str
 	if len(failed) == 0 {
 		return true
 	}
+	s.a.failed()
 	sort.Slice(failed, func(i, j int) bool { return failed[i].name < failed[j].name })
 	for _, r := range failed {
 		p := parts[r.name]
@@ -667,12 +695,14 @@ func (s *starter) run(ctx context.Context, sv, shown *stackfile.PlannedService, 
 	probe := probeFor(sv, filepath.Join(s.f.Dir, readyDir(sv)))
 	shownProbe := probeFor(shown, "")
 	p.Check = shownProbe.Describe()
-	s.a.progress("started %s (pid %d), waiting for %s", sv.Name, pr.Pid, p.Check)
+	s.a.waiting("started %s (pid %d), waiting for %s", sv.Name, pr.Pid, p.Check)
 	r := health.Wait(ctx, probe, pr.Exited)
 	if r.Ready {
+		s.a.progressLive().Finish(fmt.Sprintf("%s is ready (pid %d, %s)", sv.Name, pr.Pid, p.Check))
 		p.State, p.ReadyMS, p.Check = health.Healthy, health.MS(r.Took), ""
 		return true
 	}
+	s.a.failed()
 	p.State, p.Actual = health.Failed, r.Actual
 	p.Expected = probe.Expected()
 	p.LogTail = docker.Tail(filepath.Join(s.f.Dir, logRel), logLines)
@@ -886,15 +916,17 @@ func (s *starter) surfaceOptions() *health.SurfaceOptions {
 
 func (s *starter) warn(part, msg, fix string) {
 	s.report.Warnings = append(s.report.Warnings, &health.Warning{Part: part, Message: msg, Fix: fix})
-	s.a.progress("warning: %s", msg)
+	s.a.progressLive().Warn(msg)
 }
 
 func printReport(w io.Writer, r *health.Report, inst *instance.Instance) {
-	verdict := "healthy"
+	st := term.For(w)
+	verdict := st.Green("healthy")
 	if !r.Healthy {
-		verdict = "NOT healthy"
+		verdict = st.Red("NOT healthy")
 	}
-	fmt.Fprintf(w, "%s (instance %s) is %s, after %s.\n", r.Stack, r.Instance, verdict, (time.Duration(r.TookMS) * time.Millisecond).Round(100*time.Millisecond))
+	took := (time.Duration(r.TookMS) * time.Millisecond).Round(100 * time.Millisecond)
+	fmt.Fprintf(w, "%s%s (instance %s) is %s, after %s.\n", st.Mark(map[bool]string{true: "healthy", false: "failed"}[r.Healthy]), st.Bold(r.Stack), r.Instance, verdict, took)
 	if r.Docker != nil && r.Docker.StartedByEnvstack {
 		fmt.Fprintf(w, "Docker %s: Envstack started the daemon.\n", r.Docker.Version)
 	}
@@ -902,28 +934,28 @@ func printReport(w io.Writer, r *health.Report, inst *instance.Instance) {
 		if len(parts) == 0 {
 			return
 		}
-		fmt.Fprintf(w, "\n%s:\n", title)
+		fmt.Fprintf(w, "\n%s:\n", st.Bold(title))
 		for _, p := range parts {
-			line := fmt.Sprintf("  %-14s %-11s", p.Name, p.State)
+			line := fmt.Sprintf("  %s%-14s %s", st.Mark(string(p.State)), p.Name, st.State(fmt.Sprintf("%-11s", p.State)))
 			if p.URL != "" {
-				line += " " + p.URL
+				line += " " + st.Blue(p.URL)
 			}
 			if p.ReadyMS != nil {
-				line += fmt.Sprintf("  (ready in %s)", (time.Duration(*p.ReadyMS) * time.Millisecond).Round(100*time.Millisecond))
+				line += st.Dim(fmt.Sprintf("  (ready in %s)", (time.Duration(*p.ReadyMS) * time.Millisecond).Round(100*time.Millisecond)))
 			}
 			if p.BlockedBy != "" {
-				line += "  (waits on " + p.BlockedBy + ")"
+				line += st.Dim("  (waits on " + p.BlockedBy + ")")
 			}
 			fmt.Fprintln(w, line)
 			if p.State == health.Failed {
 				if p.Check != "" {
-					fmt.Fprintf(w, "    check: %s, expected %v, got %v\n", p.Check, p.Expected, p.Actual)
+					fmt.Fprintf(w, "    %s %s, expected %v, got %s\n", st.Dim("check:"), p.Check, p.Expected, st.Red(fmt.Sprint(p.Actual)))
 				}
 				for _, l := range p.LogTail {
-					fmt.Fprintf(w, "    | %s\n", l)
+					fmt.Fprintf(w, "    %s %s\n", st.Dim("|"), l)
 				}
 				if p.Fix != "" {
-					fmt.Fprintf(w, "    fix: %s\n", p.Fix)
+					fmt.Fprintf(w, "    %s %s\n", st.Amber("fix:"), p.Fix)
 				}
 			}
 		}
@@ -932,25 +964,25 @@ func printReport(w io.Writer, r *health.Report, inst *instance.Instance) {
 	section("Services", r.Services)
 	printReset(w, r.Reset)
 	if len(r.Surfaces) > 0 {
-		fmt.Fprintln(w, "\nSurfaces:")
+		fmt.Fprintf(w, "\n%s:\n", st.Bold("Surfaces"))
 		for _, sf := range r.Surfaces {
-			fmt.Fprintf(w, "  %-14s %-11s %s\n", sf.Name, sf.State, sf.URL)
+			fmt.Fprintf(w, "  %s%-14s %s %s\n", st.Mark(string(sf.State)), sf.Name, st.State(fmt.Sprintf("%-11s", sf.State)), st.Blue(sf.URL))
 			for _, c := range sf.Checks {
-				fmt.Fprintf(w, "    %-6s %s", c.State, c.Check)
+				fmt.Fprintf(w, "    %s%s %s", st.Mark(string(c.State)), st.State(fmt.Sprintf("%-6s", c.State)), c.Check)
 				if c.State == "failed" {
-					fmt.Fprintf(w, " (expected %v, got %v)", c.Expected, c.Actual)
+					fmt.Fprintf(w, " (expected %v, got %s)", c.Expected, st.Red(fmt.Sprint(c.Actual)))
 				}
 				fmt.Fprintln(w)
 			}
 		}
 	}
 	if len(r.Warnings) > 0 {
-		fmt.Fprintln(w, "\nWarnings:")
+		fmt.Fprintf(w, "\n%s:\n", st.Bold("Warnings"))
 		for _, x := range r.Warnings {
-			fmt.Fprintf(w, "  - %s\n", x.Message)
+			fmt.Fprintf(w, "  %s %s\n", st.Amber("-"), x.Message)
 		}
 	}
-	fmt.Fprintf(w, "\nReport: %s. Stop it all with envstack down --instance %s.\n", inst.Rel("report.json"), r.Instance)
+	fmt.Fprintf(w, "\n%s %s. Stop it all with %s.\n", st.Dim("Report:"), inst.Rel("report.json"), st.Bold("envstack down --instance "+r.Instance))
 }
 
 // portMemo hands out free ports, and the same ones again after replay,

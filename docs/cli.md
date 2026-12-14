@@ -2,6 +2,8 @@
 
 Every command, with the example in `examples/campaign-sync`. The [README](../README.md) is the short version.
 
+At a terminal the output is in color, with marks for passed and failed and a spinner while a run waits. Piped output, files, CI logs and `--json` stay plain and unchanged. `NO_COLOR` turns color off, and wins. `FORCE_COLOR` (or `CLICOLOR_FORCE`) turns color on where there is no terminal, but the lines still don't move: only a terminal, or `PROOFSTACK_SPINNER=1` as the recordings in `tools/gif` use, gets the spinner.
+
 ## Try it
 
 ```sh

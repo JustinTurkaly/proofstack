@@ -37,6 +37,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/spec"
+	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 	"github.com/JustinTurkaly/proofstack/formats/test/plugin"
@@ -126,10 +127,7 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	if a.json {
 		a.writeJSON(map[string]any{"error": e})
 	} else {
-		fmt.Fprintf(stderr, "proofstack: %s\n", e.Message)
-		if e.Fix != "" {
-			fmt.Fprintf(stderr, "  fix: %s\n", e.Fix)
-		}
+		term.For(stderr).Error(stderr, "proofstack", e.Message, e.Fix)
 	}
 	return e.Code
 }

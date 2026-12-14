@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/envstack/health"
 	"github.com/JustinTurkaly/proofstack/envstack/points"
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
@@ -164,9 +165,10 @@ func printReset(w io.Writer, r *health.Reset) {
 	if r == nil {
 		return
 	}
-	fmt.Fprintf(w, "\nPoint %s %s in %s:\n", r.Point, r.Action, (time.Duration(r.TookMS) * time.Millisecond).Round(10*time.Millisecond))
+	ts := term.For(w)
+	fmt.Fprintf(w, "\n%s %s in %s:\n", ts.Bold("Point "+r.Point), r.Action, (time.Duration(r.TookMS) * time.Millisecond).Round(10*time.Millisecond))
 	for _, st := range r.Stores {
-		line := fmt.Sprintf("  %-14s %-10s %s", st.Name, st.State, st.Kind)
+		line := fmt.Sprintf("  %s%-14s %s %s", ts.Mark(st.State), st.Name, ts.State(fmt.Sprintf("%-10s", st.State)), st.Kind)
 		if len(st.Databases) > 0 {
 			line += fmt.Sprintf(", %s", plural(len(st.Databases), "database"))
 		}

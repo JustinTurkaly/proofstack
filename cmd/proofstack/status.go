@@ -14,6 +14,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/spec"
+	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 )
 
@@ -247,7 +248,8 @@ func (a *app) status(args []string) error {
 	}
 	d := l.status()
 	return a.result(d, func(w io.Writer) {
-		fmt.Fprintf(w, "%s: %s\n", d.Stage, d.Summary)
+		st := term.For(w)
+		fmt.Fprintf(w, "%s: %s\n", st.Bold(st.Blue(d.Stage)), d.Summary)
 		if d.Spec != nil {
 			fmt.Fprintf(w, "  spec  %s: %s, %s\n", d.Spec.File, plural(d.Spec.Requirements, "requirement"), plural(d.Spec.Issues, "issue"))
 		} else {
@@ -274,15 +276,15 @@ func (a *app) status(args []string) error {
 			if d.Run.Stale {
 				stale = ", tests changed since"
 			}
-			fmt.Fprintf(w, "  run   %s at %s: %d passed, %d failed, %d skipped, %d errored%s\n", d.Run.Status, d.Run.StartedAt,
+			fmt.Fprintf(w, "  run   %s at %s: %d passed, %d failed, %d skipped, %d errored%s\n", st.State(d.Run.Status), d.Run.StartedAt,
 				d.Run.Summary.Passed, d.Run.Summary.Failed, d.Run.Summary.Skipped, d.Run.Summary.Errored, stale)
 		} else {
 			fmt.Fprintln(w, "  run   not run yet")
 		}
 		for _, f := range d.Failing {
-			fmt.Fprintf(w, "        %s %s %s\n", f.Status, f.ID, f.Name)
+			fmt.Fprintf(w, "        %s %s %s\n", st.State(f.Status), st.Purple(f.ID), f.Name)
 		}
-		fmt.Fprintf(w, "next: %s\n      %s\n", d.Next, d.Why)
+		fmt.Fprintf(w, "%s %s\n      %s\n", st.Amber("next:"), st.Bold(d.Next), st.Dim(d.Why))
 	})
 }
 

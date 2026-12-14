@@ -1,40 +1,35 @@
 # Proofstack
 
-Proofstack lets an agent prove its own work. It turns requirements into a test plan, the plan into real tests, and the run into evidence pages a reviewer can read at a glance and link from a ticket or a PR.
+**Agents that write code should prove it works.** Proofstack turns a ticket's requirements into a test plan, the plan into real tests, and the run into an evidence page a reviewer can check in a minute, linked from the ticket and the PR. Its companion, **Envstack**, brings up the real system those tests run against, healthy and seeded, with one command.
 
-![Proofstack in a terminal: read a spec, write the tests, render the plan, run it and publish the pages](docs/proofstack.gif)
+![Proofstack in a terminal: read a spec, write the tests, render the plan, run them and publish the pages](docs/proofstack.gif)
 
-## The loop
+- **Every requirement traced:** each test step points back to the requirement it proves, and `proofstack coverage` names any requirement with no proof.
+- **Evidence, not "tests passed":** every step's request and response (formatted JSON), the SQL rows it checked, the Go code it ran and a recording of the browser, on one static page with a link that never changes.
+- **Any spec format to any test format:** EARS or Gherkin in, Hurl, curl, Playwright or a plugin out, through one shared model.
+- **Built for agents first:** every command answers in one JSON document with a `fix` hint on errors, `proofstack status` says what to run next, and `proofstack mcp` serves it all as MCP tools.
 
-1. **Scope to requirements:** a conversation, scope and context become a ticket with requirements, in EARS or Gherkin.
-2. **Requirements to a plan:** the agent writes a test plan in one shared model, Plan IR, and a person reviews it as a page.
-3. **Plan to tests:** a back end writes native tests from the plan and runs them.
-4. **Run to evidence:** the result becomes an evidence page, published next to the plan with a link that never changes.
+## How a ticket flows
 
-Every format meets in the middle, so any spec format works with any test format:
-
-| | Formats |
-|---|---|
-| Specs | EARS Markdown, Gherkin `.feature` |
-| Tests | Hurl, bash with curl and jq, Playwright (plugin), any `proofstack-NAME` plugin |
-| Results in | Proofstack runs, and JUnit XML from any other tool |
-
-The [published site](https://proofstack-ba2.pages.dev/formats/) has a page for each pair, built from `examples/campaign-sync` by `tools/docsite`, and every merge to main updates it.
-
-## Install
-
-Download the archive for your platform from the [releases page](https://github.com/JustinTurkaly/proofstack/releases), check it against `checksums.txt`, and put `proofstack` on your `PATH`. Or build it with Go 1.25 or newer:
-
-```sh
-go install github.com/JustinTurkaly/proofstack/cmd/proofstack@latest
-proofstack version
-```
-
-While the repo is private, `go install` needs `GOPRIVATE=github.com/JustinTurkaly` and git access to the repo. Running Hurl tests needs [Hurl](https://hurl.dev); curl tests need bash, curl and jq.
+1. **Scope to requirements.** A conversation or scope doc becomes a ticket with requirements in EARS ("When X, the system shall Y") or Gherkin.
+2. **Requirements to a plan.** The agent writes a test plan in one shared model, Plan IR, and a person reviews it as a page before anything runs.
+3. **Plan to tests.** A back end writes native tests from the plan: Hurl or curl for APIs, Playwright for the browser, SQL checks for the database.
+4. **A healthy stack.** `envstack up` starts what the plan needs and proves it healthy.
+5. **Run to evidence.** `proofstack run` runs the tests and writes the evidence page; CI publishes it to a preview URL, comments on the PR and links it from the Linear ticket.
+6. **Merge on proof.** A PR merges once CI, a separate review and its Proofstack plans all pass.
 
 ## Quick start
 
-From the repo root, with Hurl installed (everything lands in `out/`, which git ignores):
+Build both commands with Go 1.25 or newer (release archives come with the first tagged release):
+
+```sh
+go install github.com/JustinTurkaly/proofstack/cmd/proofstack@latest
+go install github.com/JustinTurkaly/proofstack/cmd/envstack@latest
+```
+
+While the repo is private, `go install` needs `GOPRIVATE=github.com/JustinTurkaly` and git access. Hurl tests need [Hurl](https://hurl.dev); curl tests need bash, curl and jq.
+
+Then, from the repo root (everything lands in `out/`, which git ignores):
 
 ```sh
 go run ./examples/mockapi &                                          # the fake API the example tests hit (port 8099)
@@ -45,18 +40,70 @@ proofstack run --vars examples/campaign-sync/vars.env --html out/evidence.html o
 proofstack publish --site out/site out/plan.html out/evidence.html   # a static site with stable links
 ```
 
-Every command is in [docs/cli.md](docs/cli.md).
+Open `out/evidence.html` in a browser. Every command is in [docs/cli.md](docs/cli.md).
+
+## Formats
+
+Every format meets in the middle, so any spec format works with any test format:
+
+| | Formats |
+|---|---|
+| Specs | EARS Markdown, Gherkin `.feature` |
+| Tests | Hurl, bash with curl and jq, Playwright (plugin), any `proofstack-NAME` plugin (a Python one is in `examples/plugins/pyhttp`) |
+| Results in | Proofstack runs, and JUnit XML from any other tool |
+
+The [published site](https://proofstack-ba2.pages.dev/formats/) has a page for each pair, built from `examples/campaign-sync` by `tools/docsite`, and every merge to main updates it.
+
+## What the evidence shows
+
+- **Every step in full:** the request, the response with JSON formatted and highlighted, and expected against actual on a failure. Secrets are masked everywhere.
+- **Database checks:** a `sql` step asserts on Postgres after a request (did the row land, did the sync rows get written) and shows the rows it read.
+- **Go replay:** `run --replay` records the Go code each request ran under Delve, so a reviewer can step through it line by line with the values, debugger style, and jump to the line in an editor or on GitHub ([docs/replay/design.md](docs/replay/design.md)).
+- **Recordings:** `run --record gif` films browser plans one clip per scenario, with a moving cursor, and films a walkthrough of the evidence page for API plans.
+- **Shared setup and a feature map:** setup blocks are written once and reused across plans, and a `features/` folder maps each user-facing feature to its requirements, so `coverage --features` finds features with no proof.
+
+Open a step to read its checks and the response it got back:
+
+![The evidence page: open a step to see its checks passed and the JSON response, highlighted](docs/showcase/evidence-steps.gif)
+
+Press Replay to step through the Go code a request ran, with the values at each line:
+
+![Go replay on the evidence page: step through the handler, into the validate call and back out](docs/showcase/go-replay.gif)
+
+Open a database check to see its query, its checks and the rows it read, then run it again on the page:
+
+![A database check on the evidence page: open the step to see the query and the row it read, then press Run query](docs/showcase/sql-checks.gif)
+
+These clips are filmed by Proofstack itself: the plan in `examples/showcase` clicks through real evidence pages with `run --record gif`, checking each page as it goes.
+
+## Envstack
+
+Envstack starts a repo's running environment from one stack file and proves it healthy, so an agent can test against the real thing.
+
+![Envstack in a terminal: bring up Redis, a seed step and a Go service, check them all, then stop them](docs/envstack.gif)
+
+- **One command up:** `envstack up` starts the dependencies with Compose (Postgres, Redis, Pulsar, Aerospike, WireMock mocks) and the services on the host, and waits for real readiness, not "container started".
+- **A health report an agent can act on:** short when healthy; when not, it names the first thing that failed, what came back and how to fix it. `health` checks again and `restart NAME` rebuilds one service.
+- **Real, mock or stub per part:** a profile or a plan's `requires` block picks what starts and how, and `envstack plan` shows why, starting nothing.
+- **Config written for you:** each service gets its own config file pointing at what's running; the committed one never changes (`config show NAME --diff`).
+- **Side by side:** `--ports auto` gives every part a free port, so parallel agents don't collide.
+- **Fast resets and data:** `envstack reset` puts every store back to the point saved once the stack was healthy, with no restart; `data snapshot`, `data restore`, `data insert` and `data schema` work the same way across stores.
+- **Proofstack's partner:** `envstack exec -- proofstack run ...` passes the stack's outputs to the plan as variables, with pinned tools such as Hurl first on `PATH`.
+
+Coming next: seed-data factories and datasets, `envstack ensure` for plans that declare what they need, and a generated Compose file. The design and milestones are in [docs/envstack/design.md](docs/envstack/design.md).
 
 ## For agents
 
-Every command takes `--json` and prints one JSON document: the answer, or an error with a `fix` hint. Exit codes are 0 ok, 1 tests failed, 2 bad input and 3 a tool is missing. `proofstack --json status DIR` says where the loop stands and the next command to run, so an agent that lost its context picks up from one call.
+Every command of both tools takes `--json` and prints one JSON document: the answer, or an error with a `fix` hint. Exit codes are 0 ok, 1 tests failed (or the stack is unhealthy), 2 bad input and 3 a tool is missing. `proofstack --json status DIR` says where the loop stands and the next command to run, so an agent that lost its context picks up from one call.
 
-`proofstack guide` prints the loop and its rules, `proofstack lint` checks a test folder before review, and `proofstack mcp` serves the CLI as MCP tools. The repo is also a Claude Code plugin with scope, plan, verify, features and review skills:
+`proofstack guide` and `envstack guide` print the loop and its rules, `proofstack lint` checks a test folder before review, and `proofstack mcp` serves the CLI as MCP tools. The repo is also a Claude Code plugin with scope, plan, verify, features and review skills:
 
 ```sh
 /plugin marketplace add JustinTurkaly/proofstack
 /plugin install proofstack@proofstack
 ```
+
+At a terminal both tools print in color, with a spinner while they wait. Piped output, `--json` and CI logs stay plain, `NO_COLOR` turns color off and `FORCE_COLOR` turns it on.
 
 ## Docs
 
@@ -65,13 +112,16 @@ Every command takes `--json` and prints one JSON document: the answer, or an err
 - [docs/plugins.md](docs/plugins.md): adding a test format
 - [docs/publishing.md](docs/publishing.md): sharing the pages on GitHub Pages or Cloudflare Pages
 - [docs/releasing.md](docs/releasing.md): cutting a release
-- [docs/replay/design.md](docs/replay/design.md): execution replay, stepping through the Go code a plan step ran (`run --replay`, `replay show`; one service now, the chain through Pulsar later)
-- [docs/envstack/design.md](docs/envstack/design.md): Envstack, the planned companion command that brings a system up healthy, with the right data, for a plan to run against (design only, nothing built yet)
+- [docs/replay/design.md](docs/replay/design.md): execution replay, stepping through the Go code a plan step ran (one service now, the chain through Pulsar later)
+- [docs/envstack/design.md](docs/envstack/design.md): Envstack's design and milestones
 
 ## Layout
 
 ```
-cmd/proofstack/          the CLI
+cmd/proofstack/          the Proofstack CLI
+cmd/envstack/            the Envstack CLI
+envstack/                Envstack: stack files, Compose, health checks, stores, reset points
+core/term/               the terminal theme: colors and spinners, plain when piped or NO_COLOR
 core/spec/ core/plan/ core/run/   the three models and their checks
 core/backend/            the interface every test format implements: caps, emit, read, run
 core/render/             plan, evidence and index pages (embedded templates)
@@ -100,12 +150,14 @@ docs/plugins.md          the plugin protocol
 docs/publishing.md       sharing the pages on a static host (GitHub Pages, Cloudflare Pages)
 docs/releasing.md        cutting a release: tag, draft release, checks
 docs/cli.md              the full CLI reference
-docs/proofstack.gif      the terminal demo at the top of this README
+docs/proofstack.gif      the Proofstack terminal demo in this README
+docs/envstack.gif        the Envstack terminal demo in this README
+docs/showcase/           the evidence page clips in this README, filmed by examples/showcase
 tools/docsite/           builds the site page for each spec format and test format pair
-tools/gif/               records the demo and renders it as a GIF (its own Go module)
+tools/gif/               records the CLIs with their colors and spinners and renders GIFs (its own Go module)
 .goreleaser.yaml         release builds for macOS, Linux and Windows
 ```
 
 ## Development
 
-CI runs gofmt, go vet, staticcheck, race tests, govulncheck, the example plan against the mock API with Hurl and with curl, the browser example in Chromium with the Playwright adapter, and a snapshot release build of every platform. Releases are in [docs/releasing.md](docs/releasing.md). Every PR links its Linear ticket and attaches its evidence.
+CI runs gofmt, go vet, staticcheck, race tests, govulncheck, the example plans against the mock API with Hurl and with curl, Envstack's own plans against real stacks, the browser examples in Chromium with the Playwright adapter, and a snapshot release build of every platform. Proofstack tests itself: each feature has a plan under `examples/`, and its evidence publishes with the PR. The terminal GIFs are recorded from real runs by `tools/gif/record.sh` and `tools/gif/record-envstack.sh`; the evidence page clips are filmed by the Showcase workflow when a PR gets the `film-showcase` label. Releases are in [docs/releasing.md](docs/releasing.md). Every PR links its Linear ticket and attaches its evidence.
