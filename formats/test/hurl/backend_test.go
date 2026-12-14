@@ -318,3 +318,33 @@ func TestLoadPlanSkipsIDLines(t *testing.T) {
 		}
 	}
 }
+
+// A failed native assert keeps the line as written and what Hurl expected,
+// not a placeholder; anything else keeps Hurl's message unchanged (HONEY-215).
+func TestAssertFailure(t *testing.T) {
+	for _, c := range []struct {
+		line      int
+		msg, want string
+	}{
+		{4, "Assert failure\n  --> t.hurl:4:0\n   |\n   | GET http://x/\n   | ...\n 4 | jsonpath \"$.users[?(@.role=='manager')].email\" includes \"manager_email\"\n   |   actual:   string <manager_email>\n   |   expected: includes string <manager_email>\n   |   >>> types between actual and expected are not consistent\n   |",
+			"jsonpath \"$.users[?(@.role=='manager')].email\" includes \"manager_email\"\nexpected: includes string <manager_email>\nactual: string <manager_email>\ntypes between actual and expected are not consistent"},
+		{5, "Assert failure\n  --> t.hurl:5:0\n   |\n 5 | jsonpath \"$.name\" startsWith \"Al\"\n   |   actual:   string <Bob>\n   |   expected: starts with string <Al>\n   |",
+			"jsonpath \"$.name\" startsWith \"Al\"\nexpected: starts with string <Al>\nactual: string <Bob>"},
+		{6, "Assert failure\n  --> t.hurl:6:0\n   |\n 6 | jsonpath \"$.users\" count == 3\n   |   actual:   integer <2>\n   |   expected: integer <3>\n   |",
+			"jsonpath \"$.users\" count == 3\nexpected: integer <3>\nactual: integer <2>"},
+		{9, "  some message Hurl shaped differently  ", "some message Hurl shaped differently"},
+		{9, "Assert failure\n  --> t.hurl:3:0\n   |\n   | GET http://x/\n   |", "Assert failure\n  --> t.hurl:3:0\n   |\n   | GET http://x/\n   |"},
+	} {
+		if got := assertFailure(c.msg, c.line); got != c.want {
+			t.Errorf("got\n%s\nwant\n%s", got, c.want)
+		}
+	}
+}
+
+func TestAssertFailureFilterError(t *testing.T) {
+	msg := "Filter error\n  --> t.hurl:8:22\n   |\n   | GET http://x/\n   | ...\n 8 | jsonpath \"$.error.*\" count == 2\n   |                      ^^^^^ invalid filter input type\n   |                               actual:   string\n   |                               expected: list, bytes or nodeset\n   |"
+	want := "jsonpath \"$.error.*\" count == 2\ninvalid filter input type\nexpected: list, bytes or nodeset\nactual: string"
+	if got := assertFailure(msg, 8); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}

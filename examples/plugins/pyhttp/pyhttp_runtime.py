@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import time
+import http.cookiejar
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -42,7 +43,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+# Each scenario's script runs in its own process, so cookies carry from step
+# to step within a scenario, as Hurl does within a file, and no further.
+_OPENER = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 
 class Missing(Exception):

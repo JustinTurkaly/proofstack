@@ -1,0 +1,123 @@
+{
+ "schema": "proofstack.plan/v1",
+ "title": "Lint passes Playwright steps that call shared helpers",
+ "ticket": "HONEY-229",
+ "spec": "examples/lint-helpers/spec.md",
+ "scenarios": [
+  {
+   "id": "SC-1",
+   "title": "A plan that calls a shared helper lints clean",
+   "covers": [
+    "REQ-1",
+    "REQ-3"
+   ],
+   "steps": [
+    {
+     "id": "SC-1.1",
+     "kind": "cli",
+     "name": "Lint the fixture plan",
+     "cli": {
+      "command": "proofstack",
+      "args": [
+       "--json",
+       "lint",
+       "examples/lint-helpers/fixture"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.errors",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "caps-gap",
+       "not": true
+      }
+     ]
+    },
+    {
+     "id": "SC-1.2",
+     "kind": "cli",
+     "name": "Read the fixture plan back",
+     "cli": {
+      "command": "proofstack",
+      "args": [
+       "read",
+       "examples/lint-helpers/fixture"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.scenarios[1].steps[0].kind",
+       "value": "native"
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.scenarios[1].steps[0].native.format",
+       "value": "playwright"
+      },
+      {
+       "subject": "json",
+       "op": "contains",
+       "path": "$.scenarios[1].steps[0].native.code",
+       "value": "openForm(page)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-2",
+   "title": "A kind the adapter doesn't claim still fails lint",
+   "covers": [
+    "REQ-2"
+   ],
+   "steps": [
+    {
+     "id": "SC-2.1",
+     "kind": "cli",
+     "name": "Lint a Hurl plan against Playwright",
+     "cli": {
+      "command": "proofstack",
+      "args": [
+       "--json",
+       "lint",
+       "--to",
+       "playwright",
+       "examples/campaign-sync"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 1
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "needs kind http"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,138 @@
+{
+ "schema": "proofstack.plan/v1",
+ "title": "Hurl failures read as Hurl reported them",
+ "ticket": "HONEY-215",
+ "spec": "examples/hurl-failures/spec.md",
+ "scenarios": [
+  {
+   "id": "SC-1",
+   "title": "Failing asserts read as Hurl reported them",
+   "covers": [
+    "REQ-1"
+   ],
+   "steps": [
+    {
+     "id": "SC-1.1",
+     "kind": "cli",
+     "name": "Run the fixture's three failing asserts",
+     "cli": {
+      "command": "proofstack",
+      "args": [
+       "run",
+       "-o",
+       "/tmp/hurl-failures-run.json",
+       "--html",
+       "/tmp/hurl-failures-evidence.html",
+       "examples/hurl-failures/fixture"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 1
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "jsonpath \"$.error[?(@.message)].message\" includes \"missing bearer token\""
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "expected: include string <missing bearer token>"
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "native native",
+       "not": true
+      }
+     ]
+    },
+    {
+     "id": "SC-1.2",
+     "kind": "cli",
+     "name": "Find each assert on the evidence page",
+     "cli": {
+      "command": "sh",
+      "args": [
+       "-c",
+       "grep -o -e 'includes &#34;missing bearer token&#34;' -e 'expected: include string &lt;missing bearer token&gt;' -e 'expected: starts with string &lt;token&gt;' -e 'count == 2' -e 'invalid filter input type' /tmp/hurl-failures-evidence.html | sort -u"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "expected: include string &lt;missing bearer token&gt;"
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "expected: starts with string &lt;token&gt;"
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "count == 2"
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "invalid filter input type"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-2",
+   "title": "A message Proofstack can't shape stays as Hurl wrote it",
+   "covers": [
+    "REQ-1",
+    "REQ-2"
+   ],
+   "steps": [
+    {
+     "id": "SC-2.1",
+     "kind": "cli",
+     "name": "Run the Hurl back end's failure message tests",
+     "cli": {
+      "command": "go",
+      "args": [
+       "test",
+       "-count=1",
+       "-run",
+       "^TestAssertFailure",
+       "-v",
+       "./formats/test/hurl"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "--- PASS: TestAssertFailure "
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "--- PASS: TestAssertFailureFilterError"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

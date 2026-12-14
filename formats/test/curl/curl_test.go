@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -435,5 +436,51 @@ func TestRunEdges(t *testing.T) {
 	files, _ = Emit(retry)
 	if !bytes.Contains(files[0].Data, []byte("ps_run step_1 'SC-1.1' 3 1000 ")) {
 		t.Errorf("a retry with no interval should wait 1000 ms:\n%s", files[0].Data)
+	}
+}
+
+// Cookies carry from step to step within a scenario, as Hurl does within a
+// file, and every scenario starts with an empty jar (HONEY-230).
+func TestRunCookies(t *testing.T) {
+	for _, tool := range []string{"bash", "curl", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not on PATH", tool)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login":
+			http.SetCookie(w, &http.Cookie{Name: "sid", Value: "s-1", Path: "/", HttpOnly: true})
+		case "/me":
+			if c, err := r.Cookie("sid"); err != nil || c.Value != "s-1" {
+				w.WriteHeader(401)
+			}
+		}
+	}))
+	defer srv.Close()
+	status := func(n int) []plan.Expect {
+		return []plan.Expect{{Subject: "status", Op: "equals", Value: raw(fmt.Sprint(n))}}
+	}
+	get := func(id, url string, want int) plan.Step {
+		return plan.Step{ID: id, Kind: plan.KindHTTP, Name: url, Request: &plan.Request{Method: "GET", URL: "{{base_url}}" + url}, Expect: status(want)}
+	}
+	p := &plan.Plan{Schema: plan.Schema, Title: "Cookies", Vars: []plan.Var{{Name: "base_url", Value: srv.URL}},
+		Scenarios: []plan.Scenario{
+			{ID: "SC-1", Title: "Sign in, then the cookie alone works", Steps: []plan.Step{get("SC-1.1", "/login", 200), get("SC-1.2", "/me", 200)}},
+			{ID: "SC-2", Title: "A new scenario has no cookie", Steps: []plan.Step{get("SC-2.1", "/me", 401)}},
+		}}
+	files, gaps := Emit(p)
+	if len(gaps) > 0 {
+		t.Fatal(gaps)
+	}
+	dir := t.TempDir()
+	write(t, dir, files)
+	res, err := Run(context.Background(), dir, RunOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Report; r.Status != run.Passed {
+		b, _ := json.MarshalIndent(r.Scenarios, "", " ")
+		t.Fatalf("status %s:\n%s", r.Status, b)
 	}
 }

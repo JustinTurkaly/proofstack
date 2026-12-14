@@ -1,0 +1,14 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Tea shop order form",
+  "ticket": "DEMO-7",
+  "target": {
+    "base_url": "http://localhost:8097"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8097"
+    }
+  ]
+}

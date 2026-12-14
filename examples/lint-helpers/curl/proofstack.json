@@ -1,0 +1,5 @@
+{
+  "title": "Lint passes Playwright steps that call shared helpers",
+  "ticket": "HONEY-229",
+  "spec": "examples/lint-helpers/spec.md"
+}

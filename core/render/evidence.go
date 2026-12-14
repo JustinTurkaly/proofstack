@@ -132,7 +132,8 @@ type evShot struct {
 
 type evCheck struct {
 	What, Expected, Got, Status, Message string
-	Not                                  bool // expected the opposite of Expected
+	Not                                  bool   // expected the opposite of Expected
+	Detail                               string // a failed native check, as the back end reported it
 }
 
 func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
@@ -206,6 +207,11 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 			}
 			for i, e := range st.Expects {
 				c := evCheck{What: checkName(e), Expected: value(e.Expected), Got: value(e.Actual), Status: e.Status, Message: e.Message}
+				if (e.Status == run.Failed || e.Status == run.Errored) && (strings.Contains(e.Message, "\n") || len(e.Expected) == 0 && e.Message != "") {
+					// The back end's own account, such as the Hurl assert as
+					// written and what Hurl expected, under the check.
+					c.Detail, c.Message = e.Message, ""
+				}
 				// Results come in the plan's order; check that this one lines up.
 				if i < len(ps.Expect) && ps.Expect[i].Subject == e.Subject && ps.Expect[i].Op == e.Op {
 					pe := ps.Expect[i]
@@ -278,6 +284,14 @@ func plural(n int, word string) string {
 func why(st run.Step) string {
 	for _, e := range st.Expects {
 		if e.Status == run.Failed || e.Status == run.Errored {
+			if len(e.Expected) == 0 && e.Message != "" {
+				// a native check: the back end's own words, on one line
+				name := checkName(e)
+				if e.Subject == "native" {
+					name = "Code check"
+				}
+				return name + ": " + strings.ReplaceAll(e.Message, "\n", "; ")
+			}
 			got := value(e.Actual)
 			if got == "" {
 				got = "nothing"

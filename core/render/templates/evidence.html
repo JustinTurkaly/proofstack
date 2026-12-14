@@ -75,6 +75,7 @@ details[open] .chev{transform:rotate(90deg)}
 .ck .txt{min-width:0}
 .ck code{font-size:12px;padding:1px 6px;border-radius:4px;background:#1B2029;border:1px solid #2A313C;word-break:break-all}
 .ck.failed .got code{border-color:#5C2B2B;color:#FFB4AE}
+.ck .detail{margin:6px 0 0;padding:8px 10px;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;border-radius:6px;background:#1B2029;border:1px solid #5C2B2B;color:#FFB4AE}
 .got{display:block;margin-top:4px;font-size:12px;color:#FF7B72}
 .caps{padding:0 14px 12px;display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:#9AA3AF}
 .cap{padding:2px 8px;border-radius:5px;background:rgba(210,168,255,.12);color:#D2A8FF}
@@ -255,7 +256,7 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
               <h3>Checks</h3>
               <div class="checks">
                 {{range .Checks}}
-                <div class="ck {{.Status}}"><span class="sym" aria-label="{{.Status}}">{{sym .Status}}</span><span class="txt">{{.What}}{{if .Expected}}: expected {{if .Not}}not {{end}}<code>{{.Expected}}</code>{{end}}{{if and (ne .Status "passed") (ne .Status "skipped")}}<span class="got">Got {{if .Got}}<code>{{.Got}}</code>{{else}}nothing{{end}}{{if and .Message (not .Got)}} ({{.Message}}){{end}}</span>{{end}}</span></div>
+                <div class="ck {{.Status}}"><span class="sym" aria-label="{{.Status}}">{{sym .Status}}</span><span class="txt">{{.What}}{{if .Expected}}: expected {{if .Not}}not {{end}}<code>{{.Expected}}</code>{{end}}{{if and (ne .Status "passed") (ne .Status "skipped")}}<span class="got">Got {{if .Got}}<code>{{.Got}}</code>{{else}}nothing{{end}}{{if and .Message (not .Got)}} ({{.Message}}){{end}}</span>{{end}}{{if .Detail}}<pre class="detail">{{.Detail}}</pre>{{end}}</span></div>
                 {{else}}<div class="muted">No checks recorded.</div>
                 {{end}}
               </div>

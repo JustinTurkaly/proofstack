@@ -1,0 +1,5 @@
+{
+  "title": "Hurl failures read as Hurl reported them",
+  "ticket": "HONEY-215",
+  "spec": "examples/hurl-failures/spec.md"
+}

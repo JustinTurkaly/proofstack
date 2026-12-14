@@ -41,6 +41,23 @@ func Mock() http.Handler {
 			_, _ = io.WriteString(w, `<!doctype html><title>Kit</title><button onclick="document.title='Saved'">`+label+`</button>`)
 		})
 		mux.HandleFunc("GET "+p+"/form", func(w http.ResponseWriter, r *http.Request) { m.form(w, fail) })
+		// A session cookie: login sets it, me answers 200 only with it. In fail
+		// mode login sets none, so me answers 401 (HONEY-230).
+		mux.HandleFunc("GET "+p+"/login", func(w http.ResponseWriter, r *http.Request) {
+			if !fail {
+				http.SetCookie(w, &http.Cookie{Name: "ks_session", Value: "ok", Path: p, HttpOnly: true})
+			}
+			writeJSON(w, map[string]any{"signed_in": !fail})
+		})
+		mux.HandleFunc("GET "+p+"/me", func(w http.ResponseWriter, r *http.Request) {
+			if c, err := r.Cookie("ks_session"); err != nil || c.Value != "ok" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = io.WriteString(w, `{"error":"unauthenticated"}`)
+				return
+			}
+			writeJSON(w, map[string]any{"user": "ada"})
+		})
 	}
 	return mux
 }
