@@ -1,0 +1,9 @@
+version: 1
+name: demo
+services:
+  api:
+    go: ./cmd/api
+    needs: [worker]
+  worker:
+    go: ./cmd/worker
+    needs: [api]

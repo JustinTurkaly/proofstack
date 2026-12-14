@@ -1,0 +1,71 @@
+version: 1
+name: demo
+compose: compose.yaml
+
+dependencies:
+  postgres:
+    url: postgres://postgres:demo@${host}:${port.5432}
+  pulsar:
+    url: pulsar://${host}:${port.6650}
+    admin_url: http://${host}:${port.8080}
+  pulsar-init:
+    wait: completed
+  aerospike:
+    url: ${host}:${port.3000}
+    stub: { set: { aerospike.enabled: false } }
+  platforms:
+    mock: { wiremock: mocks/platforms }
+
+services:
+  platformsim:
+    go: ./cmd/platformsim
+    env: { ADDR: ":${port}" }
+    ready: { http: /healthz }
+  console:
+    go: ./cmd/console
+    port: 8081
+    needs: [postgres, pulsar-init, aerospike]
+    env:
+      ADDR: ":${port}"
+      DATABASE_URL: ${postgres.url}/console?sslmode=disable
+      SEED_ADMIN_TOKEN: ${env.DEMO_ADMIN_TOKEN:-dev-token}
+    ready: { http: /healthz, interval: 500ms, timeout: 30s }
+    config:
+      file: config/local.yaml
+      pass: { env: CONFIG_FILE }
+      set:
+        http.addr: ":${port}"
+        aerospike.hosts: ["${aerospike.url}"]
+  integration:
+    go: ./cmd/integration
+    needs: [postgres, pulsar-init, platforms]
+    env:
+      PLATFORMS_URL: ${platforms.url}
+      PULSAR_ADMIN_URL: ${pulsar.admin_url}
+    ready: { http: /healthz }
+  web:
+    command: [node, server.js, --port, "${port}"]
+    needs: [console]
+    env: { CONSOLE_URL: "${console.url}" }
+    build_first: { dir: web/app, run: npm ci && npm run build }
+
+surfaces:
+  ui:
+    url: ${web.url}
+    checks:
+      - http: GET /
+        expect: { status: 200 }
+  console-api:
+    url: ${console.url}
+    checks:
+      - hurl: tests/smoke/console.hurl
+
+outputs:
+  base_url: ${web.url}
+  console_url: ${console.url}
+  database_url: ${postgres.url}
+
+profiles:
+  console:
+    under_test: [console]
+    modes: { aerospike: stub }

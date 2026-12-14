@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -71,7 +73,7 @@ func TestErrors(t *testing.T) {
 	}{
 		{[]string{"nope"}, exitBadInput, `unknown command "nope"`, "envstack help"},
 		{nil, exitBadInput, "no command given", "envstack help"},
-		{[]string{"up"}, exitBadInput, "comes in M1", "milestones"},
+		{[]string{"down"}, exitBadInput, "comes in M1", "milestones"},
 		{[]string{"ensure"}, exitBadInput, "comes in M6", "milestones"},
 		{[]string{"version", "--bogus"}, exitBadInput, "flag provided but not defined", "flags"},
 		{[]string{"schema", "factory"}, exitBadInput, `unknown schema "factory"`, "use one of: report, stack"},
@@ -190,5 +192,91 @@ func TestErrorCodes(t *testing.T) {
 	}
 	if e := asCLIError(errors.New("boom")); e.Code != exitBadInput || e.Fix == "" {
 		t.Fatalf("plain error: %+v", e)
+	}
+}
+
+func TestUpDryRun(t *testing.T) {
+	stack := "../../envstack/stackfile/testdata/layered/envstack.yaml"
+	code, out, _ := run("up", "--dry-run", "--file", stack, "--instance", "pr-7", "--json")
+	if code != exitOK {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var doc struct {
+		DryRun   bool   `json:"dry_run"`
+		Project  string `json:"project"`
+		Services []struct {
+			Name string            `json:"name"`
+			Step int               `json:"step"`
+			Env  map[string]string `json:"env"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("not one JSON document: %v\n%s", err, out)
+	}
+	if !doc.DryRun || doc.Project != "demo-pr-7" || len(doc.Services) != 4 || doc.Services[3].Name != "web" || doc.Services[3].Step != 2 {
+		t.Errorf("plan = %+v", doc)
+	}
+	if strings.Contains(out, ":demo@") || strings.Contains(out, "dev-token") {
+		t.Error("the printed plan shows a password or token")
+	}
+	if strings.Contains(out, `\u003c`) {
+		t.Error("the JSON escapes < and >")
+	}
+
+	code, out, _ = run("up", "--dry-run", "--file", stack)
+	if code != exitOK || !strings.Contains(out, "Nothing was started") || !strings.Contains(out, "2. web") {
+		t.Errorf("text plan, exit %d:\n%s", code, out)
+	}
+}
+
+func TestUpErrors(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "envstack.yaml")
+	if err := os.WriteFile(bad, []byte("version: 1\nname: demo\nservices:\n  a:\n    go: ./a\n    needs: [b]\n  b:\n    go: ./b\n    needs: [a]\n  c:\n    gp: ./c\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := run("up", "--dry-run", "--file", bad, "--json")
+	var doc struct {
+		Error struct {
+			Code     int    `json:"code"`
+			Message  string `json:"message"`
+			Fix      string `json:"fix"`
+			Problems []struct {
+				File    string `json:"file"`
+				Line    int    `json:"line"`
+				Message string `json:"message"`
+				Fix     string `json:"fix"`
+			} `json:"problems"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if code != exitBadInput || doc.Error.Code != exitBadInput || len(doc.Error.Problems) == 0 || doc.Error.Problems[0].Line != 11 {
+		t.Errorf("exit %d, error %+v", code, doc.Error)
+	}
+
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"up", "--dry-run", "--file", filepath.Join(dir, "none.yaml")}, "no stack file at"},
+		{[]string{"up", "--dry-run", "--instance", "Bad_Name"}, "isn't a usable name"},
+		{[]string{"up"}, "only check and plan for now"},
+		{[]string{"up", "extra"}, "doesn't take"},
+	}
+	for _, c := range cases {
+		code, _, errOut := run(c.args...)
+		if code != exitBadInput || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, "fix:") {
+			t.Errorf("%v: exit %d, stderr %q", c.args, code, errOut)
+		}
+	}
+	// A cycle is reported once the schema problems are gone.
+	if err := os.WriteFile(bad, []byte("version: 1\nname: demo\nservices:\n  a:\n    go: ./a\n    needs: [b]\n  b:\n    go: ./b\n    needs: [a]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, errOut := run("up", "--dry-run", "--file", bad)
+	if !strings.Contains(errOut, "a → b → a") {
+		t.Errorf("cycle not printed: %s", errOut)
 	}
 }
