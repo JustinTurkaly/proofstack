@@ -30,22 +30,29 @@ func storesOf(real *stackfile.Plan) []points.Store {
 
 // savePoint saves the reset point the first time the instance is healthy
 // after setup, so reset has somewhere to go back to. A point already
-// saved, as after down --keep-data, is kept.
-func (s *starter) savePoint(ctx context.Context, real *stackfile.Plan) {
+// saved, as after down --keep-data, is kept. It reports whether it
+// closed any connection.
+func (s *starter) savePoint(ctx context.Context, real *stackfile.Plan) bool {
 	dir := s.inst.Path()
 	if points.Exists(dir, points.Default) {
-		return
+		return false
 	}
 	r, err := points.Save(ctx, dir, points.Default, storesOf(real))
 	if err != nil {
 		s.warn("", "couldn't save the reset point: "+err.Error(), "run envstack data snapshot reset once the stack is up")
-		return
+		return false
 	}
 	s.report.Reset = r
 	if r.Failed() {
 		s.warn("", "the reset point wasn't saved, so envstack reset won't work yet",
 			"fix what the reset section says, then run envstack data snapshot reset")
 	}
+	for _, st := range r.Stores {
+		if st.ClosedConnections > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *app) reset(args []string) error {

@@ -104,23 +104,22 @@ func Save(ctx context.Context, dir, point string, stores []Store) (*health.Reset
 	start := time.Now()
 	r := &health.Reset{Point: point, Action: "saved", Stores: []*health.Store{}}
 	pd := pointDir(dir, point)
-	// The record goes first, so a half-saved point isn't taken for whole.
-	if err := os.Remove(filepath.Join(pd, "point.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
 	if err := os.MkdirAll(pd, 0o700); err != nil {
 		return nil, err
 	}
 	rec := record{Point: point, Created: time.Now().UTC()}
 	for _, s := range stores {
 		res := &health.Store{Name: s.Name, Kind: s.Kind()}
+		if res.Kind == "postgres" && maintenanceDB(s.URL) {
+			res.Kind = "postgres (its postgres database)"
+		}
 		switch res.Kind {
 		case "postgres":
 			dbs, closed, err := pgSave(ctx, s.URL, point)
 			res.Databases, res.ClosedConnections = dbs, closed
 			fail(res, err, "check that the Postgres user may create databases (the image's default superuser can)")
 		case "redis":
-			n, err := redisSave(ctx, s.URL, filepath.Join(pd, "redis-"+s.Name+".json"))
+			n, err := redisSave(ctx, s.URL, filepath.Join(pd, "redis-"+s.Name+".json.new"))
 			res.Keys = &n
 			fail(res, err, "check that "+s.Name+" answers and allows DUMP")
 		case "wiremock":
@@ -136,13 +135,30 @@ func Save(ctx context.Context, dir, point string, stores []Store) (*health.Reset
 	}
 	r.TookMS = time.Since(start).Milliseconds()
 	if r.Failed() {
+		for _, st := range rec.Stores {
+			_ = os.Remove(filepath.Join(pd, "redis-"+st.Name+".json.new"))
+		}
 		return r, nil
+	}
+	// Every store is saved: the new Redis dumps replace the old ones,
+	// then the record says the point is whole.
+	for _, st := range rec.Stores {
+		if st.Kind == "redis" {
+			f := filepath.Join(pd, "redis-"+st.Name+".json")
+			if err := os.Rename(f+".new", f); err != nil {
+				return nil, err
+			}
+		}
 	}
 	b, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return nil, err
 	}
-	return r, os.WriteFile(filepath.Join(pd, "point.json"), append(b, '\n'), 0o600)
+	tmp := filepath.Join(pd, "point.json.new")
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return nil, err
+	}
+	return r, os.Rename(tmp, filepath.Join(pd, "point.json"))
 }
 
 // Restore puts the stores back as point saved them.
@@ -170,6 +186,9 @@ func Restore(ctx context.Context, dir, point string, stores []Store) (*health.Re
 	r := &health.Reset{Point: point, Action: "restored", Stores: []*health.Store{}}
 	for _, s := range stores {
 		res := &health.Store{Name: s.Name, Kind: s.Kind()}
+		if res.Kind == "postgres" && maintenanceDB(s.URL) {
+			res.Kind = "postgres (its postgres database)"
+		}
 		rs, ok := saved[s.Name]
 		if !ok && (res.Kind == "postgres" || res.Kind == "redis") {
 			res.State, res.Detail = "failed", s.Name+" wasn't in the stack when point "+point+" was saved"
@@ -215,6 +234,10 @@ func fail(res *health.Store, err error, fix string) {
 func notReset(res *health.Store) {
 	res.State = "not_reset"
 	res.Detail = "envstack doesn't save " + res.Kind + " data yet; datasets (M5) add it"
+	if strings.HasPrefix(res.Kind, "postgres") {
+		res.Detail = "the data is in the postgres database, which envstack can't copy while connected to it"
+		res.Fix = "keep the data in a database of its own: set POSTGRES_DB and put its name in the url"
+	}
 }
 
 func wiremockReset(ctx context.Context, base string) error {

@@ -539,8 +539,17 @@ func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan
 			failed = sv.Name
 		}
 	}
-	if failed == "" {
-		s.savePoint(ctx, real)
+	if failed == "" && s.savePoint(ctx, real) {
+		// Saving closed connections the services held: check that each
+		// opened a new one.
+		for i, sv := range real.Services {
+			if sv.Mode != stackfile.Real {
+				continue
+			}
+			if p := s.serviceCheck(ctx, sv, shownBy[sv.Name]); p.State != health.Healthy {
+				s.report.Services[i] = p
+			}
+		}
 	}
 	return s.finish(ctx, shown, real)
 }

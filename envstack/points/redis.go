@@ -155,6 +155,9 @@ func redisSave(ctx context.Context, raw, file string) (int, error) {
 				return 0, err
 			}
 			ttl, _ := t.(int64)
+			if ttl == -2 {
+				continue // expired since DUMP
+			}
 			if ttl < 0 {
 				ttl = 0
 			}
