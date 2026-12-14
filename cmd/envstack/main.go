@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 	"io"
 	"os"
 	"strconv"
@@ -58,6 +59,9 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		if e.Fix != "" {
 			fmt.Fprintf(stderr, "  fix: %s\n", e.Fix)
 		}
+		for _, p := range e.Problems {
+			fmt.Fprintf(stderr, "  %s\n", p)
+		}
 	}
 	return e.Code
 }
@@ -76,6 +80,8 @@ func (a *app) dispatch(args []string) error {
 		return a.schema(args)
 	case "guide":
 		return a.guide(args)
+	case "up":
+		return a.up(args)
 	}
 	if m, ok := planned[cmd]; ok {
 		return &cliError{Code: exitBadInput,
@@ -88,7 +94,6 @@ func (a *app) dispatch(args []string) error {
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
 var planned = map[string]string{
-	"up":       "M1 (Compose and host services)",
 	"down":     "M1 (Compose and host services)",
 	"status":   "M1 (Compose and host services)",
 	"logs":     "M1 (Compose and host services)",
@@ -114,11 +119,13 @@ const usageText = `envstack: start a repo's running environment and prove it's h
 Works now:
   envstack version [--json]          the version, commit and schema versions
   envstack schema [stack|report]     print a JSON Schema (default: stack)
+  envstack up --dry-run [--file F] [--instance NAME]
+                                     check the stack file and print what up would start
   envstack guide [--json]            a short how-to for agents
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M1  up, down, status, logs
+  M1  up (starting things), down, status, logs
   M2  health, restart
   M3  plan, profiles, config show
   M4  reset
@@ -187,6 +194,7 @@ func (a *app) result(doc any, human func(w io.Writer)) error {
 func (a *app) writeJSON(doc any) error {
 	enc := json.NewEncoder(a.out)
 	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false)
 	return enc.Encode(doc)
 }
 
@@ -242,7 +250,10 @@ type cliError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 	Fix     string `json:"fix,omitempty"`
-	shown   bool   // the command already printed its answer
+	// Problems lists everything wrong with a stack file, each with its
+	// file and line, so an agent can fix them all in one pass.
+	Problems []stackfile.Problem `json:"problems,omitempty"`
+	shown    bool                // the command already printed its answer
 }
 
 func (e *cliError) Error() string { return e.Message }
@@ -266,6 +277,9 @@ var errUnhealthy = &cliError{Code: exitUnhealthy, shown: true}
 func asCLIError(err error) *cliError {
 	var e *cliError
 	if errors.As(err, &e) {
+		return e
+	}
+	if e := stackError(err); e != nil {
 		return e
 	}
 	var tm *errToolMissing

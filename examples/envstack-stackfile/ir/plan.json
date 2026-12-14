@@ -1,0 +1,254 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack reads, checks and plans a stack file",
+  "ticket": "HONEY-187",
+  "spec": "examples/envstack-stackfile/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "A dry run prints the resolved plan",
+      "covers": [
+        "REQ-4",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Plan the example stack as JSON",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--dry-run",
+              "--json",
+              "--file",
+              "envstack/stackfile/testdata/layered/envstack.yaml",
+              "--instance",
+              "proof"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dry_run",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.project",
+              "value": "demo-proof"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[3].name",
+              "value": "web"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[3].step",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[3].env.CONSOLE_URL",
+              "value": "http://127.0.0.1:8081"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].env.DATABASE_URL",
+              "value": "postgres://postgres:••••@127.0.0.1:5432/console?sslmode=disable"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].env.SEED_ADMIN_TOKEN",
+              "value": "••••"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": ":demo@",
+              "not": true
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "dev-token",
+              "not": true
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Hash the compose file around a dry run",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -e; f=envstack/stackfile/testdata/layered/compose.yaml; a=$(sha256sum \"$f\"); envstack up --dry-run --file envstack/stackfile/testdata/layered/envstack.yaml >/dev/null 2>&1; b=$(sha256sum \"$f\"); test \"$a\" = \"$b\" && echo unchanged"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "unchanged\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A dependency missing from the compose file stops the plan",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Plan a stack whose redis isn't in compose.yaml",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--dry-run",
+              "--json",
+              "--file",
+              "examples/envstack-stackfile/fixtures/missing-dep/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.code",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.problems[0].line",
+              "value": 7
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.problems[0].path",
+              "value": "$.dependencies.redis"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.problems[0].message",
+              "value": "is not a service in compose.yaml"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.error.problems[0].fix"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Unknown references and cycles stop the plan",
+      "covers": [
+        "REQ-1",
+        "REQ-3",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Plan a stack that uses ${queue.url}",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--dry-run",
+              "--json",
+              "--file",
+              "examples/envstack-stackfile/fixtures/bad-ref/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.problems[0].line",
+              "value": 7
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.problems[0].message",
+              "value": "${queue.url}"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Plan a stack where api and worker need each other",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--dry-run",
+              "--json",
+              "--file",
+              "examples/envstack-stackfile/fixtures/cycle/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "api → worker → api"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

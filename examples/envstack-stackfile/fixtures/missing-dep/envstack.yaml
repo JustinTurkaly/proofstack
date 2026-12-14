@@ -1,0 +1,8 @@
+version: 1
+name: demo
+compose: compose.yaml
+dependencies:
+  postgres:
+    url: postgres://postgres@${host}:${port.5432}
+  redis:
+    url: redis://${host}:${port.6379}
