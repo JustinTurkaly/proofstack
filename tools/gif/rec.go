@@ -34,7 +34,7 @@ func rec(args []string, w io.Writer) error {
 		return err
 	}
 	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Env = append(os.Environ(), "FORCE_COLOR=1", "NO_COLOR=")
+	cmd.Env = append(os.Environ(), "FORCE_COLOR=1", "NO_COLOR=", "PROOFSTACK_SPINNER=1")
 	cmd.Stdout, cmd.Stderr = pw, pw
 	if err := cmd.Start(); err != nil {
 		pw.Close()

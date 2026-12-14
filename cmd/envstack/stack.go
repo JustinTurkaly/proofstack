@@ -203,6 +203,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 			ok = s.startMocks(ctx, draft, mocks)
 		}
 		if !ok {
+			a.failed()
 			blocker := s.firstFailed()
 			for _, sv := range draft.Services {
 				p := s.servicePart(sv, sv.URL)

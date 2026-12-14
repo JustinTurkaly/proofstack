@@ -5,7 +5,8 @@
 // when NO_COLOR is set or when TERM is dumb, every helper returns its text
 // unchanged and adds nothing, so piped output, logs and the --json answers
 // agents read stay byte for byte what they were. FORCE_COLOR (or
-// CLICOLOR_FORCE) turns styling on where it would be off, for recordings.
+// CLICOLOR_FORCE) turns color on where it would be off, TERM=dumb
+// included, but only a terminal gets a moving spinner (see Live).
 package term
 
 import (
@@ -50,6 +51,11 @@ func Enabled(w io.Writer) bool {
 	if os.Getenv("TERM") == "dumb" {
 		return false
 	}
+	return isTerminal(w)
+}
+
+// isTerminal reports whether w is a terminal.
+func isTerminal(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	if !ok {
 		return false

@@ -1,72 +1,72 @@
 # start the dependencies and services, then prove they're healthy
 $ envstack up
-#pause 8
+#pause 17
 #raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m0ms\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m80ms\x1b[0m"
 #pause 7
 #raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m160ms\x1b[0m"
 #pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m240ms\x1b[0m"
+#raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m241ms\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m320ms\x1b[0m"
 #pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m321ms\x1b[0m"
-#pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m401ms\x1b[0m"
+#raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m400ms\x1b[0m"
 #pause 7
 #raw "\r\x1b[2K\x1b[38;5;111m⠦\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m480ms\x1b[0m"
 #pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠧\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m560ms\x1b[0m"
-#pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠇\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m641ms\x1b[0m"
-#pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠏\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m722ms\x1b[0m"
+#raw "\r\x1b[2K\x1b[38;5;111m⠧\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m561ms\x1b[0m"
 #pause 7
-#raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m801ms\x1b[0m"
+#raw "\r\x1b[2K\x1b[38;5;111m⠇\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m640ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠏\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m720ms\x1b[0m"
 #pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m800ms\x1b[0m"
+#pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m880ms\x1b[0m"
 #pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m960ms\x1b[0m"
-#pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1s\x1b[0m"
+#raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m961ms\x1b[0m"
 #pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1s\x1b[0m"
+#pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.1s\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.2s\x1b[0m"
 #pause 7
 #raw "\r\x1b[2K\x1b[38;5;111m⠦\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.3s\x1b[0m"
-#pause 7
-#raw "\r\x1b[2K\x1b[38;5;111m⠧\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.4s\x1b[0m"
 #pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠇\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.4s\x1b[0m"
+#raw "\r\x1b[2K\x1b[38;5;111m⠧\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.4s\x1b[0m"
 #pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠇\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.4s\x1b[0m"
+#pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠏\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.5s\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.6s\x1b[0m"
-#pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.7s\x1b[0m"
 #pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.7s\x1b[0m"
+#pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.8s\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.8s\x1b[0m"
 #pause 7
 #raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m1.9s\x1b[0m"
-#pause 7
+#pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2s\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠦\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.1s\x1b[0m"
 #pause 7
 #raw "\r\x1b[2K\x1b[38;5;111m⠧\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.2s\x1b[0m"
-#pause 8
+#pause 7
 #raw "\r\x1b[2K\x1b[38;5;111m⠇\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.2s\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠏\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.3s\x1b[0m"
-#pause 7
+#pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.4s\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.5s\x1b[0m"
-#pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.6s\x1b[0m"
 #pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.6s\x1b[0m"
+#pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.6s\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.7s\x1b[0m"
@@ -76,9 +76,9 @@ $ envstack up
 #raw "\r\x1b[2K\x1b[38;5;111m⠦\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m2.9s\x1b[0m"
 #pause 7
 #raw "\r\x1b[2K\x1b[38;5;111m⠧\x1b[0m starting redis, seed with Compose (project hello-main) \x1b[38;5;244m3s\x1b[0m"
-#pause 1
+#pause 6
 #raw "\r\x1b[2K\x1b[38;5;78m✓\x1b[0m dependencies ready in 2.9s \x1b[38;5;244m3s\x1b[0m\n"
-#pause 10
+#pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m building 1 Go service on the host \x1b[38;5;244m0ms\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m building 1 Go service on the host \x1b[38;5;244m80ms\x1b[0m"
@@ -86,35 +86,36 @@ $ envstack up
 #raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m building 1 Go service on the host \x1b[38;5;244m160ms\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m building 1 Go service on the host \x1b[38;5;244m240ms\x1b[0m"
-#pause 7
+#pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m building 1 Go service on the host \x1b[38;5;244m320ms\x1b[0m"
 #pause 8
 #raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m building 1 Go service on the host \x1b[38;5;244m401ms\x1b[0m"
-#pause 1
-#raw "\r\x1b[2K\x1b[38;5;78m✓\x1b[0m building 1 Go service on the host \x1b[38;5;244m418ms\x1b[0m\n\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m started hello (pid 13913), waiting for GET http://127.0.0.1:45395/healthz \x1b[38;5;244m0ms\x1b[0m"
-#pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m started hello (pid 13913), waiting for GET http://127.0.0.1:45395/healthz \x1b[38;5;244m82ms\x1b[0m"
-#pause 7
-#raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m started hello (pid 13913), waiting for GET http://127.0.0.1:45395/healthz \x1b[38;5;244m160ms\x1b[0m"
-#pause 7
-#raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m started hello (pid 13913), waiting for GET http://127.0.0.1:45395/healthz \x1b[38;5;244m240ms\x1b[0m"
-#pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m started hello (pid 13913), waiting for GET http://127.0.0.1:45395/healthz \x1b[38;5;244m320ms\x1b[0m"
-#pause 8
-#raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m started hello (pid 13913), waiting for GET http://127.0.0.1:45395/healthz \x1b[38;5;244m400ms\x1b[0m"
-#pause 7
-#raw "\r\x1b[2K\x1b[38;5;111m⠦\x1b[0m started hello (pid 13913), waiting for GET http://127.0.0.1:45395/healthz \x1b[38;5;244m480ms\x1b[0m"
 #pause 2
-#raw "\r\x1b[2K\x1b[38;5;78m✓\x1b[0m hello is ready (pid 13913, GET http://127.0.0.1:45395/healthz) \x1b[38;5;244m504ms\x1b[0m\n"
-#raw "\x1b[38;5;78m✓\x1b[0m \x1b[1mhello\x1b[0m (instance main) is \x1b[38;5;78mhealthy\x1b[0m, after 4.1s.\n\n\x1b[1mDependencies\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m redis          \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mredis://127.0.0.1:32770\x1b[0m\x1b[38;5;244m  (ready in 2.9s)\x1b[0m\n  \x1b[38;5;78m✓\x1b[0m seed           \x1b[38;5;78mcompleted  \x1b[0m\x1b[38;5;244m  (ready in 2.9s)\x1b[0m\n\n\x1b[1mServices\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m hello          \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mhttp://127.0.0.1:45395\x1b[0m\x1b[38;5;244m  (ready in 500ms)\x1b[0m\n\n\x1b[1mPoint reset\x1b[0m saved in 0s:\n  \x1b[38;5;78m✓\x1b[0m redis          \x1b[38;5;78msaved     \x1b[0m redis, 1 key\n\n\x1b[1mSurfaces\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m api            \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mhttp://127.0.0.1:45395\x1b[0m\n    \x1b[38;5;78m✓\x1b[0m \x1b[38;5;78mpassed\x1b[0m GET /healthz\n    \x1b[38;5;78m✓\x1b[0m \x1b[38;5;78mpassed\x1b[0m GET /greeting\n\n\x1b[38;5;244mReport:\x1b[0m .envstack/main/report.json. Stop it all with \x1b[1menvstack down --instance main\x1b[0m.\n"
+#raw "\r\x1b[2K\x1b[38;5;78m✓\x1b[0m building 1 Go service on the host \x1b[38;5;244m428ms\x1b[0m\n\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m started hello (pid 25073), waiting for GET http://127.0.0.1:32855/healthz \x1b[38;5;244m0ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m started hello (pid 25073), waiting for GET http://127.0.0.1:32855/healt… \x1b[38;5;244m80ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m started hello (pid 25073), waiting for GET http://127.0.0.1:32855/heal… \x1b[38;5;244m161ms\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m started hello (pid 25073), waiting for GET http://127.0.0.1:32855/heal… \x1b[38;5;244m240ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m started hello (pid 25073), waiting for GET http://127.0.0.1:32855/heal… \x1b[38;5;244m320ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m started hello (pid 25073), waiting for GET http://127.0.0.1:32855/heal… \x1b[38;5;244m401ms\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠦\x1b[0m started hello (pid 25073), waiting for GET http://127.0.0.1:32855/heal… \x1b[38;5;244m480ms\x1b[0m"
+#pause 2
+#raw "\r\x1b[2K\x1b[38;5;78m✓\x1b[0m hello is ready (pid 25073, GET http://127.0.0.1:32855/healthz) \x1b[38;5;244m503ms\x1b[0m\n"
+#raw "\x1b[38;5;78m✓\x1b[0m \x1b[1mhello\x1b[0m (instance main) is \x1b[38;5;78mhealthy\x1b[0m, after 4.2s.\n\n\x1b[1mDependencies\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m redis          \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mredis://127.0.0.1:32771\x1b[0m\x1b[38;5;244m  (ready in 2.9s)\x1b[0m\n  \x1b[38;5;78m✓\x1b[0m seed           \x1b[38;5;78mcompleted  \x1b[0m\x1b[38;5;244m  (ready in 2.9s)\x1b[0m\n\n\x1b[1mServices\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m hello          \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mhttp://127.0.0.1:32855\x1b[0m\x1b[38;5;244m  (ready in 500ms)\x1b[0m\n\n\x1b[1mPoint reset\x1b[0m saved in 0s:\n"
+#raw "  \x1b[38;5;78m✓\x1b[0m redis          \x1b[38;5;78msaved     \x1b[0m redis, 1 key\n\n\x1b[1mSurfaces\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m api            \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mhttp://127.0.0.1:32855\x1b[0m\n    \x1b[38;5;78m✓\x1b[0m \x1b[38;5;78mpassed\x1b[0m GET /healthz\n    \x1b[38;5;78m✓\x1b[0m \x1b[38;5;78mpassed\x1b[0m GET /greeting\n\n\x1b[38;5;244mReport:\x1b[0m .envstack/main/report.json. Stop it all with \x1b[1menvstack down --instance main\x1b[0m.\n"
 #pause 160
 # check it all again, restarting nothing
 $ envstack health
-#pause 15
-#raw "\x1b[38;5;78m✓\x1b[0m \x1b[1mhello\x1b[0m (instance main) is \x1b[38;5;78mhealthy\x1b[0m, after 100ms.\n\n\x1b[1mDependencies\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m redis          \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mredis://127.0.0.1:32770\x1b[0m\n  \x1b[38;5;78m✓\x1b[0m seed           \x1b[38;5;78mcompleted  \x1b[0m\n\n\x1b[1mServices\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m hello          \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mhttp://127.0.0.1:45395\x1b[0m\x1b[38;5;244m  (ready in 0s)\x1b[0m\n\n\x1b[1mSurfaces\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m api            \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mhttp://127.0.0.1:45395\x1b[0m\n    \x1b[38;5;78m✓\x1b[0m \x1b[38;5;78mpassed\x1b[0m GET /healthz\n    \x1b[38;5;78m✓\x1b[0m \x1b[38;5;78mpassed\x1b[0m GET /greeting\n\n\x1b[38;5;244mReport:\x1b[0m .envstack/main/report.json. Stop it all with \x1b[1menvstack down --instance main\x1b[0m.\n"
+#pause 13
+#raw "\x1b[38;5;78m✓\x1b[0m \x1b[1mhello\x1b[0m (instance main) is \x1b[38;5;78mhealthy\x1b[0m, after 100ms.\n\n\x1b[1mDependencies\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m redis          \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mredis://127.0.0.1:32771\x1b[0m\n  \x1b[38;5;78m✓\x1b[0m seed           \x1b[38;5;78mcompleted  \x1b[0m\n\n\x1b[1mServices\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m hello          \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mhttp://127.0.0.1:32855\x1b[0m\x1b[38;5;244m  (ready in 0s)\x1b[0m\n\n\x1b[1mSurfaces\x1b[0m:\n  \x1b[38;5;78m✓\x1b[0m api            \x1b[38;5;78mhealthy    \x1b[0m \x1b[38;5;111mhttp://127.0.0.1:32855\x1b[0m\n    \x1b[38;5;78m✓\x1b[0m \x1b[38;5;78mpassed\x1b[0m GET /healthz\n    \x1b[38;5;78m✓\x1b[0m \x1b[38;5;78mpassed\x1b[0m GET /greeting\n\n\x1b[38;5;244mReport:\x1b[0m .envstack/main/report.json. Stop it all with \x1b[1menvstack down --instance main\x1b[0m.\n"
 #pause 160
 $ envstack down
-#raw "\x1b[38;5;78m✓\x1b[0m stopped hello (pid 13913)\n"
-#pause 55
+#raw "\x1b[38;5;78m✓\x1b[0m stopped hello (pid 25073)\n"
+#pause 49
 #raw "\x1b[38;5;78m✓\x1b[0m Instance main is down: 1 service stopped, Compose project removed.\n"
 #pause 160
