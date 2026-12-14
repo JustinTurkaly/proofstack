@@ -296,8 +296,8 @@ As built (HONEY-121): `.goreleaser.yaml` builds six archives (macOS, Linux, Wind
 
 ### Next (planned, not started)
 
-- **Recorded walkthroughs** (HONEY-179): `proofstack run --record` saves a GIF, video or screenshots of the run. For `ui` plans it records the real product flow (for example, creating a campaign and then an ad group). For API-only plans it records a walkthrough of the evidence page that opens the critical calls, their responses and the records they created. Recordings are published with the pages and linked in the PR comment, with secrets masked in every frame.
-- **SQL checks** (HONEY-180): a `sql` step kind that queries the database after an API call to prove what was written. Postgres first, then SQLite. Read-only by default, connection strings only from vars or the environment, and results shown as Expected and Got like any other step.
+- **Recorded walkthroughs** (HONEY-179): `proofstack run --record` would save a GIF, video or screenshots of the run. For plans with `ui` steps it records the real product flow (for example, creating a campaign and then an ad group). For plans with only `http` steps it records a walkthrough of the evidence page that expands the key steps' requests, responses and the records they created. Recordings are published with the pages and linked from the evidence page, with secrets masked in every frame.
+- **SQL checks** (HONEY-180): a `sql` step kind (a new step kind and `expect` subjects, after v1) that queries the database after an API call to prove what was written. Postgres first, then SQLite. Read-only by default, connection strings only from vars or the environment, and results shown as expected and actual like any other step.
 
 ## Open design questions
 
