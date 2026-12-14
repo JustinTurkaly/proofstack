@@ -373,6 +373,9 @@ func (a *app) run(args []string) error {
 		res.shotsDir = shotsDir
 	}
 	r := res.report
+	if blocks := envBlocks(envs, run.NewMasker(res.secrets)); len(blocks) > 0 {
+		r.Environment = blocks
+	}
 	if *recordAs != "" && *htmlOut == "" {
 		*htmlOut = filepath.Join(dir, ".proofstack", "evidence.html")
 	}

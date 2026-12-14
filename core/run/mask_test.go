@@ -30,6 +30,13 @@ func TestMasker(t *testing.T) {
 	if strings.Contains(got, "notes-pw-212") || !strings.Contains(got, "postgres://notes:"+Masked+"@127.0.0.1:5432/notes") {
 		t.Errorf("URL password kept: %s", got)
 	}
+	// A raw @ in the password, and a URL inside JSON text in a string.
+	if got := m.Text(`postgres://notes:p@ss-212@db:5432/notes`); strings.Contains(got, "ss-212") || got != "postgres://notes:"+Masked+"@db:5432/notes" {
+		t.Errorf("password with @ kept: %s", got)
+	}
+	if got := m.Text(`{"out":"{\"db\":\"postgres://notes:pw\\\"q-212@db/notes\"}"}`); strings.Contains(got, "q-212") {
+		t.Errorf("password with an escaped quote kept: %s", got)
+	}
 	if got := m.Text("see http://example.com:8080/a and mailto:x@y.z"); got != "see http://example.com:8080/a and mailto:x@y.z" {
 		t.Errorf("URL with no password changed: %s", got)
 	}

@@ -34,6 +34,8 @@ type ensured struct {
 	Report *health.Report `json:"report,omitempty"`
 	// Unhealthy names the parts and surfaces that failed, when any did.
 	Unhealthy []string `json:"unhealthy,omitempty"`
+	// Record is what a run needs to say what it ran against.
+	Record *envRecord `json:"record,omitempty"`
 }
 
 // ensure runs envstack ensure --requires FILE|JSON: it makes the instance
@@ -167,6 +169,9 @@ func (a *app) ensure(args []string) error {
 	}
 	doc.Vars = vars.Vars
 	doc.VarsFile = inst.Path("vars.env")
+	if t, err := a.target(*file, *instName, true); err == nil {
+		doc.Record = record(f, inst, t.project())
+	}
 	return a.result(doc, func(w io.Writer) {
 		verb := "Kept"
 		if doc.Started {

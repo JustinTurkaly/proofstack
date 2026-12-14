@@ -1,0 +1,15 @@
+{
+  "title": "Count the notes on dataset five",
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "five"
+  }
+}

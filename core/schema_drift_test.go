@@ -65,6 +65,10 @@ var shapes = []struct {
 	{run.Schema, "pair", run.Pair{}},
 	{run.Schema, "attachment", run.Attachment{}},
 	{run.Schema, "recording", run.Recording{}},
+	{run.Schema, "environment", run.Environment{}},
+	{run.Schema, "env_part", run.EnvPart{}},
+	{run.Schema, "env_data", run.EnvData{}},
+	{run.Schema, "health_change", run.HealthChange{}},
 	{replay.Schema, "", replay.Replay{}},
 	{replay.Schema, "request", replay.Request{}},
 	{replay.Schema, "stop", replay.Stop{}},
@@ -167,7 +171,7 @@ func jsonType(t reflect.Type) string {
 		return "string"
 	case reflect.Bool:
 		return "boolean"
-	case reflect.Int, reflect.Int64:
+	case reflect.Int, reflect.Int64, reflect.Uint, reflect.Uint64:
 		return "integer"
 	}
 	return "?"

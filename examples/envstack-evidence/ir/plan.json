@@ -1,0 +1,410 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Evidence records the environment a run used",
+  "ticket": "HONEY-213",
+  "spec": "examples/envstack-evidence/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "The Run IR records what the scenarios ran against",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Run the plan on dataset two",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/envstack-evidence-two && cp -r examples/envstack-evidence/fixtures/two /tmp/envstack-evidence-two && mkdir -p out && proofstack run --stack examples/envstack-ensure/stack/envstack.yaml --instance evidence -o /tmp/envstack-evidence-two.json --html out/evidence-envstack-evidence-two.html /tmp/envstack-evidence-two >&2 && jq '. + {part: (.environment[0].parts | map({(.name): .}) | add)}' /tmp/envstack-evidence-two.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.environment",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].stack",
+              "value": "notes"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].instance",
+              "value": "evidence"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.environment[0].source",
+              "value": "requires"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].scenarios[0]",
+              "value": "E-1"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.part.db.mode"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.part.db.image",
+              "value": "postgres:16-alpine"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.part.db.image_id",
+              "value": "sha256:"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.part.prices.mode",
+              "value": "mock"
+            },
+            {
+              "subject": "json",
+              "op": "matches",
+              "path": "$.environment[0].commit",
+              "value": "^[0-9a-f]{40}$"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].health.healthy",
+              "value": true
+            }
+          ],
+          "covers": [
+            "REQ-1"
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "The health report keeps no password",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -c 'notes-pw-212' /tmp/envstack-evidence-two.json; test $? -eq 1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "0"
+            }
+          ],
+          "covers": [
+            "REQ-1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "The same plan on another dataset records a different dataset",
+      "covers": [
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run the plan on dataset five",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/envstack-evidence-five && cp -r examples/envstack-evidence/fixtures/five /tmp/envstack-evidence-five && mkdir -p out && proofstack run --stack examples/envstack-ensure/stack/envstack.yaml --instance evidence -o /tmp/envstack-evidence-five.json --html out/evidence-envstack-evidence-five.html /tmp/envstack-evidence-five >&2 && cat /tmp/envstack-evidence-five.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].data.action",
+              "value": "loaded"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].data.dataset",
+              "value": "five"
+            },
+            {
+              "subject": "json",
+              "op": "is_type",
+              "path": "$.environment[0].data.seed",
+              "value": "number"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.environment[0].data.hash",
+              "value": "sha256:"
+            }
+          ],
+          "covers": [
+            "REQ-2"
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Compare the two runs' environments",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "jq -n --slurpfile a /tmp/envstack-evidence-two.json --slurpfile b /tmp/envstack-evidence-five.json '{datasets: [$a[0].environment[0].data.dataset, $b[0].environment[0].data.dataset], same_hash: ($a[0].environment[0].data.hash == $b[0].environment[0].data.hash), same_image: ($a[0].environment[0].parts == $b[0].environment[0].parts)}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.datasets[0]",
+              "value": "two"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.datasets[1]",
+              "value": "five"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.same_hash",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.same_image",
+              "value": true
+            }
+          ],
+          "covers": [
+            "REQ-2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "The evidence page sums up the environment, with the full report one click away",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Read the evidence page for dataset five",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "f=out/evidence-envstack-evidence-five.html; grep -o 'Ran against notes · evidence' $f; grep -o 'loaded five, seed [0-9]*' $f; grep -o '<dt>db</dt><dd>[a-z]*' $f; grep -o '<summary>Full health report</summary>' $f"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Ran against notes · evidence"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "loaded five, seed"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "<dt>db</dt><dd>"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Full health report"
+            }
+          ],
+          "covers": [
+            "REQ-3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "A part that goes down during the run shows on the page",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Run a plan that stops the database",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/envstack-evidence-breaks && cp -r examples/envstack-evidence/fixtures/breaks /tmp/envstack-evidence-breaks && mkdir -p out && proofstack run --stack examples/envstack-ensure/stack/envstack.yaml --instance evidence -o /tmp/envstack-evidence-breaks.json --html out/evidence-envstack-evidence-breaks.html /tmp/envstack-evidence-breaks >&2 && cat /tmp/envstack-evidence-breaks.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].changes[0].part",
+              "value": "db"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].changes[0].from",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.environment[0].changes[0].at"
+            }
+          ],
+          "covers": [
+            "REQ-4"
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Read the evidence page for the broken run",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -o 'db went from healthy to [a-z]* (seen [0-9:]* UTC)' out/evidence-envstack-evidence-breaks.html"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "matches",
+              "value": "db went from healthy to [a-z]+ \\(seen [0-9:]+ UTC\\)"
+            }
+          ],
+          "covers": [
+            "REQ-4"
+          ]
+        },
+        {
+          "id": "SC-4.3",
+          "kind": "cli",
+          "name": "Take the evidence instance down",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack down --file examples/envstack-ensure/stack/envstack.yaml --instance evidence"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ],
+          "covers": [
+            "REQ-4"
+          ]
+        }
+      ]
+    }
+  ]
+}

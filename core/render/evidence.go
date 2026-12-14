@@ -66,6 +66,7 @@ type evView struct {
 	Gaps                                          []string // coverage gaps against the spec
 	Failures                                      []evFailure
 	Recordings                                    []evRecording // walkthroughs of the whole run
+	Envs                                          []evEnv       // what the scenarios ran against, from Envstack
 	Scenarios                                     []evScenario
 	Replays                                       *pageReplays // data for the Replay viewer, nil without replays
 }
@@ -148,6 +149,88 @@ type evCheck struct {
 	Detail                               string // a failed native check, as the back end reported it
 }
 
+// evEnv is a short summary of one environment a run used, with Envstack's
+// full health report one click away.
+type evEnv struct {
+	Title    string   // the stack and instance
+	Facts    []evFact // short facts: source, commit, data
+	Parts    []evFact // each part and its mode
+	Changes  []string // health that changed during the run
+	Healthy  bool
+	Health   template.HTML // the full report as highlighted JSON
+	HealthOK bool
+}
+
+type evFact struct{ Name, Value, Note string }
+
+func envViews(envs []run.Environment) []evEnv {
+	var out []evEnv
+	for _, e := range envs {
+		v := evEnv{Title: e.Instance, Healthy: e.Healthy}
+		if e.Stack != "" {
+			v.Title = e.Stack + " · " + e.Instance
+		}
+		if len(e.Scenarios) > 0 {
+			v.Facts = append(v.Facts, evFact{Name: "Scenarios", Value: strings.Join(e.Scenarios, ", ")})
+		}
+		if e.Source != "" {
+			v.Facts = append(v.Facts, evFact{Name: "Chosen by", Value: e.Source})
+		}
+		start := "already running"
+		if e.Started {
+			start = "started for this run"
+		}
+		v.Facts = append(v.Facts, evFact{Name: "Stack", Value: start, Note: e.Why})
+		if e.Commit != "" {
+			c := short(e.Commit)
+			if e.Dirty {
+				c += " with uncommitted changes"
+			}
+			v.Facts = append(v.Facts, evFact{Name: "Services at", Value: c})
+		}
+		if d := e.Data; d != nil {
+			val := d.Action
+			if d.Dataset != "" {
+				val = strings.TrimSpace(val + " " + d.Dataset)
+			}
+			if d.Seed != nil {
+				val += fmt.Sprintf(", seed %d", *d.Seed)
+			}
+			v.Facts = append(v.Facts, evFact{Name: "Data", Value: val, Note: shortHash(d.Hash)})
+		}
+		for _, p := range e.Parts {
+			note := p.Image
+			if p.ImageID != "" {
+				note = strings.TrimSpace(note + " " + shortHash(p.ImageID))
+			}
+			v.Parts = append(v.Parts, evFact{Name: p.Name, Value: p.Mode, Note: note})
+		}
+		for _, c := range e.Changes {
+			v.Changes = append(v.Changes, fmt.Sprintf("%s went from %s to %s (seen %s)", c.Part, c.From, c.To, c.At.UTC().Format("15:04:05 UTC")))
+		}
+		if len(e.Health) > 0 {
+			v.Health, v.HealthOK = jsonView(string(e.Health))
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// shortHash cuts a "sha256:..." digest to something a person can compare.
+func shortHash(h string) string {
+	algo, hex, ok := strings.Cut(h, ":")
+	if !ok {
+		algo, hex = "", h
+	}
+	if len(hex) > 12 {
+		hex = hex[:12]
+	}
+	if algo == "" {
+		return hex
+	}
+	return algo + ":" + hex
+}
+
 func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 	v := evView{
 		Title: r.Plan.Title, Ticket: r.Plan.Ticket, Format: r.Format, Commit: short(r.Commit),
@@ -162,6 +245,7 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 	}
 	v.Total = v.Passed + v.Failed + v.Errored + v.Skipped
 	v.Verdict = verdict(v)
+	v.Envs = envViews(r.Environment)
 	clips := map[string]*evRecording{} // a scenario's own clip, shown in its section
 	for _, rec := range r.Recordings {
 		er := evRecording{Path: rec.Path, Note: rec.Note}

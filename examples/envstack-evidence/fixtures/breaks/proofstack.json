@@ -1,0 +1,15 @@
+{
+  "title": "The database stops during the run",
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "The database stops during the run",
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  },
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "E-1",
+      "title": "The database stops during the run",
+      "steps": [
+        {
+          "id": "E-1.1",
+          "kind": "http",
+          "name": "Count the notes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "id": "E-1.2",
+          "kind": "cli",
+          "name": "Stop the database mid-run",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "docker stop $(docker ps -q --filter label=com.docker.compose.project=notes-evidence --filter label=com.docker.compose.service=db)"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
