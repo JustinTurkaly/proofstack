@@ -354,6 +354,9 @@ func partStates(raw json.RawMessage) (map[string]string, []string) {
 	if r.Report != nil && len(r.Dependencies)+len(r.Services)+len(r.Surfaces) == 0 {
 		r.Dependencies, r.Services, r.Surfaces = r.Report.Dependencies, r.Report.Services, r.Report.Surfaces
 	}
+	if len(r.Dependencies)+len(r.Services)+len(r.Surfaces) == 0 {
+		return nil, nil // not a health report, such as an error document
+	}
 	m := map[string]string{}
 	var order []string
 	add := func(prefix string, items []item) {

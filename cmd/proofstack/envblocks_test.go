@@ -23,6 +23,9 @@ func TestHealthChanges(t *testing.T) {
 	if got := healthChanges(start, start, at); len(got) != 0 {
 		t.Errorf("no change should list nothing, got %+v", got)
 	}
+	if got := healthChanges(start, json.RawMessage(`{"error":{"message":"lock wait ran out"}}`), at); got != nil {
+		t.Errorf("an error document should list nothing, got %+v", got)
+	}
 	if got := healthChanges(start, json.RawMessage(`oops`), at); got != nil {
 		t.Errorf("a bad report should list nothing, got %+v", got)
 	}

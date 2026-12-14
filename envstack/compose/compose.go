@@ -212,7 +212,7 @@ func (p *Project) ImageIDs(ctx context.Context, ps map[string]*Container) (map[s
 	if len(ids) == 0 {
 		return map[string]string{}, nil
 	}
-	cmd := exec.CommandContext(ctx, "docker", append([]string{"inspect", "--format", "{{.Image}}"}, ids...)...)
+	cmd := exec.CommandContext(ctx, "docker", append([]string{"inspect", "--type", "container", "--format", "{{.Image}}"}, ids...)...)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
 	out, err := cmd.Output()
