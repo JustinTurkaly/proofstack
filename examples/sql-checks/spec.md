@@ -48,4 +48,4 @@ Covers: REQ-1
 Covers: REQ-7
 
 - When I run the conformance suite for curl with a database
-- Then it confirms kind sql and the row_count, row and column claims, with nothing left untested
+- Then it confirms kind sql and the row_count, row and column claims, with nothing left untested except kind seed, which needs a stack
