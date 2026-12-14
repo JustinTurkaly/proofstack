@@ -8,9 +8,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/JustinTurkaly/proofstack/envstack/health"
@@ -79,6 +81,9 @@ func (a *app) env(args []string) error {
 	if *format != "dotenv" && *format != "json" && *format != "shell" {
 		return badInput("use --format dotenv, json or shell", "unknown format %q", *format)
 	}
+	if a.json && *format != "dotenv" && *format != "json" {
+		return badInput("leave out --json to get --format "+*format, "--json prints a JSON document, not %s", *format)
+	}
 	t, err := a.target(*file, *name, false)
 	if err != nil {
 		return err
@@ -87,11 +92,11 @@ func (a *app) env(args []string) error {
 	if err != nil {
 		return err
 	}
-	if a.json || *format == "json" {
-		if *format == "json" && !a.json {
-			return a.writeJSON(vars)
-		}
+	if a.json {
 		return a.writeJSON(&envDoc{Instance: *name, File: t.inst.Rel("vars.env"), Vars: vars})
+	}
+	if *format == "json" {
+		return a.writeJSON(vars)
 	}
 	for _, k := range sortedVarKeys(vars) {
 		if *format == "shell" {
@@ -228,13 +233,17 @@ func (a *app) exec(args []string) error {
 		return err
 	}
 	env := os.Environ()
-	path := os.Getenv("PATH")
-	for i := len(td.Tools) - 1; i >= 0; i-- {
-		path = td.Tools[i].Dir + string(os.PathListSeparator) + path
+	var dirs []string
+	for _, t := range td.Tools {
+		dirs = append(dirs, t.Dir)
 	}
+	if p := os.Getenv("PATH"); p != "" {
+		dirs = append(dirs, p)
+	}
+	path := strings.Join(dirs, string(os.PathListSeparator))
 	env = append(env, "PATH="+path, "ENVSTACK_INSTANCE="+*name, "ENVSTACK_VARS="+t.inst.Path("vars.env"))
 	for _, k := range sortedVarKeys(vars) {
-		env = append(env, "PROOFSTACK_VAR_"+envName(k)+"="+vars[k])
+		env = append(env, "PROOFSTACK_VAR_"+k+"="+vars[k])
 	}
 	bin, err := lookPath(cmd[0], path)
 	if err != nil {
@@ -243,12 +252,36 @@ func (a *app) exec(args []string) error {
 	}
 	c := exec.Command(bin, cmd[1:]...)
 	c.Env, c.Stdin, c.Stdout, c.Stderr = env, os.Stdin, a.out, a.log
-	err = c.Run()
+	if err := c.Start(); err != nil {
+		return &cliError{Code: exitToolMissing, Message: "couldn't run " + cmd[0] + ": " + err.Error(),
+			Fix: "check that it's a program this machine can run"}
+	}
+	// Pass Ctrl-C and a CI job's stop on to the command, so it isn't
+	// left running against the stack.
+	sigs := make(chan os.Signal, 2)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case sig := <-sigs:
+				_ = c.Process.Signal(sig)
+			case <-done:
+				return
+			}
+		}
+	}()
+	err = c.Wait()
+	signal.Stop(sigs)
+	close(done)
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		code := ee.ExitCode()
+		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			code = 128 + int(ws.Signal()) // as a shell reports it
+		}
 		if code < 0 {
-			code = exitUnhealthy
+			code = 128
 		}
 		return &cliError{Code: code, shown: true}
 	}
@@ -267,7 +300,7 @@ func lookPath(name, path string) (string, error) {
 	}
 	for _, d := range filepath.SplitList(path) {
 		if d == "" {
-			d = "."
+			continue // never the current folder, as exec.LookPath
 		}
 		c := filepath.Join(d, name)
 		if st, err := os.Stat(c); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {

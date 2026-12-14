@@ -233,7 +233,12 @@ func (f *Fetcher) fetch(ctx context.Context, name, url, path, sum, dir, bin stri
 	if err := os.WriteFile(filepath.Join(tmp, ".ok"), []byte(url+"\n"+sum+"\n"), 0o644); err != nil {
 		return err
 	}
-	_ = os.RemoveAll(dir)
+	// Another envstack may have finished the same fetch meanwhile; its
+	// folder may be in use, so keep it and drop this copy.
+	if _, err := os.Stat(filepath.Join(dir, ".ok")); err == nil {
+		return nil
+	}
+	_ = os.RemoveAll(dir) // a folder with no .ok is left from a crash
 	if err := os.Rename(tmp, dir); err != nil {
 		// Another envstack may have finished the same fetch first.
 		if _, serr := os.Stat(filepath.Join(dir, ".ok")); serr == nil {
@@ -296,6 +301,9 @@ func (f *Fetcher) other(ctx context.Context, name, version, pinned string) *Foun
 		path = os.Getenv("PATH")
 	}
 	for _, d := range filepath.SplitList(path) {
+		if d == "" {
+			continue
+		}
 		c := filepath.Join(d, name)
 		st, err := os.Stat(c)
 		if err != nil || st.IsDir() || st.Mode()&0o111 == 0 || c == pinned {
@@ -305,7 +313,7 @@ func (f *Fetcher) other(ctx context.Context, name, version, pinned string) *Foun
 		out, _ := exec.CommandContext(cctx, c, "--version").CombinedOutput()
 		cancel()
 		v := reVersion.FindString(string(out))
-		if v == version {
+		if v == strings.TrimPrefix(version, "v") {
 			return nil
 		}
 		if v == "" {

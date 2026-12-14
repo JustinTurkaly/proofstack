@@ -73,6 +73,9 @@ func TestEnvFormats(t *testing.T) {
 	if m := oneJSON(t, out); m["instance"] != "main" {
 		t.Fatalf("--json: %q", out)
 	}
+	if code, _, _ := run("--json", "env", "--file", file, "--format", "shell"); code != exitBadInput {
+		t.Fatalf("--json with --format shell should be bad input, got %d", code)
+	}
 }
 
 func TestExecNotUp(t *testing.T) {
@@ -93,8 +96,20 @@ func TestExecStoppedService(t *testing.T) {
 
 func TestExecRunsWithVars(t *testing.T) {
 	file := stack(t, true, service(t))
-	code, out, errOut := run("exec", "--file", file, "--", "sh", "-c", `printf '%s|%s' "$PROOFSTACK_VAR_base_url" "$PROOFSTACK_VAR_my_key"; exit 5`)
-	if code != 5 || out != "http://127.0.0.1:1|a'b" {
-		t.Fatalf("want the command's exit and vars, got %d %q %q", code, out, errOut)
+	// env, not a shell: shells drop names with a -, Proofstack doesn't.
+	code, out, errOut := run("exec", "--file", file, "--", "env")
+	if code != 0 || !strings.Contains(out, "\nPROOFSTACK_VAR_base_url=http://127.0.0.1:1\n") ||
+		!strings.Contains(out, "\nPROOFSTACK_VAR_my-key=a'b\n") || !strings.Contains(out, "\nENVSTACK_INSTANCE=main\n") {
+		t.Fatalf("want the outputs in env, got %d %q %q", code, out, errOut)
+	}
+	if code, _, _ := run("exec", "--file", file, "--", "sh", "-c", "exit 5"); code != 5 {
+		t.Fatalf("want the command's exit code 5, got %d", code)
+	}
+}
+
+func TestExecSignalCode(t *testing.T) {
+	code, _, _ := run("exec", "--file", stack(t, true, service(t)), "--", "sh", "-c", "kill -TERM $$")
+	if code != 128+int(syscall.SIGTERM) {
+		t.Fatalf("want %d for a command ended by SIGTERM, got %d", 128+int(syscall.SIGTERM), code)
 	}
 }
