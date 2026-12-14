@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/JustinTurkaly/proofstack/envstack/tools"
 	"github.com/JustinTurkaly/proofstack/schema"
 	envschema "github.com/JustinTurkaly/proofstack/schema/envstack"
 )
@@ -33,6 +34,7 @@ type File struct {
 	Data         *Data                  `json:"data"`
 	Outputs      map[string]string      `json:"outputs"`
 	Profiles     map[string]*Requires   `json:"profiles"`
+	Tools        map[string]*tools.Pin  `json:"tools"`
 
 	// ComposeServices are the services the compose files define, merged.
 	ComposeServices map[string]*ComposeService `json:"-"`

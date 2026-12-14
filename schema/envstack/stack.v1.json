@@ -95,6 +95,18 @@
       },
       "description": "Values for Proofstack's vars file and envstack env."
     },
+    "tools": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/tool"
+      },
+      "description": "Command-line tools to pin, like hurl. envstack exec puts them first on PATH; envstack tools fetches them."
+    },
     "profiles": {
       "type": "object",
       "propertyNames": {
@@ -604,6 +616,44 @@
         }
       },
       "additionalProperties": false
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "sha256"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The version to use."
+        },
+        "sha256": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+/[a-z0-9]+$",
+            "x-fix": "key each checksum by os/arch, like linux/amd64"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "x-fix": "use the 64-character sha256sum of the download"
+          },
+          "description": "The download's sha256 for each platform, keyed os/arch as Go names them."
+        },
+        "url": {
+          "type": "string",
+          "description": "Where to download it. Known tools (hurl) need none. May use {version}, {os} and {arch}."
+        },
+        "path": {
+          "type": "string",
+          "description": "The program's path inside the archive, when the download is a .tar.gz, .tgz or .zip."
+        }
+      }
     }
   }
 }
