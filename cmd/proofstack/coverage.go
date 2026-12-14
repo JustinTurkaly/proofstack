@@ -34,6 +34,9 @@ func (a *app) coverage(args []string) error {
 			return err
 		}
 		if *planDir == "" && len(pos) == 0 {
+			if *specPath != "" || *runPath != "" {
+				return badInput("give the test folder too, with --plan or as DIR", "--spec and --run need a test folder")
+			}
 			doc := map[string]any{"features": fr}
 			if err := a.result(doc, func(w io.Writer) { printFeatures(w, fr) }); err != nil {
 				return err
@@ -106,14 +109,22 @@ func featureCoverage(dir string) (*coverage.FeatureReport, error) {
 	if err != nil {
 		return nil, badInput("give the features folder, with a README.md and one file per feature", "can't read %s: %v", dir, err)
 	}
-	root := filepath.Dir(filepath.Clean(dir))
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	root := filepath.Dir(abs)
 	plans := map[string]coverage.PlanSource{}
 	for _, f := range m.Features {
 		for _, path := range f.Plans {
 			if _, ok := plans[path]; ok {
 				continue
 			}
-			p, err := readFeaturePlan(filepath.Join(root, path))
+			full := path
+			if !filepath.IsAbs(full) {
+				full = filepath.Join(root, path)
+			}
+			p, err := readFeaturePlan(full)
 			plans[path] = coverage.PlanSource{Plan: p, Err: err}
 		}
 	}
@@ -123,8 +134,10 @@ func featureCoverage(dir string) (*coverage.FeatureReport, error) {
 // readFeaturePlan reads a test folder, or a Plan IR file.
 func readFeaturePlan(path string) (*plan.Plan, error) {
 	info, err := os.Stat(path)
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, errors.New("there is no such file or folder")
+	} else if err != nil {
+		return nil, err
 	}
 	if info.IsDir() {
 		return readTestPlan(path, "")

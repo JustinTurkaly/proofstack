@@ -7,7 +7,7 @@ Requirements say what must be true; a feature map says how a user reaches each f
 - **REQ-1** When coverage runs with a features folder, the tool shall read each feature file that the folder's README.md links, with its sections Sub-features, How to get to it, Driving it and Gotchas.
 - **REQ-2** The tool shall read the requirement ids and plans that each feature lists under Covered by.
 - **REQ-3** When coverage runs with a features folder, the tool shall report each feature that names no requirement, names no plan, or whose plans don't test its requirements, beside the requirement coverage.
-- **REQ-4** If a feature file lacks a section, a feature file isn't listed in README.md, or README.md links a missing file, then the tool shall report it by file and line and exit 1.
+- **REQ-4** If a feature file lacks a section, a feature file isn't listed in README.md, or README.md links a missing file, then the tool shall report it by file, and by line where it has one, and exit 1.
 - **REQ-5** The features skill shall tell an agent onboarding a repo to draft the top 3 to 5 features from routes, commands and docs.
 - **REQ-6** The features and verify skills shall tell an agent to leave a journey failing when the seed data lacks what it needs, with the reason in that feature's Gotchas.
 

@@ -77,3 +77,33 @@ func TestReadNoReadme(t *testing.T) {
 		t.Errorf("issues = %v", m.Issues)
 	}
 }
+
+func TestReadLinksAndFences(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "README.md", "# Features\n\nSee [the repo](../README.md), [a guide](https://example.com/guide.md) and [sub](sub/x.md).\n\n"+
+		"- [One](one.md#overview)\n- [Two](two.md \"Two\")\n- [Three](<three.md>)\n")
+	one := strings.Replace(full, "## Covered by\n- Requirements: REQ-1, `REQ-2`", "## Covered by (tests)\n- **Requirements:** REQ-1, `REQ-2`", 1)
+	write(t, dir, "one.md", one)
+	write(t, dir, "two.md", full)
+	// A heading in a code block is an example, not a section or a plan.
+	three := strings.Replace(full, "## Gotchas\nNone yet.\n", "```md\n## Gotchas\n```\n", 1)
+	three = strings.Replace(three, "POST /login", "POST /login\n\n```\n## Covered by\n- Plans: phantom\n```", 1)
+	write(t, dir, "three.md", three)
+	m, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, i := range m.Issues {
+		got = append(got, i.String())
+	}
+	if strings.Join(got, "\n") != `three.md: has no "## Gotchas" section` {
+		t.Errorf("issues: %v", got)
+	}
+	if len(m.Features) != 3 || strings.Join(m.Features[0].Requirements, " ") != "REQ-1 REQ-2" {
+		t.Fatalf("features = %+v", m.Features)
+	}
+	if strings.Join(m.Features[2].Plans, " ") != "tests/e2e/sign-in" {
+		t.Errorf("three's plans = %v", m.Features[2].Plans)
+	}
+}

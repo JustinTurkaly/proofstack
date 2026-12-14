@@ -7,6 +7,7 @@ package features
 import (
 	"bufio"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -50,9 +51,9 @@ func (i Issue) String() string {
 }
 
 var (
-	mdLink  = regexp.MustCompile(`\]\(([^)#?\s]+\.md)\)`)
+	mdLink  = regexp.MustCompile(`\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)`)
 	idList  = regexp.MustCompile(`[,\s]+`)
-	covered = regexp.MustCompile(`(?i)^[-*]\s*(requirements|plans)\s*:\s*(.*)$`)
+	covered = regexp.MustCompile(`(?i)^[-*+]\s*(?:\*\*|__)?(requirements|plans)\s*(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*)$`)
 )
 
 // Read reads the features folder dir. Only a folder that can't be read is
@@ -77,8 +78,8 @@ func Read(dir string) (*Map, error) {
 	} else {
 		for n, line := range strings.Split(string(readme), "\n") {
 			for _, g := range mdLink.FindAllStringSubmatch(line, -1) {
-				name := filepath.Clean(g[1])
-				if indexed[name] {
+				name, ok := featureLink(g[1])
+				if !ok || indexed[name] {
 					continue
 				}
 				indexed[name] = true
@@ -111,6 +112,25 @@ func Read(dir string) (*Map, error) {
 	return m, nil
 }
 
+// featureLink is the feature file a README link points at, when it points
+// at a Markdown file in the folder itself: other links are not features.
+func featureLink(target string) (string, bool) {
+	if i := strings.IndexAny(target, "#?"); i >= 0 {
+		target = target[:i]
+	}
+	if u, err := url.PathUnescape(target); err == nil {
+		target = u
+	}
+	if strings.Contains(target, ":") || !strings.HasSuffix(strings.ToLower(target), ".md") {
+		return "", false
+	}
+	name := filepath.Clean(target)
+	if strings.ContainsAny(name, `/\`) || strings.EqualFold(name, "README.md") {
+		return "", false
+	}
+	return name, true
+}
+
 func readFeature(dir, name string) (Feature, []Issue, error) {
 	f := Feature{File: name}
 	fh, err := os.Open(filepath.Join(dir, name))
@@ -121,9 +141,20 @@ func readFeature(dir, name string) (Feature, []Issue, error) {
 	var issues []Issue
 	seen := map[string]bool{}
 	section := ""
+	fence := ""
 	sc := bufio.NewScanner(fh)
 	for n := 1; sc.Scan(); n++ {
 		line := strings.TrimSpace(sc.Text())
+		// Headings inside code blocks are examples, not sections.
+		if fence == "" && (strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~")) {
+			fence = line[:3]
+			continue
+		} else if fence != "" {
+			if strings.HasPrefix(line, fence) {
+				fence = ""
+			}
+			continue
+		}
 		switch {
 		case strings.HasPrefix(line, "# ") && f.Title == "":
 			f.Title = strings.TrimSpace(line[2:])
@@ -134,7 +165,7 @@ func readFeature(dir, name string) (Feature, []Issue, error) {
 					seen[want] = true
 				}
 			}
-		case strings.EqualFold(section, "Covered by"):
+		case strings.HasPrefix(strings.ToLower(section), "covered by"):
 			g := covered.FindStringSubmatch(line)
 			if g == nil {
 				continue
