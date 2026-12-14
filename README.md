@@ -62,6 +62,20 @@ The [published site](https://proofstack-ba2.pages.dev/formats/) has a page for e
 - **Recordings:** `run --record gif` films browser plans one clip per scenario, with a moving cursor, and films a walkthrough of the evidence page for API plans.
 - **Shared setup and a feature map:** setup blocks are written once and reused across plans, and a `features/` folder maps each user-facing feature to its requirements, so `coverage --features` finds features with no proof.
 
+Open a step to read its checks and the response it got back:
+
+![The evidence page: open a step to see its checks passed and the JSON response, highlighted](docs/showcase/evidence-steps.gif)
+
+Press Replay to step through the Go code a request ran, with the values at each line:
+
+![Go replay on the evidence page: step through the handler, into the validate call and back out](docs/showcase/go-replay.gif)
+
+Run a database check's query again on the page and watch the rows come back:
+
+![A database check on the evidence page: open the step, press Run query, and the row loads](docs/showcase/sql-checks.gif)
+
+These clips are filmed by Proofstack itself: the plan in `examples/showcase` clicks through real evidence pages with `run --record gif`, checking each page as it goes.
+
 ## Envstack
 
 Envstack starts a repo's running environment from one stack file and proves it healthy, so an agent can test against the real thing.
@@ -138,6 +152,7 @@ docs/releasing.md        cutting a release: tag, draft release, checks
 docs/cli.md              the full CLI reference
 docs/proofstack.gif      the Proofstack terminal demo in this README
 docs/envstack.gif        the Envstack terminal demo in this README
+docs/showcase/           the evidence page clips in this README, filmed by examples/showcase
 tools/docsite/           builds the site page for each spec format and test format pair
 tools/gif/               records the CLIs with their colors and spinners and renders GIFs (its own Go module)
 .goreleaser.yaml         release builds for macOS, Linux and Windows
@@ -145,4 +160,4 @@ tools/gif/               records the CLIs with their colors and spinners and ren
 
 ## Development
 
-CI runs gofmt, go vet, staticcheck, race tests, govulncheck, the example plans against the mock API with Hurl and with curl, Envstack's own plans against real stacks, the browser examples in Chromium with the Playwright adapter, and a snapshot release build of every platform. Proofstack tests itself: each feature has a plan under `examples/`, and its evidence publishes with the PR. The terminal GIFs are recorded from real runs by `tools/gif/record.sh` and `tools/gif/record-envstack.sh`. Releases are in [docs/releasing.md](docs/releasing.md). Every PR links its Linear ticket and attaches its evidence.
+CI runs gofmt, go vet, staticcheck, race tests, govulncheck, the example plans against the mock API with Hurl and with curl, Envstack's own plans against real stacks, the browser examples in Chromium with the Playwright adapter, and a snapshot release build of every platform. Proofstack tests itself: each feature has a plan under `examples/`, and its evidence publishes with the PR. The terminal GIFs are recorded from real runs by `tools/gif/record.sh` and `tools/gif/record-envstack.sh`; the evidence page clips are filmed by the Showcase workflow when a PR gets the `film-showcase` label. Releases are in [docs/releasing.md](docs/releasing.md). Every PR links its Linear ticket and attaches its evidence.

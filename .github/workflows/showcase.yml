@@ -1,0 +1,153 @@
+name: Showcase
+
+# Films the evidence pages for the README (HONEY-237). Two real runs write
+# the pages (the replay demo and the database checks), then the showcase
+# plan in examples/showcase clicks through them in Chromium with
+# --record gif. Every step still checks the page, so a clip can't show a
+# broken page. The GIFs are committed to docs/showcase on the branch.
+#
+# It only runs when asked: add the film-showcase label to a pull request,
+# or run it by hand from the Actions tab. A push made with the workflow's
+# own token starts no other workflow, so this never loops.
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: showcase-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  film:
+    name: Film the evidence pages
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'film-showcase' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    # A throwaway Postgres for the database checks' run. The password is
+    # made up; the run checks that it never shows up in the output.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: not-a-real-password-180
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      PROOFSTACK_TEST_POSTGRES: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
+      PROOFSTACK_CONFORMANCE_DB: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: adapters/playwright/package-lock.json
+
+      - name: Build the CLI and the Playwright adapter
+        run: |
+          mkdir -p /tmp/bin out
+          go build -o /tmp/bin/proofstack ./cmd/proofstack
+          echo /tmp/bin >> "$GITHUB_PATH"
+          echo "$PWD/adapters/playwright/bin" >> "$GITHUB_PATH"
+          (cd adapters/playwright && npm ci && npm run build)
+
+      - name: Cache Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('adapters/playwright/package-lock.json') }}
+
+      - name: Install Chromium
+        working-directory: adapters/playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Install ffmpeg, for the GIFs
+        timeout-minutes: 6
+        run: |
+          for i in 1 2; do
+            sudo dpkg --configure -a || true
+            timeout -k 10 60 sudo apt-get update -qq || true
+            timeout -k 10 150 sudo apt-get install -y -qq --no-install-recommends ffmpeg && exit 0
+            echo "apt-get install ffmpeg failed or timed out, try $i"
+          done
+          exit 1
+
+      - name: Write the database checks' evidence page
+        env:
+          PROOFSTACK_VAR_db: ${{ env.PROOFSTACK_TEST_POSTGRES }}
+        run: |
+          proofstack run -o out/run-sql-checks.json --html out/sql.html --commit "$GITHUB_SHA" examples/sql-checks/curl
+          test "$(jq -r .status out/run-sql-checks.json)" = passed
+          if grep -rq not-a-real-password-180 out/; then echo 'database password leaked'; exit 1; fi
+
+      - name: Write the replay demo's evidence page
+        env:
+          DEMO_API_TOKEN: not-a-real-token-228
+          PROOFSTACK_VAR_demo_token: not-a-real-token-228
+        run: |
+          go install github.com/go-delve/delve/cmd/dlv@v1.27.2
+          go build -gcflags='all=-N -l' -o /tmp/replaydemo ./examples/replaydemo
+          "$(go env GOPATH)/bin/dlv" exec --headless --listen=127.0.0.1:2345 --api-version=2 \
+            --accept-multiclient --continue /tmp/replaydemo > /tmp/dlv.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8096/healthz && break; sleep 1; done
+          proofstack run -o out/run-replay.json --html out/evidence-replay.html --commit "$GITHUB_SHA" examples/replay/curl
+          test "$(jq -r .status out/run-replay.json)" = passed
+          if grep -rq not-a-real-token-228 /tmp/replay-demo/evidence.html; then echo 'secret leaked'; exit 1; fi
+
+      - name: Film the showcase
+        run: |
+          d=examples/showcase
+          proofstack spec read --strict "$d/spec.md" > /dev/null
+          proofstack validate "$d/ir/plan.json"
+          proofstack emit --to playwright -o /tmp/showcase "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/playwright" /tmp/showcase
+          proofstack lint "$d/playwright"
+          cp out/sql.html /tmp/replay-demo/sql.html
+          python3 -m http.server 8098 -d /tmp/replay-demo > /tmp/site.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:8098/sql.html && break; sleep 1; done
+          proofstack run -o out/run-showcase.json --html out/evidence-showcase.html --record gif --commit "$GITHUB_SHA" "$d/playwright"
+          proofstack validate out/run-showcase.json
+          test "$(jq -r .status out/run-showcase.json)" = passed
+          r="$d/playwright/.proofstack/recordings"
+          mkdir -p docs/showcase
+          cp "$r/01-sc-1.gif" docs/showcase/evidence-steps.gif
+          cp "$r/02-sc-2.gif" docs/showcase/go-replay.gif
+          cp "$r/03-sc-3.gif" docs/showcase/sql-checks.gif
+          for f in docs/showcase/*.gif; do test "$(head -c 6 "$f")" = GIF89a; done
+          ls -la docs/showcase
+
+      - name: Upload the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: showcase
+          path: |
+            out/
+            docs/showcase/
+          retention-days: 7
+
+      - name: Commit the GIFs to the branch
+        run: |
+          git add docs/showcase
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Film the evidence page showcase (HONEY-237)"
+          git push

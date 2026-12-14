@@ -1,0 +1,15 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Film the evidence pages for the README",
+  "ticket": "HONEY-237",
+  "spec": "examples/showcase/spec.md",
+  "target": {
+    "base_url": "http://localhost:8098"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8098"
+    }
+  ]
+}

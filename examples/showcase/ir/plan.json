@@ -1,0 +1,412 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Film the evidence pages for the README",
+  "ticket": "HONEY-237",
+  "spec": "examples/showcase/spec.md",
+  "target": {
+    "base_url": "http://localhost:8098"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8098"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Open a step and read what came back",
+      "covers": [
+        "REQ-1",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "ui",
+          "name": "Open the evidence page",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/evidence.html"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": ".verdict",
+              "op": "equals",
+              "value": "All 5 steps passed"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "ui",
+          "name": "Open the order step",
+          "ui": {
+            "action": "click",
+            "target": {
+              "text": "Place an order with the TENOFF coupon"
+            }
+          },
+          "critical": true,
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[id=\"SC-1.1\"] .ck.passed",
+              "op": "count",
+              "value": 2
+            },
+            {
+              "subject": "element",
+              "path": "[id=\"SC-1.1\"] .json .jk",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[id=\"SC-1.1\"] .json",
+              "op": "contains",
+              "value": "\"total_cents\""
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "ui",
+          "name": "Open the step that reads the order back",
+          "ui": {
+            "action": "click",
+            "target": {
+              "text": "Read the order back"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[id=\"SC-1.2\"] .json",
+              "op": "contains",
+              "value": "\"tea\""
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "ui",
+          "name": "Open the step that orders something the shop doesn't sell",
+          "ui": {
+            "action": "click",
+            "target": {
+              "text": "Order an item the shop doesn't sell"
+            }
+          },
+          "critical": true,
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[id=\"SC-1.3\"] .ck.passed",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[id=\"SC-1.3\"]",
+              "op": "contains",
+              "value": "422"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Step through the Go code behind a request",
+      "covers": [
+        "REQ-2",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "ui",
+          "name": "Open the evidence page",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/evidence.html"
+          }
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "ui",
+          "name": "Open the order step",
+          "ui": {
+            "action": "click",
+            "target": {
+              "text": "Place an order with the TENOFF coupon"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpgo",
+              "op": "exists"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "ui",
+          "name": "Press Replay",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Replay"
+            }
+          },
+          "critical": true,
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview[data-pos=\"1\"]",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .ln.cur .gk",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] table.rpvars th",
+              "op": "count",
+              "value": 3
+            }
+          ]
+        },
+        {
+          "id": "SC-2.4",
+          "kind": "ui",
+          "name": "Press Next",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Next ▶"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview[data-pos=\"2\"]",
+              "op": "exists"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.5",
+          "kind": "ui",
+          "name": "Press Next again",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Next ▶"
+            }
+          },
+          "critical": true,
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpvars .n.chg",
+              "op": "contains",
+              "value": "token"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview",
+              "op": "contains",
+              "value": "demo-token",
+              "not": true
+            }
+          ]
+        },
+        {
+          "id": "SC-2.6",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-2.7",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-2.8",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-2.9",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-2.10",
+          "kind": "ui",
+          "name": "Press the right arrow key",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          }
+        },
+        {
+          "id": "SC-2.11",
+          "kind": "ui",
+          "name": "Press the right arrow key into the validate call",
+          "ui": {
+            "action": "press",
+            "value": "ArrowRight"
+          },
+          "critical": true,
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview[data-pos=\"9\"]",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpcrumb b",
+              "op": "equals",
+              "value": "main.orderIn.validate"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpvars tr.open",
+              "op": "exists"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.12",
+          "kind": "ui",
+          "name": "Press Step out",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Step out"
+            }
+          },
+          "critical": true,
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpview[data-pos=\"13\"]",
+              "op": "exists"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .rpcrumb b",
+              "op": "equals",
+              "value": "main.(*server).createOrder"
+            },
+            {
+              "subject": "element",
+              "path": "[data-step=\"SC-1.1\"] .ln.cur",
+              "op": "contains",
+              "value": "in.validate()"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Prove what the database holds",
+      "covers": [
+        "REQ-3",
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "ui",
+          "name": "Open the database checks' evidence page",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/sql.html"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": ".verdict",
+              "op": "equals",
+              "value": "All 7 steps passed"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "ui",
+          "name": "Open the step that reads the note back",
+          "ui": {
+            "action": "click",
+            "target": {
+              "text": "Read the note back by its id"
+            }
+          },
+          "critical": true,
+          "expect": [
+            {
+              "subject": "element",
+              "path": "[id=\"SC-1.3\"] .sqlq",
+              "op": "contains",
+              "value": "select id, body from proofstack_notes"
+            },
+            {
+              "subject": "element",
+              "path": "[id=\"SC-1.3\"] .ck.passed",
+              "op": "count",
+              "value": 3
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "native",
+          "name": "Press Run query",
+          "native": {
+            "format": "playwright",
+            "code": "await page.locator('[id=\"SC-1.3\"] [data-proofstack=\"run-query\"]').click();\nawait expect.soft(page.locator('[id=\"SC-1.3\"] .qrun')).toBeChecked();"
+          }
+        },
+        {
+          "id": "SC-3.4",
+          "kind": "native",
+          "name": "Wait for the rows",
+          "critical": true,
+          "native": {
+            "format": "playwright",
+            "code": "await page.waitForTimeout(1600);\nawait expect.soft(page.locator('[id=\"SC-1.3\"] .qrows tbody tr')).toHaveCount(1);\nawait expect.soft(page.locator('[id=\"SC-1.3\"] .qrows')).toContainText('hello from proofstack');"
+          }
+        }
+      ]
+    }
+  ]
+}
