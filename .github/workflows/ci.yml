@@ -240,9 +240,11 @@ jobs:
           if grep -q not-a-real-token-221 out/run-cli-steps.json out/evidence-cli-steps.html; then echo 'secret leaked'; exit 1; fi
           proofstack plan -o out/plan-cli-steps.html "$d/curl"
 
-      - name: Cookies in curl (HONEY-230) and Hurl failure messages (HONEY-215), tested by Proofstack
+      - name: Small fixes tested by Proofstack (HONEY-230, HONEY-215, HONEY-183, HONEY-185)
         run: |
-          for d in curl-cookies hurl-failures; do
+          # cookies in curl, Hurl failure messages, Pages project setup and
+          # Linear links; the last two run their scripts against stand-in APIs
+          for d in curl-cookies hurl-failures pages-project linear-links; do
             proofstack spec read --strict "examples/$d/spec.md"
             proofstack validate "examples/$d/ir/plan.json"
             proofstack lint "examples/$d/curl"

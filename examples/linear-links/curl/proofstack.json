@@ -1,0 +1,5 @@
+{
+  "title": "CI adds plan and evidence links to Linear",
+  "ticket": "HONEY-185",
+  "spec": "examples/linear-links/spec.md"
+}
