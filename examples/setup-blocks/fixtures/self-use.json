@@ -1,0 +1,17 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "A block that runs itself",
+  "blocks": [
+    {
+      "id": "loop",
+      "title": "Runs itself",
+      "setup": [
+        {"block": "loop"}
+      ],
+      "steps": [{"id": "load", "kind": "cli", "name": "Load", "cli": {"command": "true"}}]
+    }
+  ],
+  "scenarios": [
+    {"id": "SC-1", "title": "Uses the loop", "setup": [{"block": "loop"}], "steps": [{"id": "SC-1.1", "kind": "cli", "name": "Run", "cli": {"command": "true"}}]}
+  ]
+}

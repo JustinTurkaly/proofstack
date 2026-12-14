@@ -25,6 +25,10 @@ done
 
 # The variables live in a file, not the shell, so a large captured value
 # never has to fit on a command line.
+# Cookies carry from step to step within the scenario, as Hurl does within a
+# file; every scenario's script starts with an empty jar.
+PS_COOKIES="$PS_WORK/cookies.txt"
+: >"$PS_COOKIES"
 PS_VARS="$PS_WORK/vars.json"
 if [ -n "${PROOFSTACK_VARS_JSON:-}" ]; then
 	jq -ce 'type == "object"' "$PROOFSTACK_VARS_JSON" >/dev/null || { echo "proofstack: $PROOFSTACK_VARS_JSON is not a JSON object" >&2; exit 2; }
@@ -69,7 +73,7 @@ ps_request() {
 	shift 2
 	local how=(-X "$method")
 	[ "$method" != HEAD ] || how=(--head) # -X HEAD would wait for a body that never comes
-	local args=(-sS "${how[@]}" -D "$PS_STEP/headers" -o "$PS_STEP/body" -w '%{http_code} %{time_total}' --max-time "${PROOFSTACK_TIMEOUT:-30}")
+	local args=(-sS "${how[@]}" -D "$PS_STEP/headers" -o "$PS_STEP/body" -w '%{http_code} %{time_total}' --max-time "${PROOFSTACK_TIMEOUT:-30}" -b "$PS_COOKIES" -c "$PS_COOKIES")
 	while [ $# -gt 1 ]; do
 		# The dot keeps a body's last newline, which $(...) would drop.
 		if [ "$1" = --json ]; then v="$(ps_fill_json "$2" && echo .)"; else v="$(ps_fill "$2" && echo .)"; fi || { ps_fill_failed; return 0; }

@@ -61,7 +61,7 @@ func readPlan(dir string) (*plan.Plan, assertLines, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	p := &plan.Plan{Schema: plan.Schema, Title: m.Title, Ticket: m.Ticket, Spec: m.Spec, Target: m.Target, Vars: m.Vars}
+	p := &plan.Plan{Schema: plan.Schema, Title: m.Title, Ticket: m.Ticket, Spec: m.Spec, Target: m.Target, Vars: m.Vars, Groups: m.Groups}
 	if p.Title == "" {
 		p.Title = titleFromFile(filepath.Base(filepath.Clean(dir)) + ".hurl")
 	}

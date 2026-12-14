@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/JustinTurkaly/proofstack/core"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 )
@@ -57,6 +58,9 @@ func (a *app) lint(args []string) error {
 	if err != nil {
 		return err
 	}
+	if st, err := os.Stat(dir); err == nil && !st.IsDir() {
+		return a.lintPlanFile(dir)
+	}
 	l, err := loadLoop(dir, "")
 	if err != nil {
 		return err
@@ -92,6 +96,35 @@ func (a *app) lint(args []string) error {
 			d.Warnings++
 		}
 	}
+	err = a.result(d, func(w io.Writer) { printLint(w, d) })
+	if err == nil && d.Errors > 0 {
+		return done(1)
+	}
+	return err
+}
+
+// lintPlanFile checks a Plan IR file before its tests are written: its
+// shape, and the setup blocks it uses (HONEY-184), each problem with its
+// line in the file.
+func (a *app) lintPlanFile(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	d := lintDoc{Dir: path, Format: "plan", Checked: []string{"plan"}, Findings: []finding{}}
+	errs, err := core.Validate(b)
+	if err != nil {
+		return badInput("give a Plan IR file; proofstack schema plan prints its shape", "%s: %v", path, err)
+	}
+	lines := plan.Lines(b)
+	for _, e := range errs {
+		check := "plan"
+		if strings.Contains(e.Message, "block") {
+			check = "setup-block"
+		}
+		d.Findings = append(d.Findings, finding{Level: levelError, Check: check, File: path, Line: plan.LineOf(lines, e.Path), Message: e.Path + ": " + e.Message, Fix: e.Fix})
+	}
+	d.Errors = len(d.Findings)
 	err = a.result(d, func(w io.Writer) { printLint(w, d) })
 	if err == nil && d.Errors > 0 {
 		return done(1)

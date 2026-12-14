@@ -1,0 +1,17 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "A scenario that names a block that isn't there",
+  "blocks": [
+    {"id": "seed", "title": "Seed data", "steps": [{"id": "load", "kind": "cli", "name": "Load", "cli": {"command": "true"}}]}
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Names a missing block",
+      "setup": [
+        {"block": "sede"}
+      ],
+      "steps": [{"id": "SC-1.1", "kind": "cli", "name": "Run", "cli": {"command": "true"}}]
+    }
+  ]
+}

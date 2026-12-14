@@ -107,6 +107,18 @@ type evStep struct {
 	Error                      string
 	Open                       bool
 	Replay                     *evReplay // the Go code the step's request ran (run --replay)
+	// GroupStart opens a setup block's group before this step, and
+	// GroupEnd closes it after; the steps between are the block's.
+	GroupStart *evGroup
+	GroupEnd   bool
+}
+
+// evGroup is one setup block's steps in a scenario, shown together under
+// the block's title, closed unless one of them failed.
+type evGroup struct {
+	Title, Status string
+	Passed, Total int
+	Open          bool
 }
 
 // evQuery is a sql step's query and the rows it gave, for the page.
@@ -173,6 +185,27 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 			for _, st := range sc.Steps {
 				steps[st.ID] = st
 			}
+		}
+	}
+	// The setup blocks each scenario's steps came from, as emit recorded
+	// them next to the tests: in the plan read back, or in proofstack.json.
+	var groups []plan.Group
+	if p != nil {
+		groups = p.Groups
+	}
+	if len(groups) == 0 && dir != "" {
+		if m, err := plan.ReadMeta(dir); err == nil {
+			groups = m.Groups
+		}
+	}
+	groupOf := map[string]map[string]*plan.Group{}
+	for i := range groups {
+		g := &groups[i]
+		if groupOf[g.Scenario] == nil {
+			groupOf[g.Scenario] = map[string]*plan.Group{}
+		}
+		for _, id := range g.Steps {
+			groupOf[g.Scenario][id] = g
 		}
 	}
 	for _, sc := range r.Scenarios {
@@ -254,9 +287,47 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 			}
 			es.Steps = append(es.Steps, s)
 		}
+		groupSteps(es.Steps, groupOf[sc.ID])
 		v.Scenarios = append(v.Scenarios, es)
 	}
 	return v
+}
+
+// groupSteps marks where each setup block's run of steps starts and ends.
+// A group is open when one of its steps failed or errored, so a failure in
+// setup is never hidden.
+func groupSteps(steps []evStep, of map[string]*plan.Group) {
+	var cur *plan.Group
+	var g *evGroup
+	for i := range steps {
+		next := of[steps[i].ID]
+		if next != cur && g != nil {
+			steps[i-1].GroupEnd = true
+			g = nil
+		}
+		if next != nil && next != cur {
+			g = &evGroup{Title: next.Title, Status: run.Passed}
+			steps[i].GroupStart = g
+		}
+		cur = next
+		if g == nil {
+			continue
+		}
+		g.Total++
+		switch steps[i].Status {
+		case run.Passed:
+			g.Passed++
+		case run.Failed, run.Errored:
+			g.Open, g.Status = true, steps[i].Status
+		case run.Skipped:
+			if g.Status == run.Passed {
+				g.Status = run.Skipped
+			}
+		}
+	}
+	if g != nil {
+		steps[len(steps)-1].GroupEnd = true
+	}
 }
 
 // verdict sums up a run in one line: what passed, failed and was skipped.

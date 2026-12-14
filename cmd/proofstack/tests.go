@@ -51,10 +51,17 @@ func (a *app) emit(args []string) error {
 		e := errs[0]
 		return badInput(e.Fix, "%s is not valid Plan IR (%s): %s: %s", files[0], plural(len(errs), "problem"), e.Path, e.Message)
 	}
-	var p plan.Plan
-	if err := readJSONFile(files[0], plan.Schema, &p); err != nil {
+	var raw plan.Plan
+	if err := readJSONFile(files[0], plan.Schema, &raw); err != nil {
 		return err
 	}
+	// Setup blocks are written out into each scenario that uses them, so
+	// the files run with the back end alone.
+	pp, err := plan.Expand(&raw)
+	if err != nil {
+		return badInput("fix the plan's setup blocks; proofstack lint "+files[0]+" shows where", "%s: %v", files[0], err)
+	}
+	p := *pp
 	var written []backend.File
 	var gaps []backend.Gap
 	if pl, ok := be.(*plugin.Plugin); ok {

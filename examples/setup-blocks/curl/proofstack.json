@@ -1,0 +1,47 @@
+{
+  "title": "Shared setup steps for plans",
+  "ticket": "HONEY-184",
+  "spec": "examples/setup-blocks/spec.md",
+  "groups": [
+    {
+      "scenario": "SC-1",
+      "block": "fixture",
+      "title": "Write a fixture's tests",
+      "steps": [
+        "SC-1.fixture.emit"
+      ]
+    },
+    {
+      "scenario": "SC-2",
+      "block": "fixture",
+      "title": "Write a fixture's tests",
+      "steps": [
+        "SC-2.fixture.emit"
+      ]
+    },
+    {
+      "scenario": "SC-3",
+      "block": "fixture",
+      "title": "Write a fixture's tests",
+      "steps": [
+        "SC-3.fixture.emit"
+      ]
+    },
+    {
+      "scenario": "SC-4",
+      "block": "fixture",
+      "title": "Write a fixture's tests",
+      "steps": [
+        "SC-4.fixture.emit"
+      ]
+    },
+    {
+      "scenario": "SC-4",
+      "block": "fixture",
+      "title": "Write a fixture's tests",
+      "steps": [
+        "SC-4.fixture-2.emit"
+      ]
+    }
+  ]
+}

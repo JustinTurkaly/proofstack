@@ -27,12 +27,26 @@
         "$ref": "#/$defs/var"
       }
     },
+    "blocks": {
+      "type": "array",
+      "description": "Named setup steps that scenarios share. Expanded into each scenario that uses one when the tests are written.",
+      "items": {
+        "$ref": "#/$defs/block"
+      }
+    },
     "scenarios": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/scenario"
       },
       "minItems": 1
+    },
+    "groups": {
+      "type": "array",
+      "description": "Which steps came from which setup block. Written when blocks are expanded; not written by hand.",
+      "items": {
+        "$ref": "#/$defs/group"
+      }
     }
   },
   "additionalProperties": false,
@@ -118,6 +132,13 @@
         },
         "source": {
           "$ref": "#/$defs/source"
+        },
+        "setup": {
+          "type": "array",
+          "description": "Setup blocks to run, in order, before the scenario's own steps.",
+          "items": {
+            "$ref": "#/$defs/use"
+          }
         },
         "steps": {
           "type": "array",
@@ -820,6 +841,108 @@
       "additionalProperties": false,
       "required": [
         "count"
+      ]
+    },
+    "block": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/param"
+          }
+        },
+        "setup": {
+          "type": "array",
+          "description": "Other blocks this one runs first.",
+          "items": {
+            "$ref": "#/$defs/use"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "description": "Ordinary steps. {{param.NAME}} is replaced with the param's value.",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "steps"
+      ]
+    },
+    "param": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "x-fix": "use letters, digits and _, starting with a letter or _"
+        },
+        "default": {
+          "type": "string",
+          "description": "Used when a use gives no value. With no default, every use must give one."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "use": {
+      "type": "object",
+      "properties": {
+        "block": {
+          "$ref": "#/$defs/id"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pair"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "block"
+      ]
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "scenario": {
+          "type": "string"
+        },
+        "block": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scenario",
+        "block",
+        "title",
+        "steps"
       ]
     }
   }

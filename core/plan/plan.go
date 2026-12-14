@@ -22,13 +22,18 @@ const (
 
 // Plan is a test plan: scenarios made of typed steps.
 type Plan struct {
-	Schema    string     `json:"schema"`
-	Title     string     `json:"title"`
-	Ticket    string     `json:"ticket,omitempty"`
-	Spec      string     `json:"spec,omitempty"` // path of the spec it was planned from
-	Target    *Target    `json:"target,omitempty"`
-	Vars      []Var      `json:"vars,omitempty"`
+	Schema string  `json:"schema"`
+	Title  string  `json:"title"`
+	Ticket string  `json:"ticket,omitempty"`
+	Spec   string  `json:"spec,omitempty"` // path of the spec it was planned from
+	Target *Target `json:"target,omitempty"`
+	Vars   []Var   `json:"vars,omitempty"`
+	// Blocks are named setup steps that scenarios share (see Expand).
+	Blocks    []Block    `json:"blocks,omitempty"`
 	Scenarios []Scenario `json:"scenarios"`
+	// Groups say which steps came from which setup block. Expand writes
+	// them; nobody writes them by hand.
+	Groups []Group `json:"groups,omitempty"`
 }
 
 // Target is what the tests run against.
@@ -53,7 +58,9 @@ type Scenario struct {
 	// Critical marks a scenario a recorded walkthrough slows down on.
 	Critical bool    `json:"critical,omitempty"`
 	Source   *Source `json:"source,omitempty"`
-	Steps    []Step  `json:"steps"`
+	// Setup names the setup blocks that run, in order, before Steps.
+	Setup []Use  `json:"setup,omitempty"`
+	Steps []Step `json:"steps"`
 }
 
 // Source points at where a scenario or step lives in a native file.

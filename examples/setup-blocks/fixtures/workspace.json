@@ -1,0 +1,70 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Workspaces made by shared setup blocks",
+  "blocks": [
+    {
+      "id": "account",
+      "title": "An account",
+      "params": [{"name": "name"}],
+      "steps": [
+        {
+          "id": "make",
+          "kind": "cli",
+          "name": "Make the account for {{param.name}}",
+          "cli": {"command": "sh", "args": ["-c", "echo '{\"id\": \"acct-{{param.name}}\"}'"]},
+          "expect": [{"subject": "exit_code", "op": "equals", "value": 0}],
+          "capture": [{"name": "account_id", "subject": "json", "path": "$.id"}]
+        }
+      ]
+    },
+    {
+      "id": "workspace",
+      "title": "A workspace with its owner's account",
+      "params": [{"name": "owner"}, {"name": "tier", "default": "free"}],
+      "setup": [{"block": "account", "args": [{"name": "name", "value": "{{param.owner}}"}]}],
+      "steps": [
+        {
+          "id": "open",
+          "kind": "cli",
+          "name": "Open a {{param.tier}} workspace",
+          "cli": {"command": "sh", "args": ["-c", "echo '{\"account\": \"{{account_id}}\", \"tier\": \"{{param.tier}}\"}'"]},
+          "expect": [
+            {"subject": "exit_code", "op": "equals", "value": 0},
+            {"subject": "json", "path": "$.account", "op": "equals", "value": "acct-{{param.owner}}"}
+          ],
+          "capture": [{"name": "tier", "subject": "json", "path": "$.tier"}]
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Ann's free workspace",
+      "setup": [{"block": "workspace", "args": [{"name": "owner", "value": "ann"}]}],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "The scenario reads what setup saved",
+          "cli": {"command": "sh", "args": ["-c", "echo {{account_id}} {{tier}}"]},
+          "expect": [{"subject": "stdout", "op": "contains", "value": "acct-ann free"}]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Bob's pro workspace",
+      "setup": [{"block": "workspace", "args": [{"name": "owner", "value": "bob"}, {"name": "tier", "value": "pro"}]}],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "The scenario reads what setup saved",
+          "cli": {"command": "sh", "args": ["-c", "echo {{account_id}} {{tier}}"]},
+          "expect": [{"subject": "stdout", "op": "contains", "value": "acct-bob pro"}]
+        }
+      ]
+    }
+  ]
+}

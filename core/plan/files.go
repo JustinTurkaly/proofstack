@@ -23,13 +23,14 @@ type Meta struct {
 	Spec   string  `json:"spec,omitempty"`
 	Target *Target `json:"target,omitempty"`
 	Vars   []Var   `json:"vars,omitempty"`
+	Groups []Group `json:"groups,omitempty"` // steps that came from setup blocks
 	Status string  `json:"status,omitempty"`
 	Note   string  `json:"note,omitempty"`
 }
 
 // MetaOf is the proofstack.json for a plan. Secret values never go into it.
 func MetaOf(p *Plan) Meta {
-	m := Meta{Title: p.Title, Ticket: p.Ticket, Spec: p.Spec, Target: p.Target}
+	m := Meta{Title: p.Title, Ticket: p.Ticket, Spec: p.Spec, Target: p.Target, Groups: p.Groups}
 	for _, v := range p.Vars {
 		if v.Secret {
 			v.Value = ""
