@@ -1,0 +1,50 @@
+# A copy of the config example whose console config is JSON. The example: a console and a worker that read their
+# settings from committed YAML files. Envstack writes each one's file for
+# the instance, with addresses for the parts it started, and never
+# changes the committed file.
+version: 1
+name: config
+compose: compose.yaml
+
+dependencies:
+  cache:
+    url: redis://${host}:${port.6379}
+    stub: { set: { cache.enabled: false } }
+  platforms:
+    mock: { wiremock: mocks/platforms }
+
+services:
+  console:
+    go: ./cmd/configapp
+    needs: [cache, platforms]
+    env: { ROLE: console }
+    ready: { http: GET /config }
+    config:
+      file: config/console.json
+      pass: { env: CONFIG_FILE }
+      set:
+        http.addr: 127.0.0.1:${port}
+        cache.addr: ${cache.url}
+        platforms.url: ${platforms.url}
+  worker:
+    go: ./cmd/configapp
+    needs: [cache]
+    env: { ROLE: worker }
+    ready: { http: GET /config }
+    config:
+      file: config/worker.yaml
+      pass: { workdir: true }
+      set:
+        http.addr: 127.0.0.1:${port}
+        cache.addr: ${cache.url}
+
+outputs:
+  console_url: ${console.url}
+  worker_url: ${worker.url}
+
+profiles:
+  console-only:
+    under_test: [console]
+    modes: { cache: stub }
+  full:
+    under_test: all

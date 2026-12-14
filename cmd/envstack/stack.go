@@ -80,12 +80,6 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 
 	s.report = newReport(f, name)
 	s.report.Environment = env.Source
-	for _, w := range f.Warnings {
-		s.warn(w.Path, w.Message, w.Fix)
-	}
-	for _, w := range env.Warnings {
-		s.warn(w.Path, w.Message, w.Fix)
-	}
 	if err := saveEnv(s.inst, env); err != nil {
 		return err
 	}
@@ -108,6 +102,11 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 	draft, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, Env: env})
 	if err != nil {
 		return err
+	}
+	// The plan's warnings hold the stack file's and the environment's,
+	// then its own (stub keys, config keys).
+	for _, w := range draft.Warnings {
+		s.warn(w.Path, w.Message, w.Fix)
 	}
 	var deps []string // the real compose services up starts
 	for _, d := range draft.Dependencies {
@@ -408,11 +407,6 @@ func (s *starter) buildOverride(deps []string, mocks []compose.Mock) error {
 // startServices builds the host services, starts them step by step and
 // checks the surfaces.
 func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan) error {
-	for _, sv := range real.Services {
-		if sv.Config != nil && sv.Mode == stackfile.Real {
-			s.warn(sv.Name, sv.Name+" has a config block; Envstack writes config files from M3, so "+sv.Name+" reads "+sv.Config.From+" as it is", "")
-		}
-	}
 	shownBy := map[string]*stackfile.PlannedService{}
 	for _, sv := range shown.Services {
 		shownBy[sv.Name] = sv
@@ -502,7 +496,7 @@ func (s *starter) build(ctx context.Context, real *stackfile.Plan, parts map[str
 		go func(sv *stackfile.PlannedService) {
 			defer wg.Done()
 			t := time.Now()
-			out, err := proc.Build(ctx, s.f.Dir, sv.Build, sv.Command[0])
+			out, err := proc.Build(ctx, s.f.Dir, sv.Build, filepath.Join(sv.Dir, sv.Command[0]))
 			results <- result{sv.Name, out, err, time.Since(t)}
 		}(sv)
 	}
@@ -558,6 +552,13 @@ func (s *starter) run(ctx context.Context, sv, shown *stackfile.PlannedService, 
 			return false
 		}
 		l.Close()
+	}
+	if sv.Config != nil {
+		if err := writeConfig(s.f, sv); err != nil {
+			p.State, p.Check, p.Actual = health.Failed, "write "+sv.Config.Out, err.Error()
+			p.Fix = "check " + sv.Config.From + " is a YAML mapping and every set key fits it (envstack plan lists the keys)"
+			return false
+		}
 	}
 	pr, err := proc.Start(filepath.Join(s.f.Dir, sv.Dir), sv.Command, sv.Env, filepath.Join(s.f.Dir, logRel))
 	if err != nil {

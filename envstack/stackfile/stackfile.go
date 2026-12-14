@@ -245,6 +245,7 @@ func Load(path string) (*File, error) {
 	}
 	ps = append(ps, f.checkNeeds(name)...)
 	ps = append(ps, f.checkModes(name)...)
+	ps = append(ps, f.checkConfigs(name)...)
 	if composeOK {
 		// References to published ports mean nothing until the compose
 		// files read cleanly.

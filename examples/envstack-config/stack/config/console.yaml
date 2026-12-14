@@ -1,0 +1,10 @@
+# Console settings for a laptop. Envstack writes its own copy for each
+# instance; this file stays as it is.
+name: console
+http:
+  addr: "127.0.0.1:8080" # the address it listens on
+cache:
+  enabled: true
+  addr: "localhost:6379"
+platforms:
+  url: "https://platforms.example.invalid"

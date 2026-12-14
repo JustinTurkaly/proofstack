@@ -1,0 +1,5 @@
+# Console settings for a laptop.
+http:
+  addr: ":8081"
+aerospike:
+  hosts: ["localhost:3000"]

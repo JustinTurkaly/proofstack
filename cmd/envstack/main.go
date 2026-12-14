@@ -102,6 +102,8 @@ func (a *app) dispatch(args []string) error {
 		return a.planCmd(args)
 	case "profiles":
 		return a.profilesCmd(args)
+	case "config":
+		return a.configCmd(args)
 	case "__stub":
 		return a.stubCmd(args)
 	}
@@ -116,7 +118,6 @@ func (a *app) dispatch(args []string) error {
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
 var planned = map[string]string{
-	"config":  "M3 (profiles, modes and service config)",
 	"reset":   "M4 (instances and reset)",
 	"data":    "M5 (stores, factories and datasets)",
 	"ensure":  "M6 (Proofstack integration)",
@@ -141,6 +142,8 @@ Works now:
                                      the parts an environment needs, each with its mode and
                                      why, starting nothing
   envstack profiles                  the stack file's profiles and what each starts
+  envstack config show NAME [--diff] the config file Envstack wrote for a service, or with
+                                     --diff what changed from the committed one
   envstack down [--keep-data]        stop the services and the instance's Compose project
   envstack status                    what is running for an instance, and what to run next
   envstack health                    check every part and surface again, restarting nothing;
@@ -157,7 +160,6 @@ Works now:
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M3  config show
   M4  reset
   M5  data load|make|snapshot|restore|infer|lint
   M6  ensure

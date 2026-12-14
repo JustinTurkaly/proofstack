@@ -297,7 +297,7 @@ profiles:
 
 - Mocks run as Compose services named `envstack-mock-<part>` in the instance's override file, from `wiremock/wiremock`, and count as ready once `/__admin/health` answers. A mock whose folder is missing is a warning when the stack file loads and a failed part at `up`.
 - A `serve` stub is a small listener Envstack runs on the host (`envstack __stub`), stopped by `down` like any service. It looks up who connected when the connection opens, so a caller that sends data is named by the service Envstack started (or its process name) in a warning from `up` and `health`.
-- A `set` stub's keys go into config files once those land (HONEY-218). Until then, and for a service with no `config:` block, they become environment variables of the services that need the part, so keys there must be valid variable names (`CACHE_ENABLED`, not `cache.enabled`). An `env:` key that points at a part that doesn't run is left out and listed under `unset` in the plan.
+- A `set` stub's keys go into the config file of each service with a `config:` block that needs the part (HONEY-218). For a service with no `config:` block, they become environment variables of the services that need the part, so keys there must be valid variable names (`CACHE_ENABLED`, not `cache.enabled`). An `env:` key that points at a part that doesn't run is left out and listed under `unset` in the plan.
 - `up` on an instance that is already up, with another environment, stops the Compose services the new one doesn't need and keeps the rest, but still builds and starts the host services again, as `up` always has. Leaving an instance that already matches as it is belongs to `envstack ensure` (M6), which is what `proofstack run` will call.
 - `lint` checks of profiles come with `lint` in M8; until then `up`, `plan` and `profiles` refuse a profile that names an unknown part or a mode the part doesn't support, with exit 2.
 
@@ -364,7 +364,16 @@ log:
   level: debug
 ```
 
-`envstack config show console --diff` prints the generated file and its difference from the committed one. `lint` warns when a `set` key isn't in the committed file, which catches a renamed key before a service starts with the wrong address. `envstack init` drafts the `set` block by matching values in the config file (hosts, ports, URLs) against the dependencies it found. YAML comes first; JSON, TOML and `.env` files follow the same rules later.
+`envstack config show console --diff` prints the generated file and its difference from the committed one. `plan` and `up` warn when a `set` key isn't in the committed file, which catches a renamed key before a service starts with the wrong address; `lint` will repeat the warning in M8.
+
+Settled while building it (HONEY-218):
+
+- The file is written just before the service starts, on `up` and on `restart`, as `.envstack/<instance>/config/<service>/<file name>`, readable only by the user since it can hold passwords. Its first lines name the stack, the instance and the profile or plan, and say the source file.
+- `pass: { workdir: true }` copies the folder that holds the config file to `.envstack/<instance>/run/<service>/`, keeping its path from the stack file's folder, writes the file there and runs the service from that folder. A command given as a path from the stack file's folder, such as a built Go service, is rewritten so it still names the same program. A config file at the top of the stack file's folder brings only itself.
+- A key the stack file sets to a real address wins over a stub's key of the same name; a key left at its committed value because its part has no address takes the stub's value.
+- Values keep the committed file's quoting and the comments beside them; keys the file doesn't have are added as nested mappings at the end of their parent.
+- Only `.yaml` and `.yml` files are written in v0.1. Any other config file is refused when the stack file loads, with exit 2 and the formats Envstack writes; a config file that isn't there is refused the same way.
+- `config show` refuses with exit 2 a service with no `config:` block, or one whose file hasn't been written on that instance yet. `envstack init` drafts the `set` block by matching values in the config file (hosts, ports, URLs) against the dependencies it found. YAML comes first; JSON, TOML and `.env` files follow the same rules later.
 
 ## Health
 

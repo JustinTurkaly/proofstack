@@ -260,6 +260,13 @@ func (a *app) planCmd(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Warnings only a full plan finds, such as a config key the
+	// committed file doesn't have, belong here too.
+	p, err := f.Plan(stackfile.PlanOptions{Instance: "main", FreePort: freePorts(f), Env: e})
+	if err != nil {
+		return err
+	}
+	e.Warnings = p.Warnings[len(f.Warnings):]
 	for _, w := range e.Warnings {
 		fmt.Fprintf(a.log, "envstack: warning: %s\n", w)
 	}
