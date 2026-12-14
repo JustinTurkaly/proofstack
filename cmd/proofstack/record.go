@@ -36,24 +36,22 @@ func recordWalkthrough(ctx context.Context, dir, page, format string, maxBytes i
 		return err
 	}
 	defer os.RemoveAll(frames)
-	abs, err := filepath.Abs(page)
-	if err != nil {
-		return err
-	}
-	shots, err := record.Play(ctx, player, abs, frames, record.Walkthrough(r, p))
-	if err != nil {
-		return err
-	}
 	name := "walkthrough"
 	if format != record.PNG {
 		name += "." + format
 	}
 	rel := filepath.Join(recordingsDir, name)
 	dest := filepath.Join(dir, rel)
+	// An older recording goes first, so a failed attempt never leaves it
+	// looking like this run's.
+	if err := os.RemoveAll(dest); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(dest); err != nil { // an older recording
+	shots, err := record.Play(ctx, player, page, frames, record.Walkthrough(r, p))
+	if err != nil {
 		return err
 	}
 	enc, err := record.Encode(ctx, shots, frames, format, dest, maxBytes)

@@ -52,7 +52,9 @@ go run ./cmd/proofstack run --html evidence.html examples/campaign-sync
 # --record also films a walkthrough of the evidence page: it scrolls through
 # every scenario and opens the key steps (failed ones, steps marked critical,
 # or else each scenario's first step), then saves it beside the run as
-# .proofstack/recordings/walkthrough.gif and puts it in the evidence page.
+# .proofstack/recordings/walkthrough.gif. A GIF of up to 5 MB shows in the
+# evidence page; a bigger one, an MP4 or screenshots are named there.
+# Hurl and curl folders keep `critical` marks; Playwright folders don't yet.
 # gif, mp4 or png (a folder of screenshots); needs the Playwright adapter on
 # PATH, and ffmpeg for gif and mp4. --record-max-mb (default 5) caps the size.
 go run ./cmd/proofstack run --record gif examples/campaign-sync

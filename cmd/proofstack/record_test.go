@@ -153,8 +153,12 @@ func TestRunRecord(t *testing.T) {
 		}
 		t.Setenv("PROOFSTACK_RECORDER", filepath.Join(tmp, "no-such-recorder"))
 		code, out, _ := call("--json", "run", "--record", "gif", dir)
-		if code != 3 || !strings.Contains(out, "Playwright adapter") {
-			t.Errorf("run with no recorder: exit %d, want 3\n%s", code, out)
+		// One answer: the run, with why it wasn't recorded.
+		if doc := oneJSON(t, out); code != 3 || doc["status"] != "passed" || !strings.Contains(fmt.Sprint(doc["recording_error"]), "Playwright adapter") {
+			t.Errorf("run with no recorder: exit %d, want 3 and one answer\n%s", code, out)
+		}
+		if strings.Count(out, `"status"`) != 1 {
+			t.Errorf("run with no recorder printed more than one answer:\n%s", out)
 		}
 		if _, err := os.Stat(filepath.Join(dir, ".proofstack", "run.json")); err != nil {
 			t.Errorf("the run should still be saved: %v", err)

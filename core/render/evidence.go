@@ -130,6 +130,9 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 		er := evRecording{Path: rec.Path, Note: rec.Note}
 		if rec.Format == "gif" {
 			er.Src, _ = embedImage(dir, rec.Path)
+			if er.Src == "" && rec.Bytes > maxShot {
+				er.Note = strings.TrimSpace(er.Note + " It is too big to show in this page; open the file to watch it.")
+			}
 		}
 		v.Recordings = append(v.Recordings, er)
 	}

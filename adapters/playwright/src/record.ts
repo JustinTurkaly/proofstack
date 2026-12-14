@@ -13,6 +13,7 @@
 // then on. Captions are set as text, never as HTML.
 import * as fs from 'fs';
 import * as path from 'path';
+import { pathToFileURL } from 'url';
 import { BadInput, MissingTool } from './plan';
 
 export interface Action {
@@ -87,7 +88,7 @@ export async function record(req: RecordRequest): Promise<{ frames: Frame[] }> {
     // The page is a local file; it has no reason to reach the network.
     await context.route(/^(?!file:)/, (route) => route.abort());
     const page = await context.newPage();
-    await page.goto('file://' + req.page);
+    await page.goto(pathToFileURL(req.page).href);
     await page.addStyleTag({ content: CAPTION_CSS });
     await page.evaluate(() => {
       const bar = document.createElement('div');

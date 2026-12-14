@@ -17,6 +17,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core"
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/render"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
@@ -262,7 +263,7 @@ func (a *app) run(args []string) error {
 	commit := fs.String("commit", "", "commit under test, saved with the run")
 	htmlOut := fs.String("html", "", "also write the evidence page to this file")
 	recordAs := fs.String("record", "", "film a walkthrough of the evidence page as gif, mp4 or png (screenshots)")
-	recordMB := fs.Int("record-max-mb", 5, "largest recording to keep, in MB; a bigger one is made smaller or dropped")
+	recordMB := fs.Int("record-max-mb", int(record.DefaultMaxBytes>>20), "largest recording to keep, in MB; a bigger one is made smaller or dropped")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -316,14 +317,15 @@ func (a *app) run(args []string) error {
 		}
 	}
 	// The recording films the evidence page, then goes into it and the run.
-	var recErr error
+	// A recording that fails is part of the answer, not a second one.
+	var recErr *cliError
 	if *recordAs != "" {
-		recErr = writeEvidence(*htmlOut, r, res.plan, gaps, dir)
-		if recErr == nil {
-			recErr = recordWalkthrough(context.Background(), dir, *htmlOut, *recordAs, int64(*recordMB)<<20, r, res.plan)
+		err := writeEvidence(*htmlOut, r, res.plan, gaps, dir)
+		if err == nil {
+			err = recordWalkthrough(context.Background(), dir, *htmlOut, *recordAs, int64(*recordMB)<<20, r, res.plan)
 		}
-		if recErr != nil {
-			fmt.Fprintf(a.log, "proofstack: could not record the walkthrough: %v\n", recErr)
+		if err != nil {
+			recErr = asCLIError(err)
 		}
 	}
 	b, err := json.MarshalIndent(r, "", "  ")
@@ -340,6 +342,9 @@ func (a *app) run(args []string) error {
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
 	if len(r.Recordings) > 0 {
 		doc["recordings"] = r.Recordings
+	}
+	if recErr != nil {
+		doc["recording_error"] = recErr
 	}
 	if *htmlOut != "" {
 		if err := writeEvidence(*htmlOut, r, res.plan, gaps, dir); err != nil {
@@ -358,6 +363,9 @@ func (a *app) run(args []string) error {
 		}
 		for _, rec := range r.Recordings {
 			fmt.Fprintln(w, describeRecording(rec))
+		}
+		if recErr != nil {
+			fmt.Fprintf(w, "Could not record the walkthrough: %s\n  fix: %s\n", recErr.Message, recErr.Fix)
 		}
 		for _, f := range failing {
 			fmt.Fprintf(w, "  %s %s %s\n", f.Status, f.ID, f.Name)
@@ -379,8 +387,12 @@ func (a *app) run(args []string) error {
 		return done(1)
 	}
 	// A run that passed but couldn't be recorded is still a failed command:
-	// whoever asked for the recording is waiting for it.
-	return recErr
+	// whoever asked for the recording is waiting for it. The answer above
+	// already says why, so only the exit code is left.
+	if recErr != nil {
+		return done(recErr.Code)
+	}
+	return nil
 }
 
 // planPage renders the plan page, with the coverage gaps against the

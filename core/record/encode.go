@@ -170,6 +170,10 @@ func encodePNG(frames []Frame, dir, dest string, maxBytes, total int64) (Encoded
 				Note: fmt.Sprintf("dropped: the screenshots come to %s, over the %s cap", mb(size), mb(maxBytes))}, nil
 		}
 		note = fmt.Sprintf("kept the %d key screenshots of %d to stay under %s", len(keep), len(frames), mb(maxBytes))
+		total = 0
+		for _, f := range keep {
+			total += int64(f.MS)
+		}
 	}
 	if err := os.RemoveAll(dest); err != nil {
 		return Encoded{}, err
