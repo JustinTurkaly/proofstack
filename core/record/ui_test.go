@@ -94,3 +94,25 @@ func TestClipKeepsAFirstScreen(t *testing.T) {
 		t.Errorf("got %+v; want only the first screen kept, still shown in passing", got)
 	}
 }
+
+// Pictures taken during a step show for their own time and are never key;
+// the first step's own picture still counts as the first screen.
+func TestClipMotion(t *testing.T) {
+	p := &plan.Plan{Scenarios: []plan.Scenario{{ID: "SC-1", Steps: []plan.Step{{ID: "SC-1.1"}, {ID: "SC-1.2"}}}}}
+	got := Clip([]Shot{
+		{Step: "SC-1.1", Status: "running", File: "m1.png", MS: 40},
+		{Step: "SC-1.1", Status: run.Passed, File: "1.png"},
+		{Step: "SC-1.2", Status: "running", File: "m2.png", MS: 5},
+		{Step: "SC-1.2", Status: "running", File: "m3.png", MS: 99999},
+		{Step: "SC-1.2", Status: run.Passed, File: "2.png"},
+	}, p)
+	want := []Frame{{"m1.png", 40, false}, {"1.png", holdKey, true}, {"m2.png", motionMin, false}, {"m3.png", motionMax, false}, {"2.png", uiHoldRoutine, false}}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("frame %d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
