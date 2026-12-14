@@ -36,12 +36,6 @@ func (m *Masker) Add(values ...string) {
 		if len(v) < 4 {
 			continue
 		}
-		if reNumber.MatchString(v) {
-			// A number is hidden only where it stands alone, so a secret
-			// 2026 can't cut into a date or a longer number.
-			m.numbers = append(m.numbers, v)
-			continue
-		}
 		m.values = append(m.values, v)
 		// A secret with quotes, backslashes or control characters shows up
 		// escaped inside JSON bodies and values, so hide that form too.
@@ -52,10 +46,25 @@ func (m *Masker) Add(values ...string) {
 	sort.Slice(m.values, func(i, j int) bool { return len(m.values[i]) > len(m.values[j]) })
 }
 
+// AddNumber hides values read from a database cell, such as a captured
+// author_id. One that is a number is hidden only where no digit stands
+// next to it, so a captured 2026 can't cut into a longer number; any
+// other value is hidden as Add hides it. Use Add for a secret someone
+// set, such as a var or a password, which is hidden wherever it shows.
+func (m *Masker) AddNumber(values ...string) {
+	for _, v := range values {
+		if len(v) >= 4 && reNumber.MatchString(v) {
+			m.numbers = append(m.numbers, v)
+			continue
+		}
+		m.Add(v)
+	}
+}
+
 var reNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
 
-// numbersIn masks each secret number where it stands alone in s: not
-// next to a digit, a letter, "_" or ".".
+// numbersIn masks each number from AddNumber where no digit stands next to
+// it in s.
 func (m *Masker) numbersIn(s string) string {
 	for _, n := range m.numbers {
 		var b strings.Builder
@@ -80,9 +89,7 @@ func (m *Masker) numbersIn(s string) string {
 	return s
 }
 
-func isWordByte(c byte) bool {
-	return c == '.' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
-}
+func isWordByte(c byte) bool { return c >= '0' && c <= '9' }
 
 // Text masks secrets anywhere in s.
 func (m *Masker) Text(s string) string {
@@ -101,6 +108,13 @@ func (m *Masker) Cut(s string) string {
 	for _, v := range m.values {
 		for k := len(v) - 1; k > 0; k-- {
 			if strings.HasSuffix(s, v[:k]) {
+				return s[:len(s)-k] + Masked
+			}
+		}
+	}
+	for _, v := range m.numbers {
+		for k := len(v) - 1; k > 0; k-- {
+			if strings.HasSuffix(s, v[:k]) && (len(s) == k || !isWordByte(s[len(s)-k-1])) {
 				return s[:len(s)-k] + Masked
 			}
 		}

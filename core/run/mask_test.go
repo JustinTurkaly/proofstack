@@ -41,21 +41,36 @@ func TestMaskerCut(t *testing.T) {
 	}
 }
 
-// A secret that is a number is hidden only where it stands alone, so a
-// secret 2026 can't cut into a date, a time or a longer number.
-func TestNumberSecretsStandAlone(t *testing.T) {
-	m := NewMasker([]string{"2026"})
+// A number from a database cell is hidden only where no digit stands next
+// to it, so a captured 2026 can't cut into a longer number, and the report's
+// times and hash are never searched. A secret someone set is hidden as a
+// substring even when it is all digits.
+func TestNumberSecrets(t *testing.T) {
+	m := NewMasker([]string{"83920147"})
+	m.AddNumber("2026")
 	for in, want := range map[string]string{
-		"code 2026":             "code " + Masked,
-		"/codes/2026?x=1":       "/codes/" + Masked + "?x=1",
-		"20261":                 "20261",
-		"v2026":                 "v2026",
-		"1.2026":                "1.2026",
-		`{"n":2026,"m":"2026"}`: `{"n":` + Masked + `,"m":"` + Masked + `"}`,
+		"code 2026":                    "code " + Masked,
+		"/codes/2026?x=1":              "/codes/" + Masked + "?x=1",
+		"v2026.json":                   "v" + Masked + ".json",
+		"20261":                        "20261",
+		`{"n":2026,"m":"2026"}`:        `{"n":` + Masked + `,"m":"` + Masked + `"}`,
+		"/exports/83920147.json":       "/exports/" + Masked + ".json",
+		"acct_83920147 and x839201470": "acct_" + Masked + " and x" + Masked + "0",
 	} {
 		if got := m.Text(in); got != want {
 			t.Errorf("Text(%q) = %q, want %q", in, got, want)
 		}
+	}
+	if got := m.Cut(`{"pin":"8392`); strings.Contains(got, "8392") {
+		t.Errorf("Cut kept the start of a secret: %q", got)
+	}
+	n := NewMasker(nil)
+	n.AddNumber("482913")
+	if got := n.Cut(`"code 4829`); strings.Contains(got, "4829") {
+		t.Errorf("Cut kept the start of a number secret: %q", got)
+	}
+	if got := n.Cut(`"code 14829`); got != `"code 14829` {
+		t.Errorf("Cut masked part of another number: %q", got)
 	}
 	r := &Report{Schema: Schema, Commit: "abc2026", StartedAt: time.Date(2026, 12, 14, 4, 0, 0, 123000000, time.UTC),
 		Plan: PlanRef{Hash: "2026-hash"}, Scenarios: []Scenario{{ID: "S", Steps: []Step{{ID: "S.1", DurationMs: 2026,

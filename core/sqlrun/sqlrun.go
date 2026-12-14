@@ -354,10 +354,10 @@ func Capture(cs []plan.Capture, rows *Rows, mask *run.Masker) ([]run.Captured, m
 		raw[c.Name] = s
 		hidden := secretWhere(c.Column, rows)
 		// The raw value goes on to later steps, so it joins the mask and is
-		// hidden wherever it is filled in. A number is safe to add: the
-		// report masks numbers only inside compared values.
+		// hidden wherever it is filled in. A number is hidden only where no
+		// digit stands next to it, so it can't cut into longer numbers.
 		if _, isBool := val.(bool); !isBool && (run.SecretName(c.Name) || hidden) {
-			mask.Add(s)
+			mask.AddNumber(s)
 		}
 		if c.Column == "" && c.Subject == "row" {
 			addSecretCells(val, mask)
@@ -453,7 +453,7 @@ func addSecretCells(row any, mask *run.Masker) {
 			continue
 		}
 		if run.SecretName(k) {
-			mask.Add(Text(v))
+			mask.AddNumber(Text(v))
 		}
 	}
 }
