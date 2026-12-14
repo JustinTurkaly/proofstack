@@ -312,7 +312,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "rm -rf /tmp/envstack-evidence-breaks && cp -r examples/envstack-evidence/fixtures/breaks /tmp/envstack-evidence-breaks && mkdir -p out && proofstack run --stack examples/envstack-ensure/stack/envstack.yaml --instance evidence -o /tmp/envstack-evidence-breaks.json --html out/evidence-envstack-evidence-breaks.html /tmp/envstack-evidence-breaks >&2 && cat /tmp/envstack-evidence-breaks.json"
+              "rm -rf /tmp/envstack-evidence-breaks && cp -r examples/envstack-evidence/fixtures/breaks /tmp/envstack-evidence-breaks && mkdir -p out && proofstack run --stack examples/envstack-ensure/stack/envstack.yaml --instance evidence -o /tmp/envstack-evidence-breaks.json --html out/evidence-envstack-evidence-breaks.html /tmp/envstack-evidence-breaks >&2 && jq '. + {change: (.environment[0].changes // [] | map({(.part): .}) | add)}' /tmp/envstack-evidence-breaks.json"
             ]
           },
           "expect": [
@@ -336,19 +336,19 @@
             {
               "subject": "json",
               "op": "equals",
-              "path": "$.environment[0].changes[0].part",
-              "value": "db"
-            },
-            {
-              "subject": "json",
-              "op": "equals",
-              "path": "$.environment[0].changes[0].from",
+              "path": "$.change.db.from",
               "value": "healthy"
             },
             {
               "subject": "json",
+              "op": "equals",
+              "path": "$.change.db.to",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
               "op": "exists",
-              "path": "$.environment[0].changes[0].at"
+              "path": "$.change.db.at"
             }
           ],
           "covers": [

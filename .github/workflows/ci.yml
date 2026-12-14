@@ -585,7 +585,11 @@ jobs:
             proofstack emit --to curl -o "/tmp/envstack-evidence-$f-emit" "$d/fixtures/$f.json"
             diff -ru --exclude=.proofstack "$d/fixtures/$f" "/tmp/envstack-evidence-$f-emit"
           done
-          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-envstack-evidence.json --html out/evidence-envstack-evidence.html --commit "$GITHUB_SHA" "$d/curl"
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-envstack-evidence.json --html out/evidence-envstack-evidence.html --commit "$GITHUB_SHA" "$d/curl" || {
+            # Show what each run recorded, to see why.
+            for f in two five breaks; do jq -c '.environment' "/tmp/envstack-evidence-$f.json" || true; done
+            exit 1
+          }
           proofstack validate out/run-envstack-evidence.json
           for f in two five breaks; do proofstack validate "/tmp/envstack-evidence-$f.json"; done
           test "$(jq -r .status out/run-envstack-evidence.json)" = passed
