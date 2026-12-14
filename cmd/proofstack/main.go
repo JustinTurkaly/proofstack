@@ -53,8 +53,9 @@ New here? proofstack guide prints the whole loop in a few lines.
 Where things stand:
   status [DIR]                          where the loop stands and the next command to run
   show ID [DIR]                         one requirement, scenario or step in full, with its latest result
-  coverage [--spec FILE] [--run FILE] [--plan] DIR
+  coverage [--spec FILE] [--run FILE] [--features DIR] [--plan] DIR
                                         every requirement, what covers it and how it did; exits 1 on gaps
+  coverage --features DIR               user-facing features with no requirement or plan; exits 1 on gaps
 
 Specs:
   spec read [--from ears|gherkin] [--strict] FILE...

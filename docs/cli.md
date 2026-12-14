@@ -140,7 +140,7 @@ Three commands exist for agents in particular:
 - `proofstack lint DIR` checks a test folder before review: ids that are missing or repeated, scenarios that cover no requirement or one the spec lacks, secret values in `proofstack.json` or `vars.env` and credential headers written into a test, and steps the chosen format can't run (`--to curl` checks another format too). Every finding comes with a fix, and errors exit 1.
 - `proofstack mcp` serves the CLI as MCP tools over stdio. Each tool takes the command's flags as arguments and answers with the same JSON as `--json`.
 
-The repo is also a Claude Code plugin marketplace. The plugin adds three skills, scope, plan and verify, which call only proofstack commands, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:
+The repo is also a Claude Code plugin marketplace. The plugin adds four skills, scope, plan, verify and features, which call only proofstack commands, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:
 
 ```sh
 /plugin marketplace add JustinTurkaly/proofstack
@@ -232,6 +232,18 @@ When scenarios start the same way, write the setup once as a block and list it u
 - The evidence page shows each block's steps under its title, closed, and open when one of them failed.
 - `proofstack lint PLAN.json` checks a Plan IR file before its tests are written: a block that isn't there, one that runs itself, and params that are missing or unknown, each with its line. `emit` refuses such a plan too.
 - A scenario's own `wait` can't point at a block's step; put the wait in the block.
+
+### Feature map
+
+A `features/` folder lists the app's user-facing features: a `README.md` that links one Markdown file per feature. Each file has the sections Sub-features, How to get to it (user point of view), Driving it and Gotchas, and a Covered by section:
+
+```markdown
+## Covered by
+- Requirements: REQ-3, REQ-4
+- Plans: tests/e2e/campaigns
+```
+
+Plans are test folders or Plan IR files, relative to the folder that holds `features/`. `proofstack coverage --features features` reports each feature, covered when it names a requirement and a plan and its plans test every requirement it names. It also reports a file the README doesn't list, a link to a missing file and a missing section, and exits 1 on any of these. Given a test folder too, it prints the requirement coverage first and the features after it. The features skill drafts the top features when a repo is onboarded; `examples/feature-map` shows a map with one uncovered feature.
 
 ### Sharing the pages
 
