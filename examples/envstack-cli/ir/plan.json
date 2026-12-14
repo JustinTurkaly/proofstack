@@ -1,0 +1,270 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack command line skeleton",
+  "ticket": "HONEY-186",
+  "spec": "examples/envstack-cli/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "The version answers in one JSON document",
+      "covers": [
+        "REQ-1",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Print the version as JSON",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "version",
+              "--json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "envstack.stack/v1",
+              "path": "$.schemas.stack"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "envstack.report/v1",
+              "path": "$.schemas.report"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.version"
+            },
+            {
+              "subject": "stderr",
+              "op": "is_empty"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Count the JSON documents on stdout, keeping envstack's exit code",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; envstack version --json | jq -s length"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "1\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Failures come back as error JSON with a fix",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run a command that comes in a later milestone",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": 2,
+              "path": "$.error.code"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "value": "comes in M1",
+              "path": "$.error.message"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "value": "milestones",
+              "path": "$.error.fix"
+            },
+            {
+              "subject": "stderr",
+              "op": "is_empty"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Run an unknown command",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "--json",
+              "nope"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": 2,
+              "path": "$.error.code"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "value": "nope",
+              "path": "$.error.message"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "value": "envstack help",
+              "path": "$.error.fix"
+            },
+            {
+              "subject": "stderr",
+              "op": "is_empty"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Count the documents an error prints",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack nope --json | jq -s length"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "1\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "The schemas print",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Print the stack file schema",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "schema",
+              "stack"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "Envstack stack file",
+              "path": "$.title"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "object",
+              "path": "$.type"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Ask for a schema that doesn't exist",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "schema",
+              "factory",
+              "--json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "value": "report",
+              "path": "$.error.fix"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "value": "stack",
+              "path": "$.error.fix"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JustinTurkaly/proofstack/schema/envstack/report.v1.json",
+  "title": "Envstack health report",
+  "description": "What envstack up and envstack health print with --json: every part's state, the first failure with its log tail and a fix, and each surface's checks.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "envstack.report/v1"
+    },
+    "stack": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "healthy": {
+      "type": "boolean",
+      "description": "True only when every part that runs is ready and every surface check passed."
+    },
+    "took_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "docker": {
+      "type": "object",
+      "properties": {
+        "started_by_envstack": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/part"
+      }
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/part"
+      }
+    },
+    "surfaces": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/surface"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/warning"
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "stack",
+    "instance",
+    "healthy"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "part": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "enum": [
+            "real",
+            "mock",
+            "stub"
+          ]
+        },
+        "state": {
+          "enum": [
+            "healthy",
+            "running",
+            "completed",
+            "failed",
+            "not_started",
+            "stopped"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "ready_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "check": {
+          "type": "string",
+          "description": "The check that failed, like GET /healthz."
+        },
+        "expected": {},
+        "actual": {},
+        "log_tail": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fix": {
+          "type": "string"
+        },
+        "blocked_by": {
+          "type": "string",
+          "description": "The part that failed first, when this one never started."
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "surface": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "enum": [
+            "healthy",
+            "failed",
+            "not_checked"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/surface_check"
+          }
+        },
+        "fix": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "surface_check": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "enum": [
+            "passed",
+            "failed",
+            "not_checked"
+          ]
+        },
+        "expected": {},
+        "actual": {},
+        "took_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "check",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "warning": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fix": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

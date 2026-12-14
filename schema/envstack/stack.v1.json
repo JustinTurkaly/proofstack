@@ -1,0 +1,609 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JustinTurkaly/proofstack/schema/envstack/stack.v1.json",
+  "title": "Envstack stack file",
+  "description": "envstack.yaml: what a repo's running environment is made of, how to start it and how to tell that it's healthy. Layered on the repo's compose file when it has a compose key, otherwise generated from the dependencies.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "The stack file format. Always 1 for now."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "x-fix": "use lower case letters, digits, - and _, starting with a letter",
+      "description": "The stack's name, used in Compose project names and reports."
+    },
+    "compose": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      ],
+      "description": "The repo's compose file, or a list merged the way docker compose -f merges them. Its presence means the layered mode.",
+      "x-anyof-message": "is not a string or a list of strings",
+      "x-anyof-fix": "use one string, or a list like [a, b]"
+    },
+    "dependencies": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/dependency"
+      },
+      "description": "Databases, brokers and mocks. In the layered mode these are compose service names; in the generated mode they define the services."
+    },
+    "services": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/service"
+      },
+      "description": "The repo's own programs, built and run on the host."
+    },
+    "surfaces": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/surface"
+      },
+      "description": "What a person or a test uses from outside, with the checks that prove each one is healthy."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "x-fix": "use lower case letters, digits, - and _, starting with a letter",
+          "description": "The dataset up loads."
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+      },
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Values for Proofstack's vars file and envstack env."
+    },
+    "profiles": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/requires"
+      },
+      "description": "Named shapes of the stack for work outside a plan."
+    }
+  },
+  "required": [
+    "version",
+    "name"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "dependency": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "How services reach it, with ${host} and ${port.N}."
+        },
+        "admin_url": {
+          "type": "string"
+        },
+        "wait": {
+          "enum": [
+            "healthy",
+            "completed"
+          ],
+          "description": "healthy (the default) waits for Compose's healthcheck; completed waits for a one-shot container to exit 0."
+        },
+        "mock": {
+          "$ref": "#/$defs/mock"
+        },
+        "stub": {
+          "$ref": "#/$defs/stub"
+        },
+        "preset": {
+          "enum": [
+            "postgres",
+            "pulsar",
+            "aerospike",
+            "redis",
+            "wiremock"
+          ],
+          "description": "Generated mode: fills in the image, ports, healthcheck and data volume."
+        },
+        "version": {
+          "type": "string",
+          "description": "The preset's image tag."
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "x-anyof-message": "is not a plain value",
+            "x-anyof-fix": "use a string, number or true/false"
+          }
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "string",
+                "minLength": 1
+              }
+            ],
+            "x-anyof-message": "is not a port",
+            "x-anyof-fix": "use a container port like 8080, or a Compose mapping like \"8080:8080\""
+          }
+        },
+        "volumes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "command": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            }
+          ],
+          "x-anyof-message": "is not a string or a list of strings",
+          "x-anyof-fix": "use one string, or a list like [a, b]"
+        },
+        "healthcheck": {
+          "$ref": "#/$defs/check"
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "service": {
+      "type": "object",
+      "properties": {
+        "go": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A Go main package to build and run, like ./cmd/console."
+        },
+        "command": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "Any other program to run.",
+          "x-anyof-message": "is not a string or a list of strings",
+          "x-anyof-fix": "use one string, or a list like [a, b]"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "A fixed port. Without one the service gets a free port as ${port}."
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+          },
+          "description": "Parts that must be ready before this one starts."
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "x-anyof-message": "is not a plain value",
+            "x-anyof-fix": "use a string, number or true/false"
+          }
+        },
+        "ready": {
+          "$ref": "#/$defs/check"
+        },
+        "build_first": {
+          "type": "object",
+          "properties": {
+            "dir": {
+              "type": "string"
+            },
+            "run": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        "config": {
+          "$ref": "#/$defs/config"
+        },
+        "mock": {
+          "$ref": "#/$defs/mock"
+        },
+        "stub": {
+          "$ref": "#/$defs/stub"
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "go"
+          ]
+        },
+        {
+          "required": [
+            "command"
+          ]
+        }
+      ],
+      "x-anyof-message": "has neither go nor command",
+      "x-anyof-fix": "add go: ./cmd/NAME for a Go program, or command: for anything else"
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "http": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A path to GET, expecting 2xx."
+        },
+        "tcp": {
+          "type": "boolean",
+          "description": "Ready when the port accepts a connection."
+        },
+        "command": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "Ready when this exits 0.",
+          "x-anyof-message": "is not a string or a list of strings",
+          "x-anyof-fix": "use one string, or a list like [a, b]"
+        },
+        "interval": {
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m)$",
+          "x-fix": "use a duration like 500ms, 2s or 1m"
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m)$",
+          "x-fix": "use a duration like 500ms, 2s or 1m"
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "http"
+          ]
+        },
+        {
+          "required": [
+            "tcp"
+          ]
+        },
+        {
+          "required": [
+            "command"
+          ]
+        }
+      ],
+      "x-anyof-message": "says nothing to check",
+      "x-anyof-fix": "add http: /healthz, tcp: true or command:"
+    },
+    "mock": {
+      "type": "object",
+      "properties": {
+        "wiremock": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A folder of WireMock mappings."
+        }
+      },
+      "required": [
+        "wiremock"
+      ],
+      "additionalProperties": false
+    },
+    "stub": {
+      "type": "object",
+      "properties": {
+        "set": {
+          "type": "object",
+          "description": "Config keys to set when stubbed, like aerospike.enabled: false."
+        },
+        "serve": {
+          "enum": [
+            "tcp",
+            "http"
+          ],
+          "description": "Run a tiny listener in its place."
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "set"
+          ]
+        },
+        {
+          "required": [
+            "serve"
+          ]
+        }
+      ],
+      "x-anyof-message": "says nothing about how to stub it",
+      "x-anyof-fix": "add set: with config keys, or serve: tcp or serve: http"
+    },
+    "config": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The committed config file, like config/local.yaml."
+        },
+        "pass": {
+          "type": "object",
+          "properties": {
+            "env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "x-fix": "use an environment variable name like CONFIG_FILE"
+            },
+            "arg": {
+              "type": "string",
+              "minLength": 1
+            },
+            "workdir": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "env"
+              ]
+            },
+            {
+              "required": [
+                "arg"
+              ]
+            },
+            {
+              "required": [
+                "workdir"
+              ]
+            }
+          ],
+          "x-anyof-message": "doesn't say how the service finds the file",
+          "x-anyof-fix": "add env: CONFIG_FILE, arg: --config or workdir: true"
+        },
+        "set": {
+          "type": "object",
+          "description": "Keys to set, as dotted paths, with ${...} references."
+        }
+      },
+      "required": [
+        "file",
+        "pass"
+      ],
+      "additionalProperties": false
+    },
+    "surface": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/surface_check"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "url",
+        "checks"
+      ],
+      "additionalProperties": false
+    },
+    "surface_check": {
+      "type": "object",
+      "properties": {
+        "http": {
+          "type": "string",
+          "pattern": "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \\S+$",
+          "x-fix": "write a method and a path, like GET /"
+        },
+        "expect": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "integer",
+              "minimum": 100
+            },
+            "body_contains": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "hurl": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A Hurl file, run against the surface's url."
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "http"
+          ]
+        },
+        {
+          "required": [
+            "hurl"
+          ]
+        }
+      ],
+      "x-anyof-message": "has neither http nor hurl",
+      "x-anyof-fix": "add http: GET / or hurl: path/to/file.hurl"
+    },
+    "requires": {
+      "type": "object",
+      "properties": {
+        "under_test": {
+          "anyOf": [
+            {
+              "const": "all"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]*$",
+                "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+              },
+              "minItems": 1
+            }
+          ],
+          "x-anyof-message": "is not all or a list of service names",
+          "x-anyof-fix": "use all, or a list like [console]"
+        },
+        "modes": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+          },
+          "additionalProperties": {
+            "enum": [
+              "real",
+              "mock",
+              "stub"
+            ]
+          }
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,9 +1,9 @@
 # proofstack.sh: the runtime every Proofstack curl test sources.
 # Written by `proofstack emit --to curl`. Needs bash, curl and jq.
 #
-# Each step runs a request, saves captures, checks the response and prints
-# one JSON line: its status, tries, time, each check's result and the
-# response. `proofstack run` reads those lines into Run IR and masks
+# Each step runs a request or a command, saves captures, checks what came
+# back and prints one JSON line: its status, tries, time, each check's
+# result and the response (or the command's exit code and output). `proofstack run` reads those lines into Run IR and masks
 # secrets. Run a script by hand and the lines go to stdout, unmasked.
 #
 # Settings, all optional:
@@ -11,7 +11,8 @@
 #   PROOFSTACK_VARS       a name=value file (default: vars.env next to this file)
 #   PROOFSTACK_OUT        where the JSON lines go (default: stdout)
 #   PROOFSTACK_MAX_BODY   largest response body kept, in bytes (default 16384)
-#   PROOFSTACK_TIMEOUT    seconds a request may take (default 30)
+#   PROOFSTACK_TIMEOUT    seconds a request or command may take (default 30;
+#                         commands are cut off only where timeout(1) exists)
 
 PS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PS_OUT="${PROOFSTACK_OUT:-/dev/stdout}"
@@ -48,16 +49,14 @@ ps_now_ms() {
 # ps_fail records why a step could not finish; later calls in the step do nothing.
 ps_fail() { [ -n "$PS_ERR" ] || PS_ERR="$1"; }
 
-# ps_fill [--json] TEXT replaces {{name}} with the variable's value and prints
-# the result. With --json, values are escaped to sit inside a JSON string.
-# It runs in a subshell, so on failure the caller calls ps_fill_failed.
-ps_fill() {
-	local json=false
-	if [ "$1" = --json ]; then
-		json=true
-		shift
-	fi
-	jq -jn --arg s "$1" --argjson json "$json" --slurpfile v "$PS_VARS" '$v[0] as $v | $s | gsub("\\{\\{\\s*(?<k>[A-Za-z_][A-Za-z0-9_.-]*)\\s*\\}\\}"; if $v[.k] == null then error("variable \(.k) is not set") else ($v[.k] | tostring | if $json then tojson | .[1:-1] else . end) end)' 2>"$PS_STEP/fill.err"
+# ps_fill TEXT replaces {{name}} with the variable's value and prints the
+# result; ps_fill_json does the same with values escaped to sit inside a JSON
+# string. TEXT is taken as is, even when it starts with a dash. Both run in a
+# subshell, so on failure the caller calls ps_fill_failed.
+ps_fill() { ps_fill_as false "$1"; }
+ps_fill_json() { ps_fill_as true "$1"; }
+ps_fill_as() {
+	jq -jn --arg s "$2" --argjson json "$1" --slurpfile v "$PS_VARS" '$v[0] as $v | $s | gsub("\\{\\{\\s*(?<k>[A-Za-z_][A-Za-z0-9_.-]*)\\s*\\}\\}"; if $v[.k] == null then error("variable \(.k) is not set") else ($v[.k] | tostring | if $json then tojson | .[1:-1] else . end) end)' 2>"$PS_STEP/fill.err"
 }
 
 ps_fill_failed() { ps_fail "$(sed -e 's/^jq: error[^:]*: //' "$PS_STEP/fill.err" | head -n 1)"; }
@@ -73,7 +72,7 @@ ps_request() {
 	local args=(-sS "${how[@]}" -D "$PS_STEP/headers" -o "$PS_STEP/body" -w '%{http_code} %{time_total}' --max-time "${PROOFSTACK_TIMEOUT:-30}")
 	while [ $# -gt 1 ]; do
 		# The dot keeps a body's last newline, which $(...) would drop.
-		if [ "$1" = --json ]; then v="$(ps_fill --json "$2" && echo .)"; else v="$(ps_fill "$2" && echo .)"; fi || { ps_fill_failed; return 0; }
+		if [ "$1" = --json ]; then v="$(ps_fill_json "$2" && echo .)"; else v="$(ps_fill "$2" && echo .)"; fi || { ps_fill_failed; return 0; }
 		v="${v%.}"
 		case "$1" in
 		--header) args+=(-H "$v") ;;
@@ -102,15 +101,78 @@ ps_request() {
 		--rawfile body "$PS_STEP/body" '{status: $status, headers: $h[0], body: $body, duration_ms: $ms}' >"$PS_STEP/response.json"
 }
 
+# ps_cli COMMAND [--arg ARG] [--env 'NAME=value'] [--dir DIR] runs a command
+# with no input and records its exit code, stdout, stderr and time. Without
+# --dir it runs where the script was started.
+ps_cli() {
+	[ -z "$PS_ERR" ] || return 0
+	local cmd v dir="" args=() envs=() to=() start code=0
+	cmd="$(ps_fill "$1" && echo .)" || { ps_fill_failed; return 0; }
+	cmd="${cmd%.}"
+	shift
+	while [ $# -gt 1 ]; do
+		v="$(ps_fill "$2" && echo .)" || { ps_fill_failed; return 0; }
+		v="${v%.}"
+		case "$1" in
+		--arg) args+=("$v") ;;
+		--env) envs+=("$v") ;;
+		--dir) dir="$v" ;;
+		esac
+		shift 2
+	done
+	if [ -n "$dir" ] && [ ! -d "$dir" ]; then
+		ps_fail "the folder $dir does not exist"
+		return 0
+	fi
+	# Look a bare name up with the step's own env, so a PATH it sets counts.
+	case "$cmd" in
+	*/*) ;;
+	*)
+		if ! (for e in ${envs[@]+"${envs[@]}"}; do export "$e"; done; command -v -- "$cmd" >/dev/null 2>&1); then
+			ps_fail "$cmd is not installed or not on PATH"
+			return 0
+		fi
+		;;
+	esac
+	local limit="${PROOFSTACK_TIMEOUT:-30}"
+	if command -v timeout >/dev/null 2>&1; then
+		to=(timeout -k 5 "$limit")
+	elif command -v gtimeout >/dev/null 2>&1; then # coreutils on macOS
+		to=(gtimeout -k 5 "$limit")
+	fi
+	start="$(ps_now_ms)"
+	(
+		[ -z "$dir" ] || cd "$dir" || exit 125
+		for e in ${envs[@]+"${envs[@]}"}; do export "$e"; done
+		if [ "${#to[@]}" -gt 0 ]; then
+			exec "${to[@]}" "$cmd" ${args[@]+"${args[@]}"}
+		fi
+		exec -- "$cmd" ${args[@]+"${args[@]}"}
+	) </dev/null >"$PS_STEP/stdout" 2>"$PS_STEP/stderr" || code=$?
+	# timeout exits 124 (137 after -k); a command can exit 124 by itself too,
+	# so it counts as a timeout only when the time limit was reached.
+	if [ "${#to[@]}" -gt 0 ] && { [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; } &&
+		[ $(($(ps_now_ms) - start)) -ge "$(awk -v s="$limit" 'BEGIN { printf "%d", s * 1000 - 50 }')" ]; then
+		ps_fail "$cmd ran longer than $limit seconds"
+	fi
+	jq -n --argjson code "$code" --argjson ms "$(($(ps_now_ms) - start))" \
+		--rawfile out "$PS_STEP/stdout" --rawfile err "$PS_STEP/stderr" \
+		'{exit_code: $code, stdout: $out, stderr: $err, duration_ms: $ms}' >"$PS_STEP/response.json"
+}
+
 # ps_value SUBJECT ARG prints the jq program that reads a subject from the
-# response: ARG is the header name, or the jq filter for a json subject.
+# response: ARG is the header name, or the jq filter for a json subject. For
+# a command, json and text read its stdout.
 ps_value() {
 	case "$1" in
 	status) echo '.status' ;;
-	header) echo "(\$arg | ascii_downcase) as \$n | [.headers[] | select(.name | ascii_downcase == \$n) | .value] | first" ;;
-	json) echo "(.body | try fromjson catch null) | try ($2) catch null" ;;
-	text) echo '.body' ;;
+	header) echo "(\$arg | ascii_downcase) as \$n | [.headers[]? | select(.name | ascii_downcase == \$n) | .value] | first" ;;
+	json) echo "((.body // .stdout) | try fromjson catch null) | try ($2) catch null" ;;
+	text) echo '.body // .stdout' ;;
 	duration) echo '.duration_ms' ;;
+	exit_code) echo '.exit_code' ;;
+	stdout) echo '.stdout' ;;
+	stderr) echo '.stderr' ;;
 	*) echo 'null' ;;
 	esac
 }
@@ -140,7 +202,7 @@ ps_expect() {
 		return 0
 	fi
 	local want="${4:-null}"
-	want="$(ps_fill --json "$want")" || { ps_fill_failed; echo '{"status":"skipped"}' >>"$PS_STEP/checks"; return 0; }
+	want="$(ps_fill_json "$want")" || { ps_fill_failed; echo '{"status":"skipped"}' >>"$PS_STEP/checks"; return 0; }
 	jq -c --arg arg "$2" --arg op "$3" --argjson e "$want" --argjson not "$not" "
 		def actual: $(ps_value "$1" "$2");
 		def num: type == \"number\";
@@ -203,9 +265,11 @@ ps_run() {
 	jq -cn --arg id "$id" --arg status "$status" --argjson tries "$try" --argjson ms "$(($(ps_now_ms) - start))" \
 		--arg error "$PS_ERR" --argjson max "$max_body" \
 		--slurpfile checks "$PS_STEP/checks" --slurpfile captures "$PS_STEP/captures" --slurpfile r "$PS_STEP/response.json" '
+		def cut($k): if (.[$k] | utf8bytelength) > $max then {($k): .[$k][0:$max], truncated: true} else {($k): .[$k]} end;
 		{step: $id, status: $status, tries: $tries, duration_ms: $ms, expects: $checks, captures: $captures}
 		+ (if $error == "" then {} else {error: $error} end)
-		+ (if $r[0] == null then {} else {response: ($r[0] | {status, headers}
-			+ (if (.body | utf8bytelength) > $max then {body: .body[0:$max], truncated: true} else {body} end))} end)' >>"$PS_OUT"
+		+ (if $r[0] == null then {}
+			elif ($r[0] | has("exit_code")) then {response: ($r[0] | {exit_code} + cut("stdout") + cut("stderr"))}
+			else {response: ($r[0] | {status, headers} + cut("body"))} end)' >>"$PS_OUT"
 	[ "$status" = passed ]
 }

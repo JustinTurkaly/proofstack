@@ -146,11 +146,15 @@ export interface Attachment {
 /** The name of this format, as Proofstack knows it. */
 export const FORMAT = 'playwright';
 
-/** What this back end can write and run, in Proofstack's caps names. */
+/** What this back end can write and run, in Proofstack's caps names.
+ * native covers plain Playwright code: parse keeps any line it can't type as
+ * a native step or check, and emit writes it back as it was. emit still
+ * refuses native code from another format, so claiming it lets lint pass a
+ * hand-written spec without letting Hurl or curl code into one. */
 export const CAPS = {
-  kinds: ['ui'],
-  subjects: ['element'],
-  ops: ['contains', 'count', 'equals', 'exists'],
+  kinds: ['ui', 'native'],
+  subjects: ['element', 'native'],
+  ops: ['contains', 'count', 'equals', 'exists', 'native'],
   features: ['not'],
 };
 

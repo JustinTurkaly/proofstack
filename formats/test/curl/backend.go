@@ -28,11 +28,11 @@ func (Backend) Name() string { return "curl" }
 // holds every claim here to account.
 func (Backend) Caps() plan.Caps {
 	return plan.Caps{
-		Kinds:    []string{plan.KindHTTP, plan.KindWait, plan.KindNative},
-		Subjects: []string{"status", "header", "json", "text", "duration"},
+		Kinds:    []string{plan.KindHTTP, plan.KindCLI, plan.KindWait, plan.KindNative},
+		Subjects: []string{"status", "header", "json", "text", "duration", "exit_code", "stdout", "stderr"},
 		Ops:      sortedKeys(knownOps),
 		Types:    sortedKeys(knownTypes),
-		Captures: []string{"json", "header", "status", "text", "duration"},
+		Captures: []string{"json", "header", "status", "text", "duration", "exit_code", "stdout", "stderr"},
 		Features: []string{"not", "retry"},
 	}
 }

@@ -869,7 +869,7 @@
     {
       "id": "KS-12",
       "title": "Command line",
-      "summary": "Run a command and check its output.",
+      "summary": "Run commands, check exit codes and output, read stdout as JSON and pass a captured value to the next command.",
       "steps": [
         {
           "id": "KS-12.1",
@@ -894,6 +894,90 @@
             },
             {
               "subject": "stderr",
+              "op": "is_empty"
+            }
+          ]
+        },
+        {
+          "id": "KS-12.2",
+          "kind": "cli",
+          "name": "Print JSON from the environment",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "printf '{\"word\":\"%s\",\"n\":%s}' \"$KIT_WORD\" \"$KIT_N\""
+            ],
+            "env": [
+              {
+                "name": "KIT_WORD",
+                "value": "kit"
+              },
+              {
+                "name": "KIT_N",
+                "value": "3"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "json",
+              "path": "$.word",
+              "op": "equals",
+              "value": "kit"
+            },
+            {
+              "subject": "json",
+              "path": "$.n",
+              "op": "equals",
+              "value": 3
+            }
+          ],
+          "capture": [
+            {
+              "name": "cli_word",
+              "subject": "json",
+              "path": "$.word"
+            },
+            {
+              "name": "cli_code",
+              "subject": "exit_code"
+            },
+            {
+              "name": "cli_out",
+              "subject": "stdout"
+            },
+            {
+              "name": "cli_err",
+              "subject": "stderr"
+            }
+          ]
+        },
+        {
+          "id": "KS-12.3",
+          "kind": "cli",
+          "name": "Fail on purpose with the captured word",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "echo \"no {{cli_word}} after {{cli_code}}\" >&2; exit 3"
+            ],
+            "dir": "."
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 3
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "no kit after 0"
+            },
+            {
+              "subject": "stdout",
               "op": "is_empty"
             }
           ]
@@ -1031,6 +1115,38 @@
           "ui": {
             "action": "press",
             "value": "Tab"
+          }
+        }
+      ]
+    },
+    {
+      "id": "KS-14",
+      "title": "Native Playwright",
+      "summary": "A browser check and a step written as plain Playwright code.",
+      "steps": [
+        {
+          "id": "KS-14.1",
+          "kind": "ui",
+          "name": "Open the form",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/form"
+          },
+          "expect": [
+            {
+              "subject": "native",
+              "op": "native",
+              "raw": "await expect.soft(page.locator(\".error\")).toBeHidden();"
+            }
+          ]
+        },
+        {
+          "id": "KS-14.2",
+          "kind": "native",
+          "name": "Send the form in Playwright code",
+          "native": {
+            "format": "playwright",
+            "code": "await page.getByRole(\"textbox\", { name: \"Name\" }).fill(\"Ada\");\nawait page.getByRole(\"textbox\", { name: \"Name\" }).press(\"Enter\");\nawait expect.soft(page.getByTestId(\"out\")).toHaveText(\"Hello Ada (Small)\");"
           }
         }
       ]

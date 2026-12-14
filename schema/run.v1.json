@@ -286,6 +286,16 @@
         "body": {
           "type": "string"
         },
+        "exit_code": {
+          "type": "integer",
+          "description": "A cli step's exit code."
+        },
+        "stdout": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        },
         "truncated": {
           "type": "boolean"
         }

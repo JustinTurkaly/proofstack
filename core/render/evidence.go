@@ -88,6 +88,7 @@ type evStep struct {
 	ID, Name, Status, Duration string
 	Method, URL                string
 	Action                     string // for a browser step: what it did, in words
+	Command                    string // for a cli step: the command line
 	UI                         bool
 	Tries                      int
 	StoppedBy, StoppedByName   string // for a skipped step: the step that stopped it
@@ -161,6 +162,10 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 				s.Method, s.URL = ps.Request.Method, ps.Request.URL
 			case ps.UI != nil:
 				s.Action, s.UI = ps.UI.Describe(), true
+			case ps.CLI != nil:
+				s.Command = commandLine(ps.CLI)
+			case ps.Wait != nil && steps[ps.Wait.Step].CLI != nil:
+				s.Command = commandLine(steps[ps.Wait.Step].CLI) // a wait shows the command it repeats
 			}
 			switch st.Status {
 			case run.Passed:
@@ -204,6 +209,7 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 			if st.Response != nil {
 				resp := *st.Response
 				resp.Body = prettyBody(resp.Body)
+				resp.Stdout = prettyBody(resp.Stdout)
 				s.Response = &resp
 			}
 			es.Steps = append(es.Steps, s)
@@ -358,4 +364,18 @@ func short(sha string) string {
 		return sha[:7]
 	}
 	return sha
+}
+
+// commandLine writes a command as a shell would take it, quoting each word
+// that has spaces, quotes or other characters a shell treats specially.
+func commandLine(c *plan.CLI) string {
+	words := make([]string, 0, 1+len(c.Args))
+	for _, w := range append([]string{c.Command}, c.Args...) {
+		if w != "" && strings.Trim(w, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./=:,+@%{}") == "" {
+			words = append(words, w)
+			continue
+		}
+		words = append(words, "'"+strings.ReplaceAll(w, "'", `'\''`)+"'")
+	}
+	return strings.Join(words, " ")
 }

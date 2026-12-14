@@ -27,3 +27,14 @@ func TestMasker(t *testing.T) {
 		t.Errorf("short values must not be masked: %s", got)
 	}
 }
+
+// A cut that splits a secret must not leave its start showing.
+func TestMaskerCut(t *testing.T) {
+	m := NewMasker([]string{"s3cr3t-token"})
+	if got := m.Cut("output ends in s3cr3t-to"); strings.Contains(got, "s3cr") || !strings.HasSuffix(got, Masked) {
+		t.Errorf("cut kept part of the secret: %q", got)
+	}
+	if got := m.Cut("a s3cr3t-token b"); got != "a "+Masked+" b" {
+		t.Errorf("cut of a whole secret: %q", got)
+	}
+}

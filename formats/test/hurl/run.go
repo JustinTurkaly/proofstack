@@ -320,7 +320,11 @@ func (c converter) response(call hurlCall) *run.Response {
 			if len(b) > c.maxBody {
 				b, r.Truncated = b[:c.maxBody], true
 			}
-			r.Body = c.mask.Text(string(b))
+			if r.Truncated {
+				r.Body = c.mask.Cut(string(b))
+			} else {
+				r.Body = c.mask.Text(string(b))
+			}
 		}
 	}
 	return r
