@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "newapp",
+  "dependencies": {
+    "postgres": {
+      "preset": "postgres",
+      "version": "16",
+      "env": {
+        "POSTGRES_PASSWORD": "dev"
+      },
+      "url": "postgres://postgres:dev@${host}:${port.5432}"
+    },
+    "billing-mock": {
+      "image": "wiremock/wiremock:3.9.1",
+      "ports": [
+        8080
+      ],
+      "healthcheck": {
+        "http": "/__admin/health"
+      },
+      "volumes": [
+        "./mocks/billing:/home/wiremock"
+      ]
+    }
+  },
+  "services": {
+    "api": {
+      "command": [
+        "./bin/api",
+        "--port",
+        "${port}"
+      ],
+      "port": 9000,
+      "ready": {
+        "tcp": true
+      }
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schema": "envstack.report/v1",
+  "stack": "adtracer",
+  "instance": "main",
+  "healthy": false,
+  "took_ms": 21400,
+  "docker": {
+    "started_by_envstack": true,
+    "version": "27.x"
+  },
+  "dependencies": [
+    {
+      "name": "postgres",
+      "mode": "real",
+      "state": "healthy",
+      "url": "postgres://127.0.0.1:55432",
+      "ready_ms": 4100
+    },
+    {
+      "name": "pulsar-init",
+      "state": "completed",
+      "exit_code": 0
+    },
+    {
+      "name": "aerospike",
+      "mode": "stub",
+      "state": "stopped"
+    }
+  ],
+  "services": [
+    {
+      "name": "console",
+      "state": "failed",
+      "check": "GET /healthz",
+      "expected": 200,
+      "actual": "connection refused",
+      "log_tail": [
+        "...",
+        "listen tcp :8081: bind: address already in use"
+      ],
+      "fix": "port 8081 is taken; run envstack down, or envstack up --ports auto"
+    },
+    {
+      "name": "web",
+      "state": "not_started",
+      "blocked_by": "console"
+    }
+  ],
+  "surfaces": [
+    {
+      "name": "console-api",
+      "state": "not_checked"
+    },
+    {
+      "name": "ui",
+      "state": "failed",
+      "url": "http://127.0.0.1:58080",
+      "checks": [
+        {
+          "check": "GET /",
+          "state": "failed",
+          "expected": 200,
+          "actual": 502,
+          "took_ms": 12
+        }
+      ]
+    }
+  ],
+  "warnings": [
+    {
+      "part": "aerospike",
+      "message": "console sent 14 bytes to the aerospike stub",
+      "fix": "run aerospike real for this test"
+    }
+  ]
+}

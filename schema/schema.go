@@ -65,6 +65,10 @@ func ValidateAs(id string, doc []byte) ([]Error, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.validate(doc)
+}
+
+func (s *compiled) validate(doc []byte) ([]Error, error) {
 	dec := json.NewDecoder(bytes.NewReader(doc))
 	dec.UseNumber()
 	var v any
@@ -92,14 +96,29 @@ type compiled struct {
 	defs map[string]node
 }
 
+// ValidateWith checks a document against a schema given as JSON, for
+// schemas that live outside this package. It supports the same subset of
+// JSON Schema as ValidateAs.
+func ValidateWith(schemaJSON, doc []byte) ([]Error, error) {
+	s, err := compile("schema", schemaJSON)
+	if err != nil {
+		return nil, err
+	}
+	return s.validate(doc)
+}
+
 func load(id string) (*compiled, error) {
 	b, err := Raw(id)
 	if err != nil {
 		return nil, err
 	}
+	return compile(id, b)
+}
+
+func compile(name string, b []byte) (*compiled, error) {
 	var root node
 	if err := json.Unmarshal(b, &root); err != nil {
-		return nil, fmt.Errorf("schema %s is not valid JSON: %w", id, err)
+		return nil, fmt.Errorf("schema %s is not valid JSON: %w", name, err)
 	}
 	c := &compiled{root: root, defs: map[string]node{}}
 	if d, ok := root["$defs"].(node); ok {
@@ -183,9 +202,17 @@ func (c *compiled) check(s node, v any, path string, errs *[]Error) {
 				}
 			}
 		}
+		names, _ := s["propertyNames"].(node)
 		for _, k := range sortedKeys(x) {
+			if names != nil {
+				c.checkName(names, k, path, errs)
+			}
 			ps, known := props[k].(node)
 			if !known {
+				if extra, ok := s["additionalProperties"].(node); ok {
+					c.check(extra, x[k], path+"."+k, errs)
+					continue
+				}
 				if s["additionalProperties"] == false {
 					fix := fmt.Sprintf("remove %q", k)
 					if near := closest(k, keysAsAny(props)); near != "" {
@@ -207,12 +234,31 @@ func (c *compiled) check(s node, v any, path string, errs *[]Error) {
 		}
 	}
 	if any, ok := s["anyOf"].([]any); ok && !c.anyMatch(any, v, path) {
-		add("doesn't match any allowed shape", "compare it with the schema")
+		msg, _ := s["x-message"].(string)
+		if msg == "" {
+			msg = "doesn't match any allowed shape"
+		}
+		fix, _ := s["x-fix"].(string)
+		if fix == "" {
+			fix = "compare it with the schema"
+		}
+		add(msg, fix)
 	}
 	if cond, ok := s["if"].(node); ok && c.matches(cond, v, path) {
 		if then, ok := s["then"].(node); ok {
 			c.check(then, v, path, errs)
 		}
+	}
+}
+
+// checkName checks one key of an object against propertyNames. Its
+// errors point at the key itself.
+func (c *compiled) checkName(s node, k, path string, errs *[]Error) {
+	var errsK []Error
+	c.check(s, k, path+"."+k, &errsK)
+	for _, e := range errsK {
+		e.Message = "name " + e.Message
+		*errs = append(*errs, e)
 	}
 }
 
