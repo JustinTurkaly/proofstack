@@ -27,7 +27,7 @@ for pair in "$@"; do
   run=
   [ "$pair" = "$pub" ] || run=${pair#*:}
   [ -s "$pub" ] || continue
-  ticket=$(jq -r '.ticket // ""' "$pub")
+  ticket=$(jq -r '.ticket // "" | ascii_upcase' "$pub")
   status=passed
   if [ -n "$run" ] && [ -s "$run" ]; then status=$(jq -r '.status // "passed"' "$run"); fi
   if is_mine "$ticket"; then
@@ -35,7 +35,7 @@ for pair in "$@"; do
   else
     others=$((others + 1))
     if [ "$status" != passed ]; then
-      failed+=("$(jq -r --arg site "$site" --arg st "$status" '"- **\(.ticket)** \($st): " + ([.pages[] | select(.kind == "evidence") | "[evidence](\($site)/\(.url))"] | first // "no evidence page")' "$pub")")
+      failed+=("$(jq -r --arg site "$site" --arg st "$status" '"- **\(.ticket)** \($st): " + ([.pages[]? | select(.kind == "evidence") | "[evidence](\($site)/\(.url))"] | first // "no evidence page")' "$pub")")
     fi
   fi
 done
@@ -53,17 +53,17 @@ if [ ${#own[@]} -eq 0 ]; then
 fi
 for pair in "${own[@]}"; do
   pub=${pair%%:*} run=${pair#*:}
-  links=$(jq -r --arg site "$site" '[(.pages[] | select(.kind == "plan" or .kind == "evidence") | "[\(.kind)](\($site)/\(.url))"), (if .index then "[all runs](\($site)/\(.index))" else empty end)] | join(" · ")' "$pub")
+  links=$(jq -r --arg site "$site" '[(.pages[]? | select(.kind == "plan" or .kind == "evidence") | "[\(.kind)](\($site)/\(.url))"), (if .index then "[all runs](\($site)/\(.index))" else empty end)] | join(" · ")' "$pub")
   ticket=$(jq -r .ticket "$pub")
   if [ -n "$run" ] && [ -s "$run" ]; then
     jq -r --arg t "$ticket" --arg links "$links" '
       (if .status == "passed" then "✅" else "❌" end) as $mark
-      | "#### \($mark) \($t) · \(.plan.title // "")\n\n\($links)\n\n" +
+      | "#### \($mark) \($t) · \(.plan.title // "" | @html)\n\n\($links)\n\n" +
         "\(.summary.passed) passed, \(.summary.failed) failed, \(.summary.errored) errored, \(.summary.skipped) skipped\n" +
-        ([.scenarios[] | "- \(if .status == "passed" then "✓" elif .status == "skipped" then "–" else "✗" end) **\(.id)** \(.title | @html)"] | join("\n")) +
-        ([.scenarios[].steps[] | select(.status == "failed" or .status == "errored")
+        ([.scenarios[]? | "- \(if .status == "passed" then "✓" elif .status == "skipped" then "–" else "✗" end) **\(.id)** \(.title | @html)"] | join("\n")) +
+        ([.scenarios[]?.steps[]? | select(.status == "failed" or .status == "errored")
           | "\n  - \(.id) \(.name | @html): \(.status)" +
-            ([.expects[]? | select(.status == "failed") | ", expected \(.expected // "" | tostring | @html), got \(.actual // .message // "" | tostring | @html)"] | join(""))
+            ([.expects[]? | select(.status == "failed") | ", expected \(if .expected == null then "" else .expected end | tostring | @html), got \(.actual // .message // "" | tostring | @html)"] | join(""))
             + (if .error and ([.expects[]? | select(.status == "failed")] | length) == 0 then ", \(.error | gsub("\n"; " ") | .[0:200] | @html)" else "" end)
         ] | join(""))' "$run"
   else
@@ -72,7 +72,7 @@ for pair in "${own[@]}"; do
     echo "$links"
   fi
   echo
-  jq -r --arg site "$site" '.pages[] | select(.kind == "recording") | "**\(.title | @html)**\n\n<img src=\"\($site)/\(.url)\" alt=\"\(.title | @html)\" width=\"720\">\n"' "$pub"
+  jq -r --arg site "$site" '.pages[]? | select(.kind == "recording") | "**\(.title | @html)**\n\n<img src=\"\($site)/\(.url)\" alt=\"\(.title | @html)\" width=\"720\">\n"' "$pub"
 done
 if [ "$others" -gt 0 ]; then
   plural() { [ "$1" = 1 ] && echo "$1 other plan" || echo "$1 other plans"; }
