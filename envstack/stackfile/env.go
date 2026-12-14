@@ -250,9 +250,7 @@ func (f *File) resolveRequires(r *Requires, source, file, at string) (*Environme
 			e.UnderTest = append(e.UnderTest, n)
 		}
 	case []string:
-		for _, n := range u {
-			e.UnderTest = append(e.UnderTest, n)
-		}
+		e.UnderTest = append(e.UnderTest, u...)
 	}
 	for _, part := range sortedKeys(r.Modes) {
 		m := r.Modes[part]
@@ -462,7 +460,7 @@ func RequiresFile(path string) (*Requires, error) {
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("%s isn't a requires block: it should be a mapping with under_test, or a document with requires:", path)
+		return nil, fmt.Errorf("%s isn't a requires block: it should be a mapping with under_test, or a document with a requires key", path)
 	}
 	if inner, ok := m["requires"].(map[string]any); ok {
 		m = inner
