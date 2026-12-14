@@ -14,6 +14,7 @@ const (
 	KindCLI    = "cli"
 	KindWait   = "wait"
 	KindNative = "native"
+	KindSQL    = "sql"
 )
 
 // Plan is a test plan: scenarios made of typed steps.
@@ -59,7 +60,7 @@ type Source struct {
 }
 
 // Step is one action and what it should produce. Kind says which of
-// Request, UI, CLI, Wait or Native is set.
+// Request, UI, CLI, Wait, Native or SQL is set.
 type Step struct {
 	ID     string   `json:"id"`
 	Kind   string   `json:"kind"`
@@ -72,6 +73,7 @@ type Step struct {
 	CLI      *CLI      `json:"cli,omitempty"`
 	Wait     *Wait     `json:"wait,omitempty"`
 	Native   *Native   `json:"native,omitempty"`
+	SQL      *SQL      `json:"sql,omitempty"`
 	Expect   []Expect  `json:"expect,omitempty"`
 	Capture  []Capture `json:"capture,omitempty"`
 	Retry    *Retry    `json:"retry,omitempty"`
@@ -137,11 +139,25 @@ type Native struct {
 	Code   string `json:"code"`
 }
 
+// SQL is a database query, usually run after an API call to prove what it
+// wrote. Connection names a var or an environment variable that holds the
+// connection string; the string itself is never written in a plan, a run
+// or a page. Params fill $1, $2 and so on, and may use {{vars}}; the query
+// itself is never templated. The query runs read-only unless Write is set.
+type SQL struct {
+	Connection string            `json:"connection"`
+	Query      string            `json:"query"`
+	Params     []json.RawMessage `json:"params,omitempty"`
+	Write      bool              `json:"write,omitempty"`
+}
+
 // Expect is one check: subject, operator and value.
 type Expect struct {
-	Subject string          `json:"subject"`        // status, header, json, text, element, exit_code, stdout, stderr, duration, native
-	Name    string          `json:"name,omitempty"` // header name
-	Path    string          `json:"path,omitempty"` // JSONPath for json, selector for element
+	Subject string          `json:"subject"`          // status, header, json, text, element, exit_code, stdout, stderr, duration, row_count, row, column, native
+	Name    string          `json:"name,omitempty"`   // header name
+	Path    string          `json:"path,omitempty"`   // JSONPath for json, selector for element
+	Row     *int            `json:"row,omitempty"`    // a sql row, from 0
+	Column  string          `json:"column,omitempty"` // a sql column: one cell of a row, or every value in it
 	Op      string          `json:"op"`
 	Value   json.RawMessage `json:"value,omitempty"`
 	Not     bool            `json:"not,omitempty"`
@@ -153,6 +169,8 @@ type Capture struct {
 	Name    string `json:"name"`
 	Subject string `json:"subject"`
 	Path    string `json:"path,omitempty"`
+	Row     *int   `json:"row,omitempty"`    // a sql row, from 0
+	Column  string `json:"column,omitempty"` // a sql column
 	Raw     string `json:"raw,omitempty"`
 }
 

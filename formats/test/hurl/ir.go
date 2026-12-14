@@ -78,7 +78,10 @@ func readPlan(dir string) (*plan.Plan, assertLines, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		sc := readScenario(name, string(b), i+1, lines)
+		sc, err := readScenario(name, string(b), i+1, lines)
+		if err != nil {
+			return nil, nil, err
+		}
 		p.Scenarios = append(p.Scenarios, sc)
 	}
 	return p, lines, nil
@@ -111,8 +114,12 @@ func parseMetaLine(l string, i int) (kind string, m idMeta, ok bool) {
 
 // readScenario turns one file into a scenario. The @scenario and @step
 // comments give stable ids; without them ids are SC-n and SC-n.k.
-func readScenario(file, text string, n int, lines assertLines) plan.Scenario {
+func readScenario(file, text string, n int, lines assertLines) (plan.Scenario, error) {
 	src := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	sqls, err := extractSQL(file, src)
+	if err != nil {
+		return plan.Scenario{}, err
+	}
 	var scMeta *idMeta
 	var stepMetas []idMeta
 	for i, l := range src {
@@ -141,9 +148,22 @@ func readScenario(file, text string, n int, lines assertLines) plan.Scenario {
 		sc.ID, sc.Covers, sc.Critical = scMeta.id, scMeta.covers, scMeta.critical
 	}
 	sc.Steps = []plan.Step{}
+	q := 0 // the next sql step to place
+	addSQL := func(before int) {
+		for q < len(sqls) && (before < 0 || sqls[q].line+1 < before) {
+			step := sqls[q].step
+			step.ID = fmt.Sprintf("%s.%d", sc.ID, len(sc.Steps)+1)
+			if m := sqls[q].meta; m != nil {
+				step.ID, step.Covers, step.Critical = m.id, m.covers, m.critical
+			}
+			sc.Steps = append(sc.Steps, step)
+			q++
+		}
+	}
 	for k, st := range parsed.Steps {
+		addSQL(st.Line)
 		step, expectLines := readStep(st)
-		step.ID = fmt.Sprintf("%s.%d", sc.ID, k+1)
+		step.ID = fmt.Sprintf("%s.%d", sc.ID, len(sc.Steps)+1)
 		step.Source = &plan.Source{File: file, Line: st.Line}
 		// The @step comment closest above this request names it.
 		for _, m := range stepMetas {
@@ -154,7 +174,8 @@ func readScenario(file, text string, n int, lines assertLines) plan.Scenario {
 		lines[step.ID] = expectLines
 		sc.Steps = append(sc.Steps, step)
 	}
-	return sc
+	addSQL(-1)
+	return sc, nil
 }
 
 var reRequestSection = regexp.MustCompile(`^\[([A-Za-z]+)\]\s*$`)

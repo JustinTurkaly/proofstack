@@ -87,6 +87,43 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
 .files{grid-column:1/-1;font-size:12px;color:#9AA3AF;display:flex;flex-wrap:wrap;gap:8px}
 .note{padding:12px 18px 14px 54px;border-top:1px solid #2A313C;background:#12161C;font-size:12px;color:#9AA3AF}
 .note a{color:#C9D1D9}
+.sqlq{padding:12px 14px 4px;color:#C9D1D9}
+.qparams{padding:0 14px 8px;font-size:12px;color:#9AA3AF;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.qparams code{padding:1px 6px;border-radius:4px;background:#1B2029;border:1px solid #2A313C;color:#C9D1D9}
+.qtag{font-size:10px;font-weight:700;letter-spacing:.06em;padding:2px 6px;border-radius:4px;background:#2A313C;color:#C9D1D9;text-transform:none}
+.qtag.w{background:rgba(240,198,116,.16);color:#F0C674}
+.q{position:relative;border-top:1px solid #2A313C}
+.qrun{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.qtool{display:flex;align-items:center;gap:10px;padding:8px 14px}
+.qbtn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 12px;border-radius:6px;background:#238636;color:#fff;font-size:12px;font-weight:600;cursor:pointer;user-select:none}
+.qbtn:hover{background:#2EA043}
+.qrun:focus-visible+.qtool .qbtn{outline:2px solid #4C9AFF;outline-offset:2px}
+.qbtn .again,.qrun:checked+.qtool .qbtn .first{display:none}
+.qrun:checked+.qtool .qbtn .again{display:inline}
+.qinfo{font-size:12px;color:#9AA3AF}
+.qinfo .running{display:none}
+.qrun:checked+.qtool .qinfo .done{animation:qin .2s ease-out 1.2s both}
+.qrun:checked+.qtool .qinfo .running{display:inline;animation:qout 0s 1.2s forwards}
+.qrun:checked+.qtool .qinfo .running i{display:inline-block;width:10px;height:10px;margin-right:6px;border:2px solid #3A4250;border-top-color:#56D364;border-radius:50%;animation:qspin .6s linear infinite;vertical-align:-1px}
+.qload{height:2px;background:#1C2129;overflow:hidden;opacity:0}
+.qload span{display:block;height:100%;width:0;background:linear-gradient(90deg,#238636,#56D364)}
+.qrun:checked~.qload{opacity:1;animation:qout .2s ease-in 1.25s forwards}
+.qrun:checked~.qload span{animation:qbar 1.2s cubic-bezier(.3,.6,.4,1) forwards}
+.qrows{overflow:auto;max-height:420px}
+.qrun:checked~.qrows{animation:qin .25s ease-out 1.2s both}
+.qrun:checked~.qrows tbody tr{animation:qrow .3s ease-out both;animation-delay:calc(1.25s + var(--i, 0) * 70ms)}
+table.rows{border-collapse:collapse;width:100%;font-size:12px}
+table.rows th,table.rows td{padding:6px 12px;text-align:left;border-bottom:1px solid #222832;white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis}
+table.rows th{position:sticky;top:0;background:#161B22;color:#9AA3AF;font-weight:600}
+table.rows td.null{color:#6B7482;font-style:italic}
+table.rows td.n{color:#6B7482;width:1%}
+.qnone{padding:10px 14px 12px;font-size:12px;color:#9AA3AF}
+@keyframes qbar{0%{width:0}60%{width:78%}100%{width:100%}}
+@keyframes qin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes qout{to{opacity:0;height:0;width:0;margin:0;overflow:hidden}}
+@keyframes qrow{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@keyframes qspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.qrun:checked~.qrows,.qrun:checked~.qrows tbody tr,.qrun:checked+.qtool .qinfo .done{animation-duration:.01s;animation-delay:0s}}
 .foot{max-width:1180px;margin:14px auto 0;font-size:12px;color:#6B7482;text-align:center}
 </style>
 </head>
@@ -151,7 +188,7 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
           <summary>
             <span class="mark m-{{.Status}}" aria-label="{{.Status}}">{{sym .Status}}</span>
             <span class="what"><b>{{.Name}}</b>
-              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{else if .Action}}<span><span class="meth">UI</span> {{.Action}}</span>{{else if .Command}}<span class="mono"><span class="meth">CLI</span> {{.Command}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .StoppedBy}}<span>skipped: {{.StoppedByName}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
+              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{else if .Action}}<span><span class="meth">UI</span> {{.Action}}</span>{{else if .Command}}<span class="mono"><span class="meth">CLI</span> {{.Command}}</span>{{else if .Query}}<span class="mono"><span class="meth">SQL</span> {{.Query.Line}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .StoppedBy}}<span>skipped: {{.StoppedByName}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
             </span>
             <svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </summary>
@@ -179,6 +216,25 @@ pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;whit
               <h3>Screenshot</h3>
               <pre class="muted">No screenshot. One is kept when a browser step fails.</pre>
             </div>
+            {{else if .Query}}{{$id := .ID}}{{with .Query}}
+            <div class="pane">
+              <h3>Query · <span class="mono" style="text-transform:none">{{.Connection}}</span> <span class="qtag{{if .Write}} w{{end}}">{{if .Write}}writes{{else}}read-only{{end}}</span></h3>
+              <pre class="sqlq">{{.Text}}</pre>
+              {{if .Params}}<div class="qparams">Params {{range $i, $p := .Params}}<span class="muted">${{inc $i}}</span> <code>{{$p}}</code>{{end}}</div>{{end}}
+              <div class="q">
+                <input type="checkbox" class="qrun" id="run-{{$id}}" aria-label="Run the query again on this page">
+                <div class="qtool"><label for="run-{{$id}}" class="qbtn" data-proofstack="run-query"><span class="first">▶ Run query</span><span class="again">↺ Show rows</span></label><span class="qinfo"><span class="running"><i></i>Running…</span><span class="done">{{if .Columns}}{{.RowCount}} {{if eq .RowCount 1}}row{{else}}rows{{end}}{{if .Truncated}}, first {{len .Rows}} shown{{end}}{{else if .Write}}{{.RowCount}} {{if eq .RowCount 1}}row{{else}}rows{{end}} changed{{end}}</span></span></div>
+                <div class="qload" aria-hidden="true"><span></span></div>
+                <div class="qrows">
+                  {{if .Columns}}
+                  <table class="rows mono"><thead><tr><th>#</th>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
+                  <tbody>{{range .Rows}}<tr style="--i:{{.N}}"><td class="n">{{.N}}</td>{{range .Cells}}<td{{if isNull .}} class="null"{{end}} title="{{.}}">{{.}}</td>{{end}}</tr>{{end}}</tbody></table>
+                  {{if not .Rows}}<div class="qnone">No rows came back.</div>{{end}}
+                  {{else}}<div class="qnone">{{if .Write}}The query returned no rows.{{else}}No result recorded.{{end}}</div>{{end}}
+                </div>
+              </div>
+            </div>
+            {{end}}
             {{else if .Command}}
             <div class="pane">
               <h3>Output{{with .Response}}{{with .ExitCode}} · exit {{.}}{{end}}{{end}}</h3>

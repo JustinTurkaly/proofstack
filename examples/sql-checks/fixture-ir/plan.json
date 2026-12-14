@@ -1,0 +1,68 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "sql step fixture",
+  "ticket": "HONEY-180",
+  "vars": [
+    {"name": "db", "secret": true}
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Check a row that is there",
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "sql",
+          "name": "Look up the note",
+          "sql": {
+            "connection": "db",
+            "query": "select id, body from proofstack_notes where body = $1 order by id limit 1",
+            "params": ["hello from proofstack"]
+          },
+          "expect": [
+            {"subject": "row_count", "op": "equals", "value": 1},
+            {"subject": "row", "row": 0, "column": "body", "op": "equals", "value": "hello from proofstack"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Check a row that is not there",
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "sql",
+          "name": "Look up a note nobody wrote",
+          "sql": {
+            "connection": "db",
+            "query": "select id, body from proofstack_notes where body = $1",
+            "params": ["nobody wrote this"]
+          },
+          "expect": [
+            {"subject": "row_count", "op": "equals", "value": 1}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Try to write without saying so",
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "sql",
+          "name": "Insert a note in a read-only step",
+          "sql": {
+            "connection": "db",
+            "query": "insert into proofstack_notes (body) values ($1)",
+            "params": ["should not be saved"]
+          },
+          "expect": [
+            {"subject": "row_count", "op": "equals", "value": 0}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,425 @@
+// Package sqlrun runs sql steps: it connects with a connection string taken
+// from a var or the environment, runs the query (read-only unless the step
+// sets write), checks the rows against the step's expects and records the
+// query and rows in Run IR, size-capped and with secrets masked. The
+// connection string itself is never kept anywhere.
+package sqlrun
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/JustinTurkaly/proofstack/core/expect"
+	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/run"
+)
+
+// Subjects are the expect and capture subjects a sql step has.
+var Subjects = []string{"row_count", "row", "column"}
+
+// Limits on what a run keeps of a query's rows. Checks always see every row.
+const (
+	MaxRows       = 50
+	MaxCell       = 200
+	MaxScan       = 100_000 // rows read before the query is refused as too big
+	QueryTimeout  = 30 * time.Second
+	DefaultWaitMs = 1000
+)
+
+// ErrNoConnection means the var or environment variable a step names is not set.
+var ErrNoConnection = errors.New("no connection string")
+
+// Lookup finds the connection string a step names: the run's vars, then an
+// environment variable of that name, then the name in capitals, then
+// PROOFSTACK_VAR_<name>.
+func Lookup(name string, vars map[string]string) (string, error) {
+	if v := vars[name]; v != "" {
+		return v, nil
+	}
+	for _, k := range []string{name, strings.ToUpper(name), "PROOFSTACK_VAR_" + name} {
+		if v := os.Getenv(k); v != "" {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("%w: set the var %s, or the environment variable %s", ErrNoConnection, name, strings.ToUpper(name))
+}
+
+// Secrets lists the parts of a connection string to mask: the whole
+// string and its password.
+func Secrets(conn string) []string {
+	out := []string{conn}
+	if u, err := url.Parse(conn); err == nil && u.User != nil {
+		if pw, ok := u.User.Password(); ok {
+			out = append(out, pw, url.QueryEscape(pw), url.PathEscape(pw))
+		}
+	}
+	for _, m := range rePassword.FindAllStringSubmatch(conn, -1) { // key=value form
+		v := m[1]
+		if strings.HasPrefix(v, "'") {
+			v = strings.ReplaceAll(strings.Trim(v, "'"), `\'`, "'")
+		}
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// Driver says which database a connection string is for.
+func Driver(conn string) (string, error) {
+	c := strings.ToLower(strings.TrimSpace(conn))
+	switch {
+	case strings.HasPrefix(c, "postgres://"), strings.HasPrefix(c, "postgresql://"), strings.Contains(c, "host=") || strings.Contains(c, "dbname="):
+		return "postgres", nil
+	case strings.HasPrefix(c, "sqlite:"), strings.HasPrefix(c, "file:"):
+		return "", errors.New("SQLite is not supported yet; Postgres is (a postgres:// connection string)")
+	}
+	return "", errors.New("the connection string is not a Postgres one; use postgres://user:password@host:port/db")
+}
+
+// Rows is what a query gave back.
+type Rows struct {
+	Columns []string
+	Values  [][]any // JSON-ready values: float64, string, bool, nil, []any, map[string]any
+	// Affected is how many rows a write changed, for a write that returns
+	// no rows.
+	Affected int
+}
+
+// Count is row_count: the rows that came back, or the rows a write changed.
+func (r *Rows) Count() int {
+	if len(r.Columns) == 0 {
+		return r.Affected
+	}
+	return len(r.Values)
+}
+
+// Querier runs one query. The Postgres one is the default; tests swap in
+// their own.
+type Querier func(ctx context.Context, conn, query string, params []any, write bool) (*Rows, error)
+
+// Step runs a sql step, retrying when it says to, and returns its result
+// and the raw values it captured (unmasked, for later steps only).
+func Step(ctx context.Context, st plan.Step, vars map[string]string, mask *run.Masker, q Querier) (out run.Step, captured map[string]string) {
+	if q == nil {
+		q = Postgres
+	}
+	out = run.Step{ID: st.ID, Name: st.Name}
+	start := time.Now()
+	defer func() { out.DurationMs = time.Since(start).Milliseconds() }()
+	if st.SQL == nil {
+		out.Status, out.Error = run.Errored, "a sql step needs a sql field"
+		return out, nil
+	}
+	conn, err := Lookup(st.SQL.Connection, vars)
+	if err != nil {
+		out.Status, out.Error = run.Errored, err.Error()
+		return out, nil
+	}
+	mask.Add(Secrets(conn)...)
+	if _, err := Driver(conn); err != nil {
+		out.Status, out.Error = run.Errored, err.Error()
+		return out, nil
+	}
+	params, shown, err := Params(st.SQL.Params, vars)
+	if err != nil {
+		out.Status, out.Error = run.Errored, mask.Text(err.Error())
+		return out, nil
+	}
+	for i := range shown {
+		shown[i] = mask.Text(shown[i])
+	}
+	tries, interval := 1, DefaultWaitMs
+	if st.Retry != nil {
+		tries += st.Retry.Count
+		if st.Retry.IntervalMs > 0 {
+			interval = st.Retry.IntervalMs
+		}
+	}
+	for try := 1; try <= tries; try++ {
+		out.Tries = try
+		out.Error, out.Expects, out.Captures, captured = "", nil, nil, nil
+		qctx, cancel := context.WithTimeout(ctx, QueryTimeout)
+		rows, err := q(qctx, conn, st.SQL.Query, params, st.SQL.Write)
+		cancel()
+		out.Query = &run.Query{Connection: st.SQL.Connection, Text: mask.Text(st.SQL.Query), Params: shown, Write: st.SQL.Write}
+		if err != nil {
+			out.Status, out.Error = run.Errored, mask.Text(err.Error())
+		} else {
+			record(out.Query, rows, mask)
+			out.Status = run.Passed
+			for _, e := range st.Expect {
+				res := Expect(e, rows, mask)
+				if res.Status != run.Passed {
+					out.Status = run.Failed
+				}
+				out.Expects = append(out.Expects, res)
+			}
+			if out.Status == run.Passed {
+				out.Captures, captured, err = Capture(st.Capture, rows, mask)
+				if err != nil {
+					out.Status, out.Error = run.Failed, mask.Text(err.Error())
+				}
+			}
+		}
+		if out.Status == run.Passed || try == tries || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Duration(interval) * time.Millisecond):
+		}
+	}
+	return out, captured
+}
+
+var rePassword = regexp.MustCompile(`(?i)\bpassword\s*=\s*('(?:[^'\\]|\\.)*'|\S+)`)
+
+var reVar = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*\}\}`)
+
+// Params fills {{vars}} into a step's params and returns them as values
+// for the driver and as text for the run. A string that is exactly one
+// {{var}} becomes that var's value; JSON numbers, booleans and null are
+// sent as they are.
+func Params(raw []json.RawMessage, vars map[string]string) ([]any, []string, error) {
+	var vals []any
+	var shown []string
+	for i, r := range raw {
+		var v any
+		dec := json.NewDecoder(strings.NewReader(string(r)))
+		dec.UseNumber()
+		if err := dec.Decode(&v); err != nil {
+			return nil, nil, fmt.Errorf("param %d is not JSON: %v", i+1, err)
+		}
+		switch x := v.(type) {
+		case string:
+			var missing []string
+			s := reVar.ReplaceAllStringFunc(x, func(m string) string {
+				name := reVar.FindStringSubmatch(m)[1]
+				val, ok := vars[name]
+				if !ok {
+					missing = append(missing, name)
+				}
+				return val
+			})
+			if len(missing) > 0 {
+				return nil, nil, fmt.Errorf("param %d uses {{%s}}, which no var or earlier capture set", i+1, missing[0])
+			}
+			vals, shown = append(vals, s), append(shown, s)
+		case json.Number:
+			if n, err := x.Int64(); err == nil {
+				vals = append(vals, n)
+			} else {
+				f, _ := x.Float64()
+				vals = append(vals, f)
+			}
+			shown = append(shown, x.String())
+		case nil:
+			vals, shown = append(vals, nil), append(shown, run.Null)
+		case bool:
+			vals, shown = append(vals, x), append(shown, strconv.FormatBool(x))
+		default: // arrays and objects go as JSON, for json and jsonb columns
+			vals, shown = append(vals, string(r)), append(shown, string(r))
+		}
+	}
+	return vals, shown, nil
+}
+
+// subject is the value an expect or capture looks at.
+func subject(subj string, row *int, column string, rows *Rows) (any, error) {
+	switch subj {
+	case "row_count":
+		return float64(rows.Count()), nil
+	case "column":
+		k := indexOf(rows.Columns, column)
+		if k < 0 {
+			return nil, fmt.Errorf("the query returned no column %q (it returned %s)", column, columnList(rows.Columns))
+		}
+		vals := []any{}
+		for _, r := range rows.Values {
+			vals = append(vals, r[k])
+		}
+		return vals, nil
+	case "row":
+		i := 0
+		if row != nil {
+			i = *row
+		}
+		if column != "" && indexOf(rows.Columns, column) < 0 {
+			return nil, fmt.Errorf("the query returned no column %q (it returned %s)", column, columnList(rows.Columns))
+		}
+		if i < 0 || i >= len(rows.Values) {
+			return nil, nil // no such row: checks see null, so exists fails
+		}
+		if column != "" {
+			return rows.Values[i][indexOf(rows.Columns, column)], nil
+		}
+		obj := map[string]any{}
+		for k, c := range rows.Columns {
+			obj[c] = rows.Values[i][k]
+		}
+		return obj, nil
+	}
+	return nil, fmt.Errorf("a sql step can't check %q; use row_count, row or column", subj)
+}
+
+// Expect checks one expect against the rows.
+func Expect(e plan.Expect, rows *Rows, mask *run.Masker) run.ExpectResult {
+	res := run.ExpectResult{Subject: e.Subject, Name: e.Name, Path: describeWhere(e.Row, e.Column), Op: e.Op}
+	if len(e.Value) > 0 {
+		res.Expected = run.JSONValue(mask.Text(string(e.Value)))
+	}
+	val, err := subject(e.Subject, e.Row, e.Column, rows)
+	if err != nil {
+		res.Status, res.Message = run.Failed, err.Error()
+		return res
+	}
+	r := expect.Check(e.Op, e.Value, e.Not, val)
+	res.Status = run.Failed
+	if r.Passed {
+		res.Status = run.Passed
+	}
+	res.Message = r.Message
+	if len(r.Actual) > 0 {
+		res.Actual = run.JSONValue(mask.Text(string(r.Actual)))
+	}
+	if i := rowIndex(e.Row); e.Subject == "row" && i >= len(rows.Values) {
+		// No such row: say so rather than show a null the table never held.
+		res.Actual = nil
+		if !r.Passed {
+			res.Message = fmt.Sprintf("the query returned %s, so there is no row %d", plural(len(rows.Values), "row"), i)
+		}
+	}
+	if e.Not && res.Message == "" && !r.Passed {
+		res.Message = "expected this not to hold"
+	}
+	return res
+}
+
+// describeWhere is the place a check looks, as the page shows it in Path:
+// "row 0", "row 0, column status" or "column status".
+func describeWhere(row *int, column string) string {
+	var parts []string
+	if row != nil {
+		parts = append(parts, fmt.Sprintf("row %d", *row))
+	}
+	if column != "" {
+		parts = append(parts, "column "+column)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// Capture saves values for later steps. It returns them masked for the run
+// and raw for the steps that follow.
+func Capture(cs []plan.Capture, rows *Rows, mask *run.Masker) ([]run.Captured, map[string]string, error) {
+	var out []run.Captured
+	raw := map[string]string{}
+	for _, c := range cs {
+		val, err := subject(c.Subject, c.Row, c.Column, rows)
+		if err != nil {
+			return out, raw, fmt.Errorf("capture %s: %v", c.Name, err)
+		}
+		if val == nil {
+			return out, raw, fmt.Errorf("capture %s: the query returned no value there", c.Name)
+		}
+		s := Text(val)
+		raw[c.Name] = s
+		if run.SecretName(c.Name) {
+			mask.Add(s)
+		}
+		v, masked := mask.Value(c.Name, s)
+		out = append(out, run.Captured{Name: c.Name, Value: v, Masked: masked})
+	}
+	return out, raw, nil
+}
+
+// Text shows a value as one cell: strings as they are, NULL for null and
+// JSON for the rest.
+func Text(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return run.Null
+	case string:
+		return x
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}
+
+// record keeps the rows in the run, capped and masked.
+func record(q *run.Query, rows *Rows, mask *run.Masker) {
+	q.Columns = rows.Columns
+	q.RowCount = rows.Count()
+	for i, r := range rows.Values {
+		if i >= MaxRows {
+			q.Truncated = true
+			break
+		}
+		cells := make([]string, len(r))
+		for k, v := range r {
+			s := Text(v)
+			if k < len(rows.Columns) && run.SecretName(rows.Columns[k]) && v != nil {
+				s = run.Masked // a column named like a secret is hidden whole
+			}
+			if len([]rune(s)) > MaxCell {
+				s = mask.Cut(string([]rune(s)[:MaxCell])) + "…"
+				q.Truncated = true
+			} else {
+				s = mask.Text(s)
+			}
+			cells[k] = s
+		}
+		q.Rows = append(q.Rows, cells)
+	}
+}
+
+func indexOf(xs []string, x string) int {
+	for i, v := range xs {
+		if v == x {
+			return i
+		}
+	}
+	return -1
+}
+
+func columnList(cols []string) string {
+	if len(cols) == 0 {
+		return "no columns"
+	}
+	return strings.Join(cols, ", ")
+}
+
+// Where says in words what a row or column check looks at, such as
+// "Row 0, column status" or "Column status".
+func Where(subject string, row *int, column string) string {
+	s := describeWhere(row, column)
+	if s == "" {
+		s = subject
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func rowIndex(row *int) int {
+	if row == nil {
+		return 0
+	}
+	return *row
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}

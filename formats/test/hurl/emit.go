@@ -100,6 +100,10 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 			for _, msg := range emitHTTP(&b, st) {
 				gap(st.ID, msg)
 			}
+		case plan.KindSQL:
+			for _, msg := range emitSQL(&b, st) {
+				gap(st.ID, msg)
+			}
 		case plan.KindNative:
 			if st.Native == nil || st.Native.Format != "hurl" {
 				gap(st.ID, "native code for another format can't run in Hurl")

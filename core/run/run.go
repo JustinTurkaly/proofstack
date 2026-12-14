@@ -93,6 +93,7 @@ type Step struct {
 	Expects     []ExpectResult `json:"expects,omitempty"`
 	Captures    []Captured     `json:"captures,omitempty"`
 	Response    *Response      `json:"response,omitempty"`
+	Query       *Query         `json:"query,omitempty"`
 	Error       string         `json:"error,omitempty"`
 	Attachments []Attachment   `json:"attachments,omitempty"`
 }
@@ -130,6 +131,23 @@ type Response struct {
 	Stderr    string `json:"stderr,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
 }
+
+// Query is a sql step's query and what came back, size-capped and with
+// secrets masked. Connection is the name of the var that held the
+// connection string, never the string itself.
+type Query struct {
+	Connection string     `json:"connection"`
+	Text       string     `json:"text"`
+	Params     []string   `json:"params,omitempty"`
+	Write      bool       `json:"write,omitempty"`
+	Columns    []string   `json:"columns,omitempty"`
+	Rows       [][]string `json:"rows,omitempty"`
+	RowCount   int        `json:"row_count"`
+	Truncated  bool       `json:"truncated,omitempty"`
+}
+
+// Null is how a sql NULL shows in Query.Rows.
+const Null = "NULL"
 
 // Pair is a name and value.
 type Pair struct {

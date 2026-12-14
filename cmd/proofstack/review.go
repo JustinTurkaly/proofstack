@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/sqlrun"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 )
 
@@ -23,17 +24,26 @@ func reviewPlan(dir string) (*hurl.Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	if format == "hurl" {
-		return hurl.LoadPlan(dir)
-	}
 	ir, err := readTestPlan(dir, format)
 	if err != nil {
 		return nil, err
+	}
+	if format == "hurl" && !sqlrun.Has(ir) {
+		return hurl.LoadPlan(dir)
 	}
 	_, gaps := hurl.Emit(ir)
 	notHurl := map[string]bool{}
 	for _, g := range gaps {
 		notHurl[g.Scenario] = true
+	}
+	// Hurl keeps a sql step as a comment block, which the page's Hurl
+	// reader skips, so a scenario with one is drawn from the Plan IR.
+	for _, sc := range ir.Scenarios {
+		for _, st := range sc.Steps {
+			if st.Kind == plan.KindSQL {
+				notHurl[sc.ID] = true
+			}
+		}
 	}
 	sub := *ir
 	sub.Scenarios = nil
@@ -204,6 +214,16 @@ func irStep(st plan.Step, n int) hurl.Step {
 		hs.Action = strings.TrimSpace("Run " + st.CLI.Command + " " + strings.Join(st.CLI.Args, " "))
 	case st.Wait != nil:
 		hs.Action = fmt.Sprintf("Repeat step %s for up to %d ms until its checks pass", st.Wait.Step, st.Wait.TimeoutMs)
+	case st.SQL != nil:
+		mode := "read-only"
+		if st.SQL.Write {
+			mode = "may write"
+		}
+		hs.Action = fmt.Sprintf("Query the %s database (%s)", st.SQL.Connection, mode)
+		hs.Body, hs.BodyKind = st.SQL.Query, "sql"
+		for i, p := range st.SQL.Params {
+			hs.Details = append(hs.Details, [2]string{fmt.Sprintf("$%d", i+1), string(p)})
+		}
 	default:
 		hs.Action = st.Kind + " step"
 	}
@@ -260,6 +280,10 @@ func irCheck(e plan.Expect) hurl.Check {
 		c.Target, c.Op = "Code check", ""
 		c.Value, c.Kind = e.Raw, "other"
 		return c
+	case "row_count":
+		c.Target = "Row count"
+	case "row", "column":
+		c.Target = sqlrun.Where(e.Subject, e.Row, e.Column)
 	}
 	// The words for each op, and for each op turned around.
 	words := map[string][2]string{

@@ -45,7 +45,9 @@ func (a *app) conformance(args []string) error {
 	err = a.result(rep, func(w io.Writer) {
 		for _, s := range rep.Scenarios {
 			line := fmt.Sprintf("%-7s %s %s", s.Status, s.ID, s.Title)
-			if len(s.Missing) > 0 {
+			if len(s.Missing) == 1 && strings.HasPrefix(s.Missing[0], "a database") {
+				line += " (needs " + s.Missing[0] + ")"
+			} else if len(s.Missing) > 0 {
 				line += " (caps don't claim " + strings.Join(s.Missing, ", ") + ")"
 			}
 			fmt.Fprintln(w, line)
@@ -53,6 +55,9 @@ func (a *app) conformance(args []string) error {
 		fmt.Fprintf(w, "\n%s confirmed", plural(len(rep.Confirmed), "claim"))
 		if len(rep.Unconfirmed) > 0 {
 			fmt.Fprintf(w, ", %d not", len(rep.Unconfirmed))
+		}
+		if len(rep.Untested) > 0 {
+			fmt.Fprintf(w, ", %d untested without a database (%s)", len(rep.Untested), strings.Join(rep.Untested, ", "))
 		}
 		fmt.Fprintln(w)
 		for _, p := range rep.Problems {

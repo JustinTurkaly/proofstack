@@ -147,7 +147,8 @@
             "ui",
             "cli",
             "wait",
-            "native"
+            "native",
+            "sql"
           ]
         },
         "name": {
@@ -178,6 +179,9 @@
         },
         "native": {
           "$ref": "#/$defs/native"
+        },
+        "sql": {
+          "$ref": "#/$defs/sql"
         },
         "expect": {
           "type": "array",
@@ -287,6 +291,23 @@
           "then": {
             "required": [
               "native"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "sql"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "sql"
             ]
           }
         }
@@ -466,6 +487,36 @@
         "code"
       ]
     },
+    "sql": {
+      "type": "object",
+      "description": "A database query, usually run after an API call to prove what it wrote. The query runs read-only unless write is true.",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "The name of a var or environment variable that holds the connection string. The string itself never goes in a plan."
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The query as written; use $1, $2 for params. It is never templated."
+        },
+        "params": {
+          "type": "array",
+          "description": "Values for $1, $2 and so on. Strings may use {{vars}}."
+        },
+        "write": {
+          "type": "boolean",
+          "description": "Run the query in a transaction that commits. Without it the query runs read-only."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "connection",
+        "query"
+      ]
+    },
     "expect": {
       "type": "object",
       "properties": {
@@ -481,6 +532,9 @@
             "stdout",
             "stderr",
             "duration",
+            "row_count",
+            "row",
+            "column",
             "native"
           ]
         },
@@ -489,6 +543,16 @@
         },
         "path": {
           "type": "string"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "A sql row, counted from 0."
+        },
+        "column": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A sql column: with row, one cell; with subject column, every value in it."
         },
         "op": {
           "type": "string",
@@ -619,6 +683,40 @@
               "raw"
             ]
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "subject": {
+                "const": "row"
+              }
+            },
+            "required": [
+              "subject"
+            ]
+          },
+          "then": {
+            "required": [
+              "row"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "subject": {
+                "const": "column"
+              }
+            },
+            "required": [
+              "subject"
+            ]
+          },
+          "then": {
+            "required": [
+              "column"
+            ]
+          }
         }
       ]
     },
@@ -641,11 +739,24 @@
             "stdout",
             "stderr",
             "duration",
+            "row_count",
+            "row",
+            "column",
             "native"
           ]
         },
         "path": {
           "type": "string"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "A sql row, counted from 0."
+        },
+        "column": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A sql column: with row, one cell; with subject column, every value in it."
         },
         "raw": {
           "type": "string"
@@ -655,6 +766,43 @@
       "required": [
         "name",
         "subject"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "subject": {
+                "const": "row"
+              }
+            },
+            "required": [
+              "subject"
+            ]
+          },
+          "then": {
+            "required": [
+              "row",
+              "column"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "subject": {
+                "const": "column"
+              }
+            },
+            "required": [
+              "subject"
+            ]
+          },
+          "then": {
+            "required": [
+              "column"
+            ]
+          }
+        }
       ]
     },
     "retry": {

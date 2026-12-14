@@ -32,6 +32,15 @@ var expectedJSON []byte
 // Modes the mock serves, in the order the suite runs them.
 var Modes = []string{"pass", "fail"}
 
+// DBEnv names the environment variable that holds a Postgres connection
+// string for the database checks scenario. Without it that scenario is
+// skipped, and the claims only it can confirm are listed as untested
+// rather than failed.
+const DBEnv = "PROOFSTACK_CONFORMANCE_DB"
+
+// needsDB is what a scenario that uses it needs a database for.
+const needsDB = "a database: set " + DBEnv + " to a Postgres connection string"
+
 // KitchenSink is the plan every back end runs.
 func KitchenSink() (*plan.Plan, error) {
 	var p plan.Plan
@@ -73,7 +82,10 @@ type Report struct {
 	Scenarios   []ScenarioResult `json:"scenarios"`
 	Confirmed   []string         `json:"confirmed"`
 	Unconfirmed []string         `json:"unconfirmed,omitempty"`
-	Problems    []string         `json:"problems,omitempty"`
+	// Untested lists claims only the database checks scenario confirms,
+	// when no database was given to run it.
+	Untested []string `json:"untested,omitempty"`
+	Problems []string `json:"problems,omitempty"`
 }
 
 // ScenarioResult is one kitchen-sink scenario: skipped because the caps
@@ -107,12 +119,16 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 	var order []*ScenarioResult
 	sub := *p
 	sub.Scenarios = nil
+	db := os.Getenv(DBEnv)
 	for _, sc := range p.Scenarios {
 		r := &ScenarioResult{ID: sc.ID, Title: sc.Title}
 		for _, u := range plan.Uses(sc) {
 			if !has[u] {
 				r.Missing = append(r.Missing, u)
 			}
+		}
+		if db == "" && len(r.Missing) == 0 && slices.Contains(plan.Uses(sc), "kind "+plan.KindSQL) {
+			r.Missing = append(r.Missing, needsDB)
 		}
 		if len(r.Missing) > 0 {
 			r.Status = run.Skipped
@@ -165,7 +181,11 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 	srv := httptest.NewServer(Mock())
 	defer srv.Close()
 	for _, mode := range Modes {
-		r, err := b.Run(ctx, dir, map[string]string{"base_url": srv.URL + "/" + mode})
+		vars := map[string]string{"base_url": srv.URL + "/" + mode}
+		if db != "" {
+			vars["db"] = db
+		}
+		r, err := b.Run(ctx, dir, vars)
 		if errors.Is(err, backend.ErrToolMissing) {
 			return nil, err
 		}
@@ -191,10 +211,32 @@ func Run(ctx context.Context, b backend.Backend, work string) (*Report, error) {
 			confirmed[u] = true
 		}
 	}
+	// Without a database, claims that only the skipped database scenarios
+	// use are untested, not failed.
+	onlyDB := map[string]bool{}
+	if db == "" {
+		other := map[string]bool{}
+		for _, sc := range p.Scenarios {
+			dbScenario := slices.Contains(results[sc.ID].Missing, needsDB)
+			for _, u := range plan.Uses(sc) {
+				if dbScenario {
+					onlyDB[u] = true
+				} else {
+					other[u] = true
+				}
+			}
+		}
+		for u := range other {
+			delete(onlyDB, u)
+		}
+	}
 	for _, c := range claims {
-		if confirmed[c] {
+		switch {
+		case confirmed[c]:
 			rep.Confirmed = append(rep.Confirmed, c)
-		} else {
+		case onlyDB[c]:
+			rep.Untested = append(rep.Untested, c)
+		default:
 			rep.Unconfirmed = append(rep.Unconfirmed, c)
 		}
 	}

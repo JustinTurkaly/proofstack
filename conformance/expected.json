@@ -17,6 +17,14 @@
     "KS-7.1": {
       "status": "passed",
       "tries": 3
+    },
+    "KS-15.2": {
+      "status": "passed",
+      "captures": {
+        "first_id": "1",
+        "row_total": "2",
+        "names": "[\"Kit\",\"Kip\"]"
+      }
     }
   },
   "fail": {
@@ -357,6 +365,51 @@
       ]
     },
     "KS-14.2": {
+      "status": "skipped"
+    },
+    "KS-15.2": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "failed",
+          "actual": 0
+        },
+        {
+          "status": "failed",
+          "actual": 0
+        },
+        {
+          "status": "failed"
+        },
+        {
+          "status": "failed"
+        },
+        {
+          "status": "failed"
+        },
+        {
+          "status": "failed"
+        },
+        {
+          "status": "failed"
+        },
+        {
+          "status": "passed"
+        },
+        {
+          "status": "failed"
+        },
+        {
+          "status": "failed",
+          "actual": []
+        },
+        {
+          "status": "failed",
+          "actual": 0
+        }
+      ]
+    },
+    "KS-15.3": {
       "status": "skipped"
     }
   }

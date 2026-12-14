@@ -31,6 +31,8 @@ var evidenceTmpl = template.Must(template.New("evidence").Funcs(template.FuncMap
 		}
 		return "–"
 	},
+	"isNull": func(v string) bool { return v == run.Null },
+	"inc":    func(i int) int { return i + 1 },
 }).Parse(evidencePage))
 
 // EvidencePage renders a run as one self-contained HTML page: no scripts, no
@@ -89,6 +91,7 @@ type evStep struct {
 	Method, URL                string
 	Action                     string // for a browser step: what it did, in words
 	Command                    string // for a cli step: the command line
+	Query                      *evQuery
 	UI                         bool
 	Tries                      int
 	StoppedBy, StoppedByName   string // for a skipped step: the step that stopped it
@@ -99,6 +102,22 @@ type evStep struct {
 	Files                      []string      // other attachments, by name and path
 	Error                      string
 	Open                       bool
+}
+
+// evQuery is a sql step's query and the rows it gave, for the page.
+type evQuery struct {
+	Connection, Text, Line string // Line: the query on one short line, for the summary
+	Params                 []string
+	Write                  bool
+	Columns                []string
+	Rows                   []evRow
+	RowCount               int
+	Truncated              bool
+}
+
+type evRow struct {
+	N     int // from 0, for the replay's one-by-one reveal
+	Cells []string
 }
 
 type evShot struct {
@@ -206,6 +225,11 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 				}
 				s.Captures = append(s.Captures, c)
 			}
+			if q := st.Query; q != nil {
+				s.Query = queryView(q)
+			} else if ps.SQL != nil {
+				s.Query = &evQuery{Connection: ps.SQL.Connection, Text: ps.SQL.Query, Line: oneLineQuery(ps.SQL.Query), Write: ps.SQL.Write}
+			}
 			if st.Response != nil {
 				resp := *st.Response
 				resp.Body = prettyBody(resp.Body)
@@ -276,6 +300,14 @@ func checkName(e run.ExpectResult) string {
 		s = "Body"
 	case "duration":
 		s = "Duration"
+	case "row_count":
+		s = "Row count"
+	case "row", "column":
+		s = e.Path
+		if s == "" {
+			s = e.Subject
+		}
+		s = strings.ToUpper(s[:1]) + s[1:]
 	default:
 		s = e.Subject
 		if e.Path != "" {
@@ -378,4 +410,22 @@ func commandLine(c *plan.CLI) string {
 		words = append(words, "'"+strings.ReplaceAll(w, "'", `'\''`)+"'")
 	}
 	return strings.Join(words, " ")
+}
+
+func queryView(q *run.Query) *evQuery {
+	v := &evQuery{Connection: q.Connection, Text: q.Text, Line: oneLineQuery(q.Text), Params: q.Params, Write: q.Write,
+		Columns: q.Columns, RowCount: q.RowCount, Truncated: q.Truncated}
+	for i, r := range q.Rows {
+		v.Rows = append(v.Rows, evRow{N: i, Cells: r})
+	}
+	return v
+}
+
+// oneLineQuery is a query squeezed onto one short line for a step's summary.
+func oneLineQuery(q string) string {
+	q = strings.Join(strings.Fields(q), " ")
+	if r := []rune(q); len(r) > 90 {
+		q = string(r[:89]) + "…"
+	}
+	return q
 }

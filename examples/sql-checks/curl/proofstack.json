@@ -1,0 +1,15 @@
+{
+  "title": "Check the database with sql steps",
+  "ticket": "HONEY-180",
+  "spec": "examples/sql-checks/spec.md",
+  "vars": [
+    {
+      "name": "db",
+      "secret": true
+    },
+    {
+      "name": "note",
+      "value": "hello from proofstack"
+    }
+  ]
+}

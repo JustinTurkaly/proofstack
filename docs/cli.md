@@ -165,6 +165,30 @@ POST {{base_url}}/v1/campaign-syncs
 - `# @scenario SC-1 covers=REQ-1` and `# @step SC-1.1 covers=REQ-1` lines set ids and the requirements a scenario or step covers. `proofstack emit` writes them; without them, ids are numbered. Ending the line with `critical` marks a scenario or step that a recorded walkthrough (`run --record`) stops on and opens. In a Playwright spec, a `// critical` line at the top of a step, or `tag: "@critical"` on the test, does the same.
 - `vars.env` (or `.env.test`) holds `name=value` lines passed to Hurl. `base_url` is shown in the header.
 
+### Database checks
+
+A `sql` step checks what an API call wrote. In Plan IR:
+
+```json
+{
+  "id": "SC-1.2", "kind": "sql", "name": "The campaign row was saved",
+  "sql": {
+    "connection": "db",
+    "query": "select name, status from campaigns where id = $1",
+    "params": ["{{campaign_id}}"]
+  },
+  "expect": [
+    {"subject": "row_count", "op": "equals", "value": 1},
+    {"subject": "row", "row": 0, "column": "status", "op": "equals", "value": "DRAFT"}
+  ]
+}
+```
+
+- `connection` names a var. Set it outside the test files: `PROOFSTACK_VAR_db=postgres://...`, an environment variable named `db` or `DB`, or `--vars`. Mark it `"secret": true` in the plan's vars. It never shows up in Run IR or on the pages.
+- Queries run read-only. Add `"write": true` to a step that has to change data.
+- `row_count`, `row` (the row that `"row"` numbers from 0, as an object, or one cell of it with `"column"`) and `column` (every value in that column, as a list) can be checked and captured.
+- Works with Hurl and curl folders today; `proofstack run` runs the queries between their steps. Postgres only for now.
+
 ### Sharing the pages
 
 `proofstack publish` copies plan and evidence pages into a folder of plain files that any static host can serve. Each ticket gets its own folder. Every page version keeps its own file (`DEMO-142/plan-856b57211481.html`), and the newest plan and evidence are also copied to links that never change (`DEMO-142/plan.html`, `DEMO-142/evidence.html`), which is what goes on the ticket, the PR or the Slack thread. Each ticket folder has an index page listing its plans and runs, newest first, and the site has an index of tickets. Publishing the same page again changes nothing. A recorded walkthrough (a `.gif` or `.mp4` from `run --record`, up to 25 MB) publishes the same way, listed beside the run it shows, with the newest at `DEMO-142/walkthrough.gif`.

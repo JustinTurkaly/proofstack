@@ -197,6 +197,9 @@
         "response": {
           "$ref": "#/$defs/response"
         },
+        "query": {
+          "$ref": "#/$defs/query"
+        },
         "error": {
           "type": "string"
         },
@@ -301,6 +304,60 @@
         }
       },
       "additionalProperties": false
+    },
+    "query": {
+      "type": "object",
+      "description": "A sql step's query and what came back, size-capped and with secrets masked. The connection string is never kept.",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "description": "The name of the var that held the connection string, never its value."
+        },
+        "text": {
+          "type": "string"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Each param as sent, masked like any value."
+        },
+        "write": {
+          "type": "boolean"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Each row's cells as text, in column order; null is the word NULL."
+        },
+        "row_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many rows came back, or how many a write changed."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Rows or cells were cut for size."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "connection",
+        "text",
+        "row_count"
+      ]
     },
     "pair": {
       "type": "object",
