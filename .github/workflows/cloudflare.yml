@@ -211,7 +211,7 @@ jobs:
             mkdir -p out/replay-viewer
             proofstack run -o out/replay-viewer/run.json --html out/replay-viewer/evidence.html --record gif --commit "$COMMIT" examples/replay/viewer/playwright || code=$?
             viewer=(out/replay-viewer/evidence.html)
-            [ -f examples/replay/viewer/playwright/.proofstack/recordings/walkthrough.gif ] && viewer+=(examples/replay/viewer/playwright/.proofstack/recordings/walkthrough.gif)
+            [ -f examples/replay/viewer/playwright/.proofstack/recordings/01-sc-6.gif ] && viewer+=(examples/replay/viewer/playwright/.proofstack/recordings/01-sc-6.gif)
             proofstack --json publish --site _site --base-url "" out/plan-replay.html out/evidence-replay.html | tee out/published-replay.json
             [ -f out/replay-viewer/evidence.html ] && proofstack --json publish --site _site --base-url "" "${viewer[@]}" | tee out/published-replay-viewer.json
             cp /tmp/replay-demo/evidence.html out/evidence-replay-demo.html

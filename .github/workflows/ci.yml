@@ -434,7 +434,7 @@ jobs:
           proofstack run -o out/run-replay-viewer.json --html out/evidence-replay-viewer.html --record gif --commit "$GITHUB_SHA" "$d/playwright"
           proofstack validate out/run-replay-viewer.json
           test "$(jq -r .status out/run-replay-viewer.json)" = passed
-          cp "$d/playwright/.proofstack/recordings/walkthrough.gif" out/replay-walkthrough.gif
+          cp "$d/playwright/.proofstack/recordings/01-sc-6.gif" out/replay-walkthrough.gif
 
       - name: Conformance
         run: |
