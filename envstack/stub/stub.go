@@ -118,9 +118,13 @@ func Serve(ctx context.Context, kind, addr, name, logPath string) error {
 				delete(callers, from)
 				mu.Unlock()
 			}()
-			n, _ := io.Copy(io.Discard, io.LimitReader(c, 1<<20))
+			// Record the first data a caller sends, not at EOF: pooled
+			// clients keep their connections open for the stack's life.
+			buf := make([]byte, 4096)
+			n, _ := c.Read(buf)
 			if n > 0 {
-				record(Hit{From: from, Bytes: int(n)})
+				record(Hit{From: from, Bytes: n})
+				io.Copy(io.Discard, c)
 			}
 		}(c)
 	}

@@ -41,9 +41,11 @@ func TestServe(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
+				// A pooled client keeps its connection open; the hit
+				// must show before it closes.
 				c, _ := net.Dial("tcp", addr)
 				fmt.Fprint(c, "SET x 1\r\n")
-				c.Close()
+				defer c.Close()
 			}
 			var hits []Hit
 			for i := 0; i < 50 && len(hits) == 0; i++ {

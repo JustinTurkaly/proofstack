@@ -443,7 +443,12 @@ func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan
 		}
 		switch {
 		case sv.Mode == stackfile.Mock || (sv.Mode == stackfile.Stub && sv.Stub == "set"):
-			continue // the mock was checked with the dependencies; a set stub runs nothing
+			// The mock was checked with the dependencies; a set stub runs
+			// nothing. A mock that failed blocks the services after it.
+			if p.State == health.Failed {
+				failed = sv.Name
+			}
+			continue
 		case sv.Mode == stackfile.Stub:
 			st, err := s.stubService(sv.Name, sv.Stub, sv.Port)
 			if err != nil {

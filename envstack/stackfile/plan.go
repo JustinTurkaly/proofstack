@@ -164,7 +164,12 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 			if pd.Port, err = o.FreePort(); err != nil {
 				return nil, fmt.Errorf("can't find a free port for %s's mock: %w", n, err)
 			}
+			// WireMock answers on every container port the stack file
+			// names, so ${dep.port.N} and a url built from it still work.
 			pd.Ports["8080"] = pd.Port
+			for _, c := range f.DepPorts(n) {
+				pd.Ports[strconv.Itoa(c)] = pd.Port
+			}
 		case Stub:
 			pd.Stub, pd.Wait = ch.Stub, "started"
 			if ch.Stub == "tcp" || ch.Stub == "http" {
@@ -234,7 +239,10 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 			return nil, err
 		}
 		if pd.Mode == Mock {
-			pd.URL, pd.AdminURL = r.mockURL(pd), ""
+			if pd.URL == "" {
+				pd.URL = r.mockURL(pd)
+			}
+			pd.AdminURL = ""
 		}
 		if pd.Mode == Stub && pd.Port == 0 {
 			pd.URL, pd.AdminURL = "", ""
@@ -460,7 +468,7 @@ func (r *resolver) value(self string, selfIsDep bool, ref Ref) (string, error) {
 	if d := r.deps[part]; d != nil {
 		switch ref.Field {
 		case "url":
-			if d.Mode == Mock {
+			if d.Mode == Mock && d.URL == "" {
 				return r.mockURL(d), nil
 			}
 			return d.URL, nil

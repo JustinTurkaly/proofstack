@@ -39,6 +39,25 @@ type Environment struct {
 	Warnings  []Problem `json:"warnings,omitempty"`
 }
 
+// Stale names the first part or surface of a saved environment that the
+// stack file no longer has, or can no longer run in its mode, or "".
+func (e *Environment) Stale(f *File) string {
+	for _, c := range e.Parts {
+		if f.Dependencies[c.Name] == nil && f.Services[c.Name] == nil {
+			return c.Name + " is no longer in the stack file"
+		}
+		if !contains(f.SupportedModes(c.Name), c.Mode) {
+			return c.Name + " can no longer run as " + c.Mode
+		}
+	}
+	for _, n := range e.Surfaces {
+		if f.Surfaces[n] == nil {
+			return "surface " + n + " is no longer in the stack file"
+		}
+	}
+	return ""
+}
+
 // Part returns the choice for a part, or nil when it doesn't start.
 func (e *Environment) Part(name string) *Choice {
 	for _, c := range e.Parts {
@@ -237,6 +256,9 @@ func (f *File) resolveRequires(r *Requires, source, file, at string) (*Environme
 		}
 		all = true
 	case []any:
+		if len(u) == 0 {
+			bad(".under_test", "is an empty list, so nothing would start", "list the services under test, or use all")
+		}
 		for i, v := range u {
 			n, _ := v.(string)
 			if f.Services[n] == nil {
@@ -301,7 +323,12 @@ func (f *File) resolveRequires(r *Requires, source, file, at string) (*Environme
 	}
 	var queue []string
 	if all {
-		e.UnderTest = sortedKeys(f.Services)
+		// A service that modes puts in mock or stub isn't under test.
+		for _, n := range sortedKeys(f.Services) {
+			if defaultMode(n) == Real {
+				e.UnderTest = append(e.UnderTest, n)
+			}
+		}
 		for _, n := range f.partNames() {
 			reason := "under test"
 			if f.Dependencies[n] != nil {

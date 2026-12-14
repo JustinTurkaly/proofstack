@@ -85,12 +85,38 @@ func TestResolveProblems(t *testing.T) {
 		{Requires{Profile: "nope"}, "names profile \"nope\""},
 		{Requires{UnderTest: []any{"console"}, Surfaces: []string{"ui"}}, "points at web, and web doesn't run real here"},
 		{Requires{Stack: "other", UnderTest: "all"}, "is for stack \"other\""},
+		{Requires{UnderTest: []any{}}, "is an empty list"},
 	} {
 		_, err := f.Resolve(&tc.r, "requires plan.yaml")
 		var se *Error
 		if !errors.As(err, &se) || !strings.Contains(se.Problems[0].Message, tc.want) {
 			t.Errorf("%+v: err = %v, want %q", tc.r, err, tc.want)
 		}
+	}
+}
+
+func TestResolveAllWithMock(t *testing.T) {
+	f := mustLoad(t, "../../examples/envstack-modes/stack/envstack.yaml")
+	e, err := f.Resolve(&Requires{UnderTest: "all", Modes: map[string]string{"billing": "mock"}}, "profile x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range e.UnderTest {
+		if n == "billing" {
+			t.Errorf("under test = %v; a mocked service isn't under test", e.UnderTest)
+		}
+	}
+}
+
+func TestStale(t *testing.T) {
+	f := mustLoad(t, "testdata/layered/envstack.yaml")
+	e := f.Everything()
+	if why := e.Stale(f); why != "" {
+		t.Fatalf("fresh environment is stale: %s", why)
+	}
+	e.Surfaces = append(e.Surfaces, "gone")
+	if why := e.Stale(f); !strings.Contains(why, "surface gone") {
+		t.Errorf("stale = %q", why)
 	}
 }
 

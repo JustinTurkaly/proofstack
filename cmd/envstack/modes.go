@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -73,6 +74,10 @@ func loadEnv(inst *instance.Instance, f *stackfile.File) (*stackfile.Environment
 	if err := json.Unmarshal(b, &e); err != nil {
 		return nil, fmt.Errorf("%s: %w", envFile, err)
 	}
+	if why := e.Stale(f); why != "" {
+		return nil, badInput("run envstack up again to start the instance from the stack file as it is now",
+			"the stack file changed since this instance started: %s", why)
+	}
 	return &e, nil
 }
 
@@ -138,7 +143,13 @@ func (s *starter) servicePart(sv *stackfile.PlannedService, url string) *health.
 // checkMock waits for a WireMock to answer its health endpoint.
 func (s *starter) checkMock(ctx context.Context, name, url string, svc bool, wait time.Duration) *health.Part {
 	p := &health.Part{Name: name, Mode: stackfile.Mock, URL: url}
-	probe := health.Probe{HTTP: url + "/__admin/health", Interval: 300 * time.Millisecond, Timeout: wait}
+	// The part's url may carry a path from the stack file; WireMock's
+	// admin API sits at the root.
+	admin := url
+	if u, err := neturl.Parse(url); err == nil && u.Host != "" {
+		admin = "http://" + u.Host
+	}
+	probe := health.Probe{HTTP: admin + "/__admin/health", Interval: 300 * time.Millisecond, Timeout: wait}
 	r := health.Wait(ctx, probe, nil)
 	if r.Ready {
 		p.State, p.ReadyMS = health.Healthy, health.MS(r.Took)
