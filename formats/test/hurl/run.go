@@ -324,9 +324,8 @@ func captureText(v any) string {
 //	actual: string <a@b.c>
 //	types between actual and expected are not consistent
 //
-// When the message isn't in that shape, it is the message's first line, as
-// before: the rest is Hurl's source context, which can hold literal values
-// from the file that no mask knows about.
+// When the message isn't in that shape, it is Hurl's message unchanged
+// (HONEY-215 R2), masked like every other message.
 func assertFailure(msg string, line int) string {
 	var written string
 	var rest []string
@@ -352,8 +351,7 @@ func assertFailure(msg string, line int) string {
 		}
 	}
 	if written == "" || len(rest) == 0 {
-		first, _, _ := strings.Cut(strings.TrimSpace(msg), "\n")
-		return strings.TrimSpace(first)
+		return strings.TrimSpace(msg)
 	}
 	// Hurl writes actual first; expected reads better first.
 	for i := 0; i+1 < len(rest); i++ {

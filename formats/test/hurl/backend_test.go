@@ -320,8 +320,7 @@ func TestLoadPlanSkipsIDLines(t *testing.T) {
 }
 
 // A failed native assert keeps the line as written and what Hurl expected,
-// not a placeholder; anything else keeps the first line of Hurl's message,
-// never its source context (HONEY-215).
+// not a placeholder; anything else keeps Hurl's message unchanged (HONEY-215).
 func TestAssertFailure(t *testing.T) {
 	for _, c := range []struct {
 		line      int
@@ -334,7 +333,7 @@ func TestAssertFailure(t *testing.T) {
 		{6, "Assert failure\n  --> t.hurl:6:0\n   |\n 6 | jsonpath \"$.users\" count == 3\n   |   actual:   integer <2>\n   |   expected: integer <3>\n   |",
 			"jsonpath \"$.users\" count == 3\nexpected: integer <3>\nactual: integer <2>"},
 		{9, "  some message Hurl shaped differently  ", "some message Hurl shaped differently"},
-		{9, "Assert failure\n  --> t.hurl:3:0\n   |\n   | GET http://x/?token=literal-secret\n   |", "Assert failure"},
+		{9, "Assert failure\n  --> t.hurl:3:0\n   |\n   | GET http://x/\n   |", "Assert failure\n  --> t.hurl:3:0\n   |\n   | GET http://x/\n   |"},
 	} {
 		if got := assertFailure(c.msg, c.line); got != c.want {
 			t.Errorf("got\n%s\nwant\n%s", got, c.want)
