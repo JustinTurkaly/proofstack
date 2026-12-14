@@ -547,9 +547,10 @@ jobs:
       - name: Install ffmpeg, for recorded walkthroughs
         timeout-minutes: 6
         run: |
-          sudo apt-get update -qq
           for i in 1 2; do
-            timeout 150 sudo apt-get install -y -qq --no-install-recommends ffmpeg && exit 0
+            sudo dpkg --configure -a || true
+            timeout -k 10 60 sudo apt-get update -qq || true
+            timeout -k 10 150 sudo apt-get install -y -qq --no-install-recommends ffmpeg && exit 0
             echo "apt-get install ffmpeg failed or timed out, try $i"
           done
           exit 1

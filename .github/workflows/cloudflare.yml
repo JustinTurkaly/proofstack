@@ -115,14 +115,18 @@ jobs:
 
       # run --record films the evidence page in Chromium and makes a GIF with
       # ffmpeg. apt once hung on ffmpeg, so it has a short limit and one retry.
-      - name: Install the recorder
-        timeout-minutes: 8
+      - name: Install ffmpeg, for the recordings
+        timeout-minutes: 6
         run: |
           for i in 1 2; do
-            timeout 150 sudo apt-get install -y -qq --no-install-recommends ffmpeg && break
-            [ "$i" = 2 ] && exit 1
-            echo "apt-get install ffmpeg failed or timed out, retrying"
+            sudo dpkg --configure -a || true
+            timeout -k 10 150 sudo apt-get install -y -qq --no-install-recommends ffmpeg && exit 0
+            echo "apt-get install ffmpeg failed or timed out, try $i"
           done
+          exit 1
+
+      - name: Install the recorder
+        run: |
           (cd adapters/playwright && npm ci && npm run build && npx playwright install --with-deps chromium)
           echo "$PWD/adapters/playwright/bin" >> "$GITHUB_PATH"
 
