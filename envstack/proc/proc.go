@@ -95,20 +95,27 @@ func Running(pid int, ident string) bool {
 // Stop ends the process group led by pid: SIGTERM, then SIGKILL after
 // grace. It reports whether anything was running. A pid that is no
 // longer the process Envstack started (see Running) is left alone.
+//
+// The whole group counts, not only its leader: a leader that has exited
+// (a zombie no one reaps) can leave a child behind that still holds the
+// service's port.
 func Stop(pid int, ident string, grace time.Duration) bool {
-	if !Running(pid, ident) {
+	if pid <= 0 || ident != "" && Identity(pid) != "" && Identity(pid) != ident {
+		return false
+	}
+	if !GroupAlive(pid) {
 		return false
 	}
 	terminate(pid)
 	deadline := time.Now().Add(grace)
 	for time.Now().Before(deadline) {
-		if !Alive(pid) {
+		if !GroupAlive(pid) {
 			return true
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	kill(pid)
-	for i := 0; i < 20 && Alive(pid); i++ {
+	for i := 0; i < 20 && GroupAlive(pid); i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
 	return true

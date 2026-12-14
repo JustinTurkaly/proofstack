@@ -118,3 +118,26 @@ func processExists(pid int) bool {
 	}
 	return false
 }
+
+// A leader that exits leaves its child in the group; Stop still ends it.
+func TestStopKillsTheGroupAfterTheLeaderExits(t *testing.T) {
+	dir := t.TempDir()
+	p, err := Start(dir, []string{"sh", "-c", "trap '' TERM; sleep 60 & echo $! > child; exit 0"}, nil, filepath.Join(dir, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-p.Exited
+	time.Sleep(100 * time.Millisecond)
+	if Alive(p.Pid) {
+		t.Fatal("the leader has exited")
+	}
+	if !GroupAlive(p.Pid) {
+		t.Fatal("its child should still be in the group")
+	}
+	if !Stop(p.Pid, "", time.Second) {
+		t.Fatal("Stop should report the group was running")
+	}
+	if GroupAlive(p.Pid) {
+		t.Fatal("the child should be gone")
+	}
+}

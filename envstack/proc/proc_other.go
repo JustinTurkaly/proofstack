@@ -9,6 +9,9 @@ import (
 
 func setGroup(cmd *exec.Cmd) {}
 
+// GroupAlive is Alive where there are no process groups.
+func GroupAlive(pid int) bool { return Alive(pid) }
+
 // Alive reports whether pid is running.
 func Alive(pid int) bool {
 	if pid <= 0 {

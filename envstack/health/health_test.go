@@ -111,7 +111,7 @@ func TestCheckSurface(t *testing.T) {
 	o := SurfaceOptions{Deadline: time.Second}
 	s := CheckSurface(context.Background(), "ui", srv.URL, []stackfile.SurfaceCheck{
 		{HTTP: "GET /", Expect: exp(200, "Ad Tracer")},
-		{HTTP: "head /api", Expect: exp(204, "")},
+		{HTTP: "HEAD /api", Expect: exp(204, "")},
 		{HTTP: "/"},
 	}, o)
 	if s.State != Healthy || len(s.Checks) != 3 || s.Checks[1].Check != "HEAD /api" || s.Checks[0].Actual != 200 {

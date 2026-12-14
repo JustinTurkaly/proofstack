@@ -93,7 +93,11 @@ func waitSurface(ctx context.Context, p Probe) surfaceTry {
 	end := start.Add(p.Timeout)
 	var last any
 	for {
-		tctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		one := min(5*time.Second, time.Until(end))
+		if one < 200*time.Millisecond {
+			one = 200 * time.Millisecond
+		}
+		tctx, cancel := context.WithTimeout(ctx, one)
 		code, body, err := Do(tctx, p.Method, p.HTTP)
 		cancel()
 		ok := false

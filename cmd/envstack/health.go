@@ -51,26 +51,42 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 	if err != nil {
 		return nil, nil, lockError(err)
 	}
-	s := &starter{a: a, f: t.f, inst: t.inst, state: t.state, start: time.Now(), report: newReport(t.f, *name)}
+	s := &starter{a: a, f: t.f, inst: t.inst, state: t.state, start: time.Now(), report: newReport(t.f, *name), cmd: cmd}
 	s.project = t.project()
 	c := &checked{s: s, unlock: unlock}
 
 	// The dependencies, as Compose sees them now.
 	tDeps := time.Now()
 	var ps map[string]*compose.Container
+	noDocker := "" // why Compose couldn't be asked, if it couldn't
 	if len(t.state.Deps) > 0 && s.project != nil {
-		if docker.Answers(ctx) {
-			ps, _ = s.project.Ps(ctx)
+		if !docker.Answers(ctx) {
+			noDocker = "the Docker daemon isn't answering"
+		} else if ps, err = s.project.Ps(ctx); err != nil {
+			noDocker = "docker compose ps failed: " + err.Error()
 		}
 	}
 	for _, n := range t.state.Deps {
+		if noDocker != "" {
+			s.report.Dependencies = append(s.report.Dependencies, &health.Part{Name: n, Mode: "real", State: health.Failed,
+				Check: "Docker answers", Expected: "Docker answers", Actual: noDocker,
+				Fix: "start Docker, then run envstack health again; envstack up --instance " + *name + " starts Docker when it can"})
+			continue
+		}
 		s.report.Dependencies = append(s.report.Dependencies, s.depNow(ctx, n, ps[n]))
 	}
 	s.times.DependenciesMS = time.Since(tDeps).Milliseconds()
 
+	// The ports up picked, so every address comes out as up resolved it.
+	// An instance from an envstack older than health has none saved.
 	ports := &portMemo{given: t.state.Ports, pick: func() (int, error) {
 		return 0, errors.New("the stack file asks for more ports than up picked")
 	}}
+	if len(t.state.Ports) == 0 && len(t.state.Services) > 0 {
+		ports.pick = freePorts(t.f)
+		s.warn("", "instance "+*name+" was started by an older envstack that didn't save its ports, so services may be checked on the wrong port",
+			"run envstack up --instance "+*name+" once to save them")
+	}
 	published := func(dep string, container int) (int, bool) {
 		if x := ps[dep]; x != nil {
 			h, ok := x.Ports[container]
@@ -83,6 +99,11 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 		ports.replay()
 		opts.Reveal = false
 		c.shown, err = t.f.Plan(opts)
+	}
+	if err != nil && noDocker != "" {
+		unlock()
+		return nil, nil, &cliError{Code: exitUnhealthy, Message: "instance " + *name + " can't be checked: " + noDocker,
+			Fix: "start Docker, then run envstack " + cmd + " again"}
 	}
 	if err != nil {
 		unlock()
@@ -105,7 +126,7 @@ func (s *starter) depNow(ctx context.Context, n string, c *compose.Container) *h
 	wantDone := s.f.Dependencies[n] != nil && s.f.Dependencies[n].Wait == "completed"
 	switch {
 	case c == nil:
-		p.Check, p.Expected, p.Actual = "container exists", "running", "no container"
+		p.State, p.Check, p.Expected, p.Actual = health.Failed, "container exists", "running", "no container"
 		p.Fix = n + " isn't running; envstack up --instance " + s.state.Instance + " starts it again"
 		return p
 	case wantDone && c.State == "exited" && c.ExitCode == 0:
@@ -216,6 +237,20 @@ func (a *app) restart(args []string) error {
 		return badInput("envstack status lists the services", "no service named %q", name)
 	}
 	s.report.Restarted = name
+	if !s.depsOK() {
+		// The old process keeps running: a new one couldn't reach what
+		// it needs either.
+		blocker := s.firstFailed()
+		for i, sv := range c.real.Services {
+			p := &health.Part{Name: sv.Name, Mode: sv.Mode, URL: c.shown.Services[i].URL, State: health.NotStarted, BlockedBy: blocker}
+			if i != idx {
+				p = s.serviceNow(ctx, sv, c.shown.Services[i])
+			}
+			s.report.Services = append(s.report.Services, p)
+		}
+		s.warn(name, name+" wasn't restarted, because "+blocker+" isn't healthy", "fix "+blocker+" first; the report says how")
+		return s.finish(ctx, c.shown, c.real)
+	}
 	t := time.Now()
 	parts := map[string]*health.Part{}
 	for i, sv := range c.real.Services {

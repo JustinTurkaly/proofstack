@@ -27,6 +27,39 @@ func Alive(pid int) bool {
 	return err == nil && pg == pid && !zombie(pid)
 }
 
+// GroupAlive reports whether any process in the group pid leads is still
+// running, zombies aside. Without /proc it asks the kernel, which counts
+// a zombie leader too.
+func GroupAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	ents, err := os.ReadDir("/proc")
+	if err != nil {
+		err := syscall.Kill(-pid, 0)
+		return err == nil || err == syscall.EPERM
+	}
+	for _, e := range ents {
+		if _, err := strconv.Atoi(e.Name()); err != nil {
+			continue
+		}
+		b, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		if err != nil {
+			continue
+		}
+		s := string(b)
+		i := strings.LastIndexByte(s, ')')
+		if i < 0 {
+			continue
+		}
+		// After the name: state, ppid, pgrp.
+		if f := strings.Fields(s[i+1:]); len(f) > 2 && f[2] == strconv.Itoa(pid) && f[0] != "Z" {
+			return true
+		}
+	}
+	return false
+}
+
 // zombie reads the process state from /proc on Linux. Elsewhere it says
 // no, as before.
 func zombie(pid int) bool {

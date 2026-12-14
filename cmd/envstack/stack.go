@@ -42,6 +42,7 @@ type starter struct {
 	// when 0, right after services start.
 	surfaceWait time.Duration
 	tServices   time.Time // when up began building the services
+	cmd         string    // the command, for messages: up, health or restart
 }
 
 func (a *app) progress(format string, args ...any) {
@@ -108,7 +109,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 		deps = append(deps, d.Name)
 	}
 	s.state = &instance.State{Stack: f.Name, Instance: name, Project: draft.Project, Compose: f.Compose,
-		Started: s.start.UTC(), Deps: deps, Services: []*instance.ServiceState{}}
+		Started: s.start.UTC(), Deps: deps, Services: []*instance.ServiceState{}, Ports: ports.given}
 	// Saved before anything starts, so down can clean up even if this up
 	// is interrupted part way.
 	if err := s.inst.SaveState(s.state); err != nil {
@@ -220,8 +221,12 @@ func (s *starter) startDeps(ctx context.Context, deps []string) bool {
 			p.State = health.Healthy
 		case c.Health == "" && c.State == "running":
 			p.State = health.Running
+			where := "its entry under dependencies: in the stack file"
+			if len(s.f.Compose) > 0 {
+				where = strings.Join(s.f.Compose, ", ")
+			}
 			s.warn(n, n+" has no Compose healthcheck, so Envstack treats it as ready once its container runs; it may not take connections yet",
-				"add a healthcheck to "+n+" in "+strings.Join(s.f.Compose, ", ")+", like test: [CMD, pg_isready] for Postgres")
+				"add a healthcheck to "+n+" in "+where+", like test: [CMD, pg_isready] for Postgres")
 		case c.State == "exited":
 			p.State, p.ExitCode, p.Check = health.Failed, intp(c.ExitCode), "keeps running"
 			p.Expected, p.Actual = "running", fmt.Sprintf("exited with code %d", c.ExitCode)
@@ -512,8 +517,8 @@ func (s *starter) run(ctx context.Context, sv, shown *stackfile.PlannedService, 
 	p.LogTail = docker.Tail(filepath.Join(s.f.Dir, logRel), logLines)
 	switch {
 	case ctx.Err() != nil:
-		p.Actual = "envstack up was interrupted"
-		p.Fix = "envstack up stopped before " + sv.Name + " was ready; run envstack down to stop what it started, then envstack up again"
+		p.Actual = "envstack " + s.command() + " was interrupted"
+		p.Fix = "envstack " + s.command() + " stopped before " + sv.Name + " was ready; envstack status shows what is running, and envstack restart " + sv.Name + " starts it again"
 	case r.Exited:
 		p.ExitCode = intp(pr.ExitCode())
 		p.Actual = fmt.Sprintf("exited with code %d before it was ready", pr.ExitCode())
@@ -603,6 +608,17 @@ func (s *starter) finish(ctx context.Context, shown, real *stackfile.Plan) error
 			}
 			r := health.CheckSurface(ctx, sf.Name, url, sf.Checks, *so)
 			r.URL = sf.URL
+			if url != sf.URL {
+				// The real address may hold a password; the report shows
+				// the masked one.
+				hide := strings.NewReplacer(strings.TrimRight(url, "/"), strings.TrimRight(sf.URL, "/"))
+				r.Fix = hide.Replace(r.Fix)
+				for _, c := range r.Checks {
+					if a, ok := c.Actual.(string); ok {
+						c.Actual = hide.Replace(a)
+					}
+				}
+			}
 			if r.State == health.Failed {
 				healthy = false
 			}
@@ -645,7 +661,7 @@ func (s *starter) finish(ctx context.Context, shown, real *stackfile.Plan) error
 // and shells. The file is only readable by its owner.
 func (s *starter) writeVars(real *stackfile.Plan) error {
 	var b strings.Builder
-	b.WriteString("# Written by envstack up for instance " + real.Instance + ". Real values: keep this file out of logs.\n")
+	b.WriteString("# Written by envstack " + s.command() + " for instance " + real.Instance + ". Real values: keep this file out of logs.\n")
 	keys := make([]string, 0, len(real.Outputs))
 	for k := range real.Outputs {
 		keys = append(keys, k)
@@ -655,6 +671,13 @@ func (s *starter) writeVars(real *stackfile.Plan) error {
 		fmt.Fprintf(&b, "%s=%s\n", k, real.Outputs[k])
 	}
 	return s.inst.WriteFile("vars.env", []byte(b.String()), 0o600)
+}
+
+func (s *starter) command() string {
+	if s.cmd == "" {
+		return "up"
+	}
+	return s.cmd
 }
 
 func newReport(f *stackfile.File, name string) *health.Report {

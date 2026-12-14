@@ -109,8 +109,9 @@ type Expect struct {
 // SplitMethod splits "POST /ping" into POST and /ping. A check with no
 // method is a GET.
 func SplitMethod(http string) (method, target string) {
+	// Upper case only, as the schema has it.
 	if m, t, ok := strings.Cut(strings.TrimSpace(http), " "); ok {
-		switch m = strings.ToUpper(m); m {
+		switch m {
 		case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS":
 			return m, strings.TrimSpace(t)
 		}
