@@ -141,7 +141,12 @@ async function snap(dir: string, page: Page, scenario: string, id: string, name:
       animations: 'disabled',
       caret: 'hide',
       timeout: 5000,
-      mask: [page.locator('input[type=password]'), page.locator('[data-proofstack-mask]')],
+      // Frames are not searched for secrets, so with secrets set they are covered whole.
+      mask: [
+        page.locator('input[type=password]'),
+        page.locator('[data-proofstack-mask]'),
+        ...(list.length ? [page.locator('iframe, frame')] : []),
+      ],
       maskColor: '#3D4654',
     });
     fs.appendFileSync(path.join(dir, 'frames.jsonl'), JSON.stringify({ scenario, step: id, status, file, caption, masked: Math.max(masked, 0) }) + '\n');
@@ -158,7 +163,8 @@ async function snap(dir: string, page: Page, scenario: string, id: string, name:
  * markSecrets flags each field and text holding a secret, for the
  * screenshot's mask, and returns how many it flagged. It looks inside open
  * shadow roots, and finds text split across elements by marking the
- * innermost element whose text holds the secret.
+ * innermost element whose text holds the secret. Frames are not searched:
+ * snap covers them whole when any secret is set.
  */
 function markSecrets(list: string[]): number {
   const has = (s: string | null | undefined): boolean => !!s && list.some((x) => s.includes(x));
@@ -188,8 +194,15 @@ function markSecrets(list: string[]): number {
       if ((f.tagName === 'INPUT' || f.tagName === 'TEXTAREA' || f.tagName === 'SELECT') && has(f.value)) mark(el);
       if (has(el.getAttribute('placeholder')) || has(el.getAttribute('value'))) mark(el);
     }
-    const top = root instanceof Document ? root.body ?? root.documentElement : root;
-    for (const child of Array.from(top.children)) visit(child);
+    if (root instanceof Document) {
+      // Text sitting right in <body> counts too: then the body is masked.
+      visit(root.body ?? root.documentElement);
+    } else {
+      let inner = false;
+      for (const child of Array.from(root.children)) if (visit(child)) inner = true;
+      // Text sitting right in a shadow root masks its host.
+      if (!inner && has(root.textContent)) mark(root.host);
+    }
   }
   return marked.size;
 }
