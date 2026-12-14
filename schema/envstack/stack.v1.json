@@ -327,6 +327,11 @@
         },
         "stub": {
           "$ref": "#/$defs/stub"
+        },
+        "openapi": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The service's OpenAPI file, relative to the stack file; envstack data infer drafts a via: api factory for each POST operation in it."
         }
       },
       "additionalProperties": false,

@@ -1,0 +1,26 @@
+# The same ads console as examples/envstack-factories, before anyone wrote
+# a factory. envstack data infer drafts them from the tables, the topic's
+# registered schema and the console's OpenAPI file.
+version: 1
+name: infer
+compose: compose.yaml
+
+dependencies:
+  db:
+    url: postgres://console:console@${host}:${port.5432}/console?sslmode=disable
+  bus:
+    url: pulsar://${host}:${port.6650}
+
+services:
+  console:
+    go: ../../envstack-factories/stack/cmd/console
+    openapi: openapi.yaml
+    needs: [db]
+    env:
+      ADDR: "127.0.0.1:${port}"
+      DATABASE_URL: ${db.url}
+    ready: { http: /healthz }
+
+outputs:
+  db_url: ${db.url}
+  bus_admin: "http://${host}:${bus.port.8080}"

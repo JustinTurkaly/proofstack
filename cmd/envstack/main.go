@@ -184,6 +184,11 @@ Works now:
                                      go back to the data up started with, load the dataset
                                      and its includes, save it as the reset point, and add
                                      its outputs to the vars file
+  envstack data infer [--force]      draft a factory per table, per topic with a registered
+                                     schema and per POST in a service's openapi: file, into
+                                     envstack/factories; lists every guess
+  envstack data lint                 check every factory against the live schemas: fields,
+                                     refs, allowed values, required columns
   envstack logs NAME [--tail N]      one part's last log lines, container or host service
   envstack env [--format dotenv|json|shell]
                                      the healthy instance's outputs, for Proofstack or a shell
@@ -194,7 +199,6 @@ Works now:
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M5  data infer|lint (HONEY-208)
   M6  ensure
   M7  compose write|eject
   M8  init, lint, mcp

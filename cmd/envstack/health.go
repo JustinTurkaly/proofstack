@@ -92,7 +92,11 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 	ports := &portMemo{given: t.state.Ports, pick: func() (int, error) {
 		return 0, errors.New("the stack file asks for more ports than up picked")
 	}}
-	if len(t.state.Ports) == 0 && len(t.state.Services) > 0 {
+	unfixed := false
+	for _, sv := range t.f.Services {
+		unfixed = unfixed || sv.Port == 0
+	}
+	if len(t.state.Ports) == 0 && len(t.state.Services) > 0 && unfixed {
 		ports.pick = freePorts(t.f, nil, nil)
 		s.warn("", "instance "+*name+" was started by an older envstack that didn't save its ports, so services may be checked on the wrong port",
 			"run envstack up --instance "+*name+" once to save them")

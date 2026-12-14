@@ -512,6 +512,26 @@ jobs:
         if: always()
         run: envstack down --file examples/envstack-datasets/stack/envstack.yaml || true
 
+      # The ads console with no factories: infer drafts them, each makes a
+      # record, and lint catches a renamed column.
+      - name: Envstack drafts factories from live schemas and lints them, tested by Proofstack (HONEY-208)
+        run: |
+          d=examples/envstack-infer
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-infer "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-infer
+          docker compose -f "$d/stack/compose.yaml" pull --quiet
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-envstack-infer.json --html out/evidence-envstack-infer.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-infer.json
+          test "$(jq -r .status out/run-envstack-infer.json)" = passed
+          proofstack plan -o out/plan-envstack-infer.html "$d/curl"
+
+      - name: Take the infer stack down
+        if: always()
+        run: envstack down --file examples/envstack-infer/stack/envstack.yaml || true
+
       # The Hurl installed above is moved aside, so the plan runs on a
       # machine with no Hurl and exec has to bring the pinned one.
       - name: Envstack hands a healthy stack to Proofstack with pinned Hurl, tested by Proofstack (HONEY-200)

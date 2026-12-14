@@ -1,0 +1,5 @@
+{
+  "title": "Envstack drafts factories from live schemas and keeps them current",
+  "ticket": "HONEY-208",
+  "spec": "examples/envstack-infer/spec.md"
+}

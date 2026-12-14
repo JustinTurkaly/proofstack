@@ -810,3 +810,14 @@ Settled while building datasets (HONEY-207):
 - A point keeps the factory state, so `reset` puts sequences and named records back as they were after the load. `data clear` leaves it alone.
 - Aerospike and Pulsar can't be copied, so the point keeps the records the load wrote to them (`records.json`). On reset, envstack clears every store of that dependency and writes them again, and reports the store as `restored`. Clearing a Pulsar topic moves each subscription past what was there, so a subscriber sees only the dataset's messages; a reader starting from the earliest message still sees older ones.
 - `down` without `--keep-data` forgets the loaded dataset with the points.
+
+Settled while building infer and lint (HONEY-208):
+
+- `envstack data infer [--force]` reads the live schemas of an instance that is up and drafts factories: one file per source, `envstack/factories/<source>.yaml` (`db_console.yaml`, `bus.yaml`, `console_api.yaml`). A file that exists is kept unless `--force` is given, and a table an existing factory already covers is skipped, so infer only fills gaps.
+- Postgres: one factory per table, named for the table in the singular, with the database prefixed on a clash. Nullable columns and columns with a default or that are generated are left out. A single-column foreign key becomes `ref`; an enum or a check with literals becomes `one_of`; numeric bounds become `int`; text uses the column name (email, url, phone, currency) before falling back to `"<column> ${seq}"`. Bookkeeping tables (`schema_migrations` and the like) are skipped.
+- Pulsar: one factory per topic with a registered schema; a topic with none is skipped and listed. Insert now sends the topic's schema version, so a topic with a JSON schema takes REST messages.
+- A service with `openapi:` in the stack file gets one `via: api` factory per JSON `POST`, capturing `id` from the response. A path parameter is guessed to be a `ref` to the factory for the table its segment names.
+- Every value infer couldn't be sure of carries a `# guess:` comment and is listed in the output, so a person or agent checks those first.
+- `envstack data lint` checks each factory against the live schema: fields that are no longer columns (with the likely new name), values an enum or check refuses, refs to fields the parent lacks, and required columns a factory leaves out. API factories and stores with no schema are skipped. Problems exit 2.
+- Dependencies that run once and exit (`wait: completed`) count as ready for `data make`, `data infer` and the store commands.
+- Proved on Ad Tracer's console and integration databases: 14 factories drafted, each made one record, and lint was clean.

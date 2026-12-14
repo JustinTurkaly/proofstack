@@ -68,6 +68,7 @@ type Service struct {
 	Config     json.RawMessage `json:"config"`
 	Mock       map[string]any  `json:"mock"`
 	Stub       map[string]any  `json:"stub"`
+	OpenAPI    string          `json:"openapi"`
 }
 
 // Check says how to tell that a part is ready.

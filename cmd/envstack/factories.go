@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/JustinTurkaly/proofstack/envstack/factory"
-	"github.com/JustinTurkaly/proofstack/envstack/health"
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 	"github.com/JustinTurkaly/proofstack/envstack/store"
 )
@@ -226,14 +225,8 @@ func (a *app) makeCmd(args []string) error {
 	if _, ok := lib[name]; !ok {
 		return badInput("envstack data factories lists them", "there is no factory %s", name)
 	}
-	for _, d := range c.s.report.Dependencies {
-		if d.State != health.Healthy {
-			why := d.Actual
-			if why == "" {
-				why = d.State
-			}
-			return storeError(&store.UnreachableError{Store: d.Name, Err: fmt.Errorf("%s isn't healthy (%s)", d.Name, why)}, inst.Name)
-		}
+	if err := healthyDeps(c); err != nil {
+		return err
 	}
 
 	seed := rand.Uint64() >> 11 // fits a JSON number exactly
