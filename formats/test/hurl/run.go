@@ -374,19 +374,15 @@ func (c converter) errorFor(st plan.Step) string {
 // sqlrun.Interleave).
 func runWithSQL(ctx context.Context, dir string, p *plan.Plan, vars []plan.RunVar, opts RunOptions) (*FolderRun, error) {
 	code := 0
-	var stderr []string
-	seg := func(ctx context.Context, sub string, v map[string]string) (*run.Report, map[string]string, error) {
+	seg := func(ctx context.Context, sub string, v map[string]string) (*run.Report, map[string]string, string, error) {
 		res, err := Run(ctx, sub, RunOptions{Vars: v, Commit: opts.Commit, MaxBody: opts.MaxBody})
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		code = combineExit(code, res.HurlExit)
-		if s := strings.TrimSpace(res.Stderr); s != "" {
-			stderr = append(stderr, s)
-		}
-		return res.Report, res.Captures, nil
+		return res.Report, res.Captures, res.Stderr, nil
 	}
-	r, exit, err := sqlrun.Interleave(ctx, sqlrun.Folder{
+	r, exit, stderr, err := sqlrun.Interleave(ctx, sqlrun.Folder{
 		Dir: dir, Plan: p, Format: "hurl", Emit: Emit, Run: seg, Vars: vars, Commit: opts.Commit,
 	})
 	if err != nil {
@@ -398,7 +394,7 @@ func runWithSQL(ctx context.Context, dir string, p *plan.Plan, vars []plan.RunVa
 	if code == 0 && r.Status != run.Passed {
 		code = 4 // a sql check failed: the same as a failed Hurl assert
 	}
-	return &FolderRun{Report: r, Plan: p, HurlExit: code, Stderr: strings.Join(stderr, "\n")}, nil
+	return &FolderRun{Report: r, Plan: p, HurlExit: code, Stderr: stderr}, nil
 }
 
 // combineExit keeps the worst of two Hurl exit codes: anything but 0, 3 and

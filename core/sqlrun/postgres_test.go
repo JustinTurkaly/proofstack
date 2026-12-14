@@ -2,11 +2,15 @@ package sqlrun
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/JustinTurkaly/proofstack/core/plan"
+	"github.com/JustinTurkaly/proofstack/core/run"
 )
 
 // TestEnv names a Postgres connection string for the tests that need a
@@ -76,5 +80,53 @@ func TestPostgresBadPasswordNotQuoted(t *testing.T) {
 	_, err = Postgres(context.Background(), "postgres://u:sekret-pw@[bad", "select 1", nil, false)
 	if err == nil || strings.Contains(err.Error(), "sekret-pw") {
 		t.Errorf("parse error %v", err)
+	}
+}
+
+func TestPostgresReadOnlyCannotCommitItsWayOut(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	table := fmt.Sprintf("proofstack_escape_%d", time.Now().UnixNano())
+	sep := "?"
+	if strings.Contains(db, "?") {
+		sep = "&"
+	}
+	// The simple protocol would run all three statements, the COMMIT ending
+	// the read-only transaction before the CREATE.
+	simple := db + sep + "default_query_exec_mode=simple_protocol"
+	for _, q := range []string{
+		"commit; create table " + table + " (x int); select 1",
+		"commit",
+	} {
+		_, _ = Postgres(ctx, simple, q, nil, false)
+	}
+	_, _ = Postgres(ctx, simple, "create table "+table+" (x int)", nil, false)
+	r, err := Postgres(ctx, db, "select count(*) as n from pg_tables where tablename = $1", []any{table}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(r.Values[0][0]) != "0" {
+		Postgres(ctx, db, "drop table "+table, nil, true) //nolint:errcheck
+		t.Fatalf("a read-only step created table %s", table)
+	}
+}
+
+func TestPostgresBigintsStayExact(t *testing.T) {
+	db := testDB(t)
+	r, err := Postgres(context.Background(), db, "select 9007199254740993::bigint as id, 12345678901234567890.25::numeric as n", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := Text(r.Values[0][0]); g != "9007199254740993" {
+		t.Errorf("bigint came back as %s", g)
+	}
+	if g := Text(r.Values[0][1]); g != "12345678901234567890.25" {
+		t.Errorf("numeric came back as %s", g)
+	}
+	if res := Expect(plan.Expect{Subject: "row", Row: intp(0), Column: "id", Op: "equals", Value: json.RawMessage(`9007199254740992`)}, r, run.NewMasker(nil)); res.Status == run.Passed {
+		t.Error("9007199254740993 equals 9007199254740992")
+	}
+	if res := Expect(plan.Expect{Subject: "row", Row: intp(0), Column: "id", Op: "equals", Value: json.RawMessage(`9007199254740993`)}, r, run.NewMasker(nil)); res.Status != run.Passed {
+		t.Errorf("the exact bigint did not match: %+v", res)
 	}
 }

@@ -83,3 +83,36 @@ func TestSQLBlockErrors(t *testing.T) {
 		}
 	}
 }
+
+// A hand edit can leave a blank or bare "#" line between a block's @step,
+// name and "# @sql" lines; the block must still keep its own @step, and
+// the next request must keep its own.
+func TestSQLBlockKeepsItsStepAcrossGaps(t *testing.T) {
+	files, gaps := Emit(sqlPlan())
+	if len(gaps) > 0 {
+		t.Fatal(gaps)
+	}
+	text := string(files[0].Data)
+	edited := strings.Replace(text, "# Row saved\n# @sql\n", "#\n# Row saved\n\n#\n# @sql\n", 1)
+	if edited == text {
+		t.Fatalf("test could not find the block to edit:\n%s", text)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, files[0].Name), []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files[1:] {
+		if err := os.WriteFile(filepath.Join(dir, f.Name), f.Data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ReadPlan(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := got.Scenarios[0].Steps
+	if len(steps) != 3 || steps[1].ID != "S-1.2" || steps[1].Kind != plan.KindSQL || steps[1].Name != "Row saved" || steps[2].ID != "S-1.3" {
+		b, _ := json.Marshal(steps)
+		t.Errorf("steps read back as %s", b)
+	}
+}

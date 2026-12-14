@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/JustinTurkaly/proofstack/core/backend"
@@ -44,10 +45,11 @@ func Connections(p *plan.Plan) []string {
 }
 
 // Segment runs a folder that holds no sql steps, with vars set, and
-// returns its report and the raw values its steps captured. Captured
-// values are only handed to the steps that follow; they never go in a
-// report unmasked.
-type Segment func(ctx context.Context, dir string, vars map[string]string) (*run.Report, map[string]string, error)
+// returns its report, the raw values its steps captured and what the back
+// end wrote to stderr. Captured values are only handed to the steps that
+// follow; they never go in a report unmasked, and Interleave masks the
+// stderr before handing it back.
+type Segment func(ctx context.Context, dir string, vars map[string]string) (*run.Report, map[string]string, string, error)
 
 // Folder is a test folder whose plan has sql steps, and the back end that
 // runs the rest of it.
@@ -68,10 +70,19 @@ type Folder struct {
 // every value captured so far, and Proofstack runs each sql step itself.
 // Scenarios without sql steps run together in one segment. A scenario
 // stops at its first step that does not pass, as it does in every back end.
-func Interleave(ctx context.Context, f Folder) (*run.Report, int, error) {
+//
+// It returns the report, 1 when a step failed or errored (0 otherwise) and
+// the back end's stderr from every segment, masked.
+func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error) {
+	// A plan that breaks a rule sql steps rely on (a connection string in
+	// place of a var name, a retried write, a wait across a sql step)
+	// would run wrongly, so refuse it here as well as in validate.
+	if errs := plan.Check(f.Plan); len(errs) > 0 {
+		return nil, 0, "", fmt.Errorf("the plan can't run: %s", errs[0])
+	}
 	segRoot := filepath.Join(f.Dir, SegmentDir)
 	if err := os.RemoveAll(segRoot); err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	vars := map[string]string{}
 	var secrets []string
@@ -82,17 +93,19 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, error) {
 		}
 	}
 	mask := run.NewMasker(secrets)
-	// A segment's own run must treat the connection vars as secret too.
+	// The steps around a sql step never need the connection string, so a
+	// segment's plan does not declare the connection vars at all: its run
+	// then can't load them from the environment or pass them on a command
+	// line.
 	conns := map[string]bool{}
 	for _, c := range Connections(f.Plan) {
 		conns[c] = true
 	}
 	subVars := make([]plan.Var, 0, len(f.Plan.Vars))
 	for _, v := range f.Plan.Vars {
-		if conns[v.Name] {
-			v.Secret, v.Value = true, ""
+		if !conns[v.Name] {
+			subVars = append(subVars, v)
 		}
-		subVars = append(subVars, v)
 	}
 	for c := range conns {
 		if v := vars[c]; v != "" {
@@ -114,6 +127,7 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, error) {
 	results := make([]*run.Scenario, len(f.Plan.Scenarios))
 	segN := 0
 	exitErr := 0
+	var stderr []string
 	runSeg := func(scs []plan.Scenario, extra map[string]string) (*run.Report, map[string]string, string, error) {
 		segN++
 		name := fmt.Sprintf("%03d", segN)
@@ -136,7 +150,10 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, error) {
 		for k, v := range extra {
 			all[k] = v
 		}
-		rep, caps, err := f.Run(ctx, dir, all)
+		rep, caps, errText, err := f.Run(ctx, dir, all)
+		if t := strings.TrimSpace(errText); t != "" {
+			stderr = append(stderr, t)
+		}
 		return rep, caps, filepath.ToSlash(filepath.Join(SegmentDir, name)), err
 	}
 
@@ -177,7 +194,7 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, error) {
 			continue
 		}
 		if err := flush(); err != nil {
-			return nil, 0, err
+			return nil, 0, "", err
 		}
 		out := run.Scenario{ID: sc.ID, Title: sc.Title, Steps: []run.Step{}}
 		captured := map[string]string{}
@@ -219,7 +236,7 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, error) {
 			steps = steps[n:]
 			rep, caps, rel, err := runSeg([]plan.Scenario{part}, captured)
 			if err != nil {
-				return nil, 0, err
+				return nil, 0, "", err
 			}
 			if rep == nil || len(rep.Scenarios) == 0 {
 				for _, st := range part.Steps {
@@ -256,7 +273,7 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, error) {
 		results[i] = &out
 	}
 	if err := flush(); err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	for _, s := range results {
 		r.Scenarios = append(r.Scenarios, *s)
@@ -264,9 +281,9 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, error) {
 	r.DurationMs = time.Since(started).Milliseconds()
 	r.Status, r.Summary = run.RollUp(r.Scenarios)
 	if err := mask.Report(r); err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
-	return r, exitErr, nil
+	return r, exitErr, mask.Text(strings.Join(stderr, "\n")), nil
 }
 
 func scenarioHasSQL(sc plan.Scenario) bool {

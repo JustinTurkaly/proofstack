@@ -16,8 +16,9 @@ import (
 // fakeFormat writes each segment as plan.json and "runs" it: every step
 // passes, unless its name is "fail", and each capture saves "v-<name>".
 type fakeFormat struct {
-	seen []map[string]string // the vars each segment got
-	segs []string            // the scenario ids in each segment
+	seen  []map[string]string // the vars each segment got
+	segs  []string            // the scenario ids in each segment
+	plans []plan.Plan         // each segment's plan
 }
 
 func (f *fakeFormat) emit(p *plan.Plan) ([]backend.File, []backend.Gap) {
@@ -25,16 +26,17 @@ func (f *fakeFormat) emit(p *plan.Plan) ([]backend.File, []backend.Gap) {
 	return []backend.File{{Name: "plan.json", Data: b}}, nil
 }
 
-func (f *fakeFormat) run(ctx context.Context, dir string, vars map[string]string) (*run.Report, map[string]string, error) {
+func (f *fakeFormat) run(ctx context.Context, dir string, vars map[string]string) (*run.Report, map[string]string, string, error) {
 	f.seen = append(f.seen, vars)
 	b, err := os.ReadFile(filepath.Join(dir, "plan.json"))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	var p plan.Plan
 	if err := json.Unmarshal(b, &p); err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
+	f.plans = append(f.plans, p)
 	r := &run.Report{}
 	caps := map[string]string{}
 	var ids []string
@@ -59,7 +61,8 @@ func (f *fakeFormat) run(ctx context.Context, dir string, vars map[string]string
 		out.Status = run.ScenarioStatus(out.Steps)
 		r.Scenarios = append(r.Scenarios, out)
 	}
-	return r, caps, nil
+	// A back end may echo anything on stderr, a secret included.
+	return r, caps, "segment log: password pw-in-log", nil
 }
 
 func TestInterleave(t *testing.T) {
@@ -92,8 +95,8 @@ func TestInterleave(t *testing.T) {
 	}
 	f := &fakeFormat{}
 	dir := t.TempDir()
-	r, _, err := Interleave(context.Background(), Folder{Dir: dir, Plan: p, Format: "fake", Emit: f.emit, Run: f.run,
-		Vars: []plan.RunVar{{Name: "db", Value: "postgres://u:pw@h/d", Secret: true}}, Query: q})
+	r, _, stderr, err := Interleave(context.Background(), Folder{Dir: dir, Plan: p, Format: "fake", Emit: f.emit, Run: f.run,
+		Vars: []plan.RunVar{{Name: "db", Value: "postgres://u:pw-in-log@h/d", Secret: true}}, Query: q})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +115,16 @@ func TestInterleave(t *testing.T) {
 		if _, ok := v["db"]; ok {
 			t.Error("a segment got the connection string")
 		}
+	}
+	for _, sp := range f.plans {
+		for _, v := range sp.Vars {
+			if v.Name == "db" {
+				t.Error("a segment's plan declares the connection var, so its run could load it")
+			}
+		}
+	}
+	if !strings.Contains(stderr, "segment log") || strings.Contains(stderr, "pw-in-log") {
+		t.Errorf("segment stderr not masked: %q", stderr)
 	}
 	if len(queried) != 1 || queried[0] != "v-id" {
 		t.Errorf("the query got %v, want the captured id", queried)

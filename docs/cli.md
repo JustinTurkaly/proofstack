@@ -184,8 +184,10 @@ A `sql` step checks what an API call wrote. In Plan IR:
 }
 ```
 
-- `connection` names a var. Set it outside the test files: `PROOFSTACK_VAR_db=postgres://...`, an environment variable named `db` or `DB`, or `--vars`. Mark it `"secret": true` in the plan's vars. It never shows up in Run IR or on the pages.
-- Queries run read-only. Add `"write": true` to a step that has to change data.
+- `connection` names a var (letters, digits and `_`); a connection string written there is refused. Set it outside the test files: `PROOFSTACK_VAR_db=postgres://...`, an environment variable named `db` or `DB`, or `--vars`. Mark it `"secret": true` in the plan's vars. It never shows up in Run IR or on the pages.
+- Queries run read-only. Add `"write": true` to a step that has to change data. A write step can't retry, because each try would write again.
+- Checks see the values as JSON: numbers stay exact, even a bigint or a `numeric`. A column whose name looks secret (`password`, `token` and the like) is masked in the rows, checks and captures.
+- A `wait` can't target a sql step or wait across one.
 - `row_count`, `row` (the row that `"row"` numbers from 0, as an object, or one cell of it with `"column"`) and `column` (every value in that column, as a list) can be checked and captured.
 - Works with Hurl and curl folders today; `proofstack run` runs the queries between their steps. Postgres only for now.
 

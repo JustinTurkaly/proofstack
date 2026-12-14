@@ -188,3 +188,45 @@ func TestSecrets(t *testing.T) {
 		t.Errorf("key=value password not masked: %q", s)
 	}
 }
+
+func TestSecretsInQueryString(t *testing.T) {
+	s := Secrets("postgres://u@h/db?password=qp-secret&sslmode=disable")
+	j := strings.Join(s, "|")
+	if !strings.Contains(j, "|qp-secret") {
+		t.Errorf("a ?password= value is not masked: %q", s)
+	}
+	if strings.Contains(j, "|qp-secret&") {
+		t.Errorf("the key=value match ran past &: %q", s)
+	}
+}
+
+func TestConnectionMustBeAName(t *testing.T) {
+	st := step(nil, nil)
+	st.SQL.Connection = conn // pasted in by hand
+	out, _ := Step(context.Background(), st, map[string]string{"who": "x"}, run.NewMasker(nil), fixed(twoRows, nil))
+	b, _ := json.Marshal(out)
+	if out.Status != run.Errored || strings.Contains(string(b), "hunter22") || strings.Contains(string(b), "db.example") {
+		t.Errorf("a connection string in sql.connection: %s", b)
+	}
+}
+
+func TestSecretColumnsHiddenInChecksAndCaptures(t *testing.T) {
+	st := step([]plan.Expect{
+		{Subject: "row", Row: intp(0), Column: "api_token", Op: "equals", Value: json.RawMessage(`"nope"`)},
+		{Subject: "column", Column: "api_token", Op: "contains", Value: json.RawMessage(`"nope"`)},
+		{Subject: "row", Row: intp(0), Op: "exists"},
+	}, nil)
+	mask := run.NewMasker(nil)
+	out, _ := Step(context.Background(), st, map[string]string{"db": conn, "who": "Kit"}, mask, fixed(twoRows, nil))
+	b, _ := json.Marshal(out)
+	if strings.Contains(string(b), "tok-secret") || strings.Contains(string(b), "tok-other") {
+		t.Errorf("a secret column shows in the checks: %s", b)
+	}
+	st = step([]plan.Expect{{Subject: "row_count", Op: "equals", Value: json.RawMessage(`2`)}},
+		[]plan.Capture{{Name: "copy", Subject: "row", Row: intp(0), Column: "api_token"}})
+	out, raw := Step(context.Background(), st, map[string]string{"db": conn, "who": "Kit"}, run.NewMasker(nil), fixed(twoRows, nil))
+	b, _ = json.Marshal(out)
+	if strings.Contains(string(b), "tok-secret") || raw["copy"] != "tok-secret" || !out.Captures[0].Masked {
+		t.Errorf("a capture from a secret column: %s, raw %v", b, raw)
+	}
+}

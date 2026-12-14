@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
 	"reflect"
 	"regexp"
 	"strings"
@@ -25,7 +26,10 @@ type Result struct {
 func Check(op string, want json.RawMessage, not bool, actual any) Result {
 	var e any
 	if len(want) > 0 {
-		if err := json.Unmarshal(want, &e); err != nil {
+		// Keep numbers exact: a bigint id must not round to a neighbour.
+		dec := json.NewDecoder(strings.NewReader(string(want)))
+		dec.UseNumber()
+		if err := dec.Decode(&e); err != nil {
 			return Result{Message: "the expected value is not JSON: " + err.Error()}
 		}
 	}
@@ -79,24 +83,25 @@ func holds(op string, e, a any) (bool, string) {
 	case "exists":
 		return a != nil, ""
 	case "count":
-		n, ok := number(e)
+		n, ok := exact(e)
 		arr, isArr := a.([]any)
-		return ok && isArr && float64(len(arr)) == n, ""
+		return ok && isArr && n.Cmp(new(big.Rat).SetInt64(int64(len(arr)))) == 0, ""
 	case "less_than", "greater_than", "at_least", "at_most":
-		x, ok1 := number(a)
-		y, ok2 := number(e)
+		x, ok1 := exact(a)
+		y, ok2 := exact(e)
 		if !ok1 || !ok2 {
 			return false, ""
 		}
+		c := x.Cmp(y)
 		switch op {
 		case "less_than":
-			return x < y, ""
+			return c < 0, ""
 		case "greater_than":
-			return x > y, ""
+			return c > 0, ""
 		case "at_least":
-			return x >= y, ""
+			return c >= 0, ""
 		}
-		return x <= y, ""
+		return c <= 0, ""
 	case "starts_with", "ends_with":
 		s, ok1 := a.(string)
 		p, ok2 := e.(string)
@@ -117,28 +122,86 @@ func holds(op string, e, a any) (bool, string) {
 }
 
 // Equal compares two JSON values the way jq does: numbers by value,
-// objects and arrays by their contents.
+// objects and arrays by their contents. Numbers compare exactly, so two
+// bigints that differ only past float64's precision are not equal.
 func Equal(a, b any) bool {
-	x, ok1 := number(a)
-	y, ok2 := number(b)
-	if ok1 && ok2 {
-		return x == y
-	}
-	return reflect.DeepEqual(Normal(a), Normal(b))
+	return equal(Normal(a), Normal(b))
 }
 
-// Normal turns a value into plain JSON types (float64, string, bool, nil,
-// []any, map[string]any) by a round trip through JSON.
+func equal(a, b any) bool {
+	x, ok1 := exact(a)
+	y, ok2 := exact(b)
+	if ok1 && ok2 {
+		return x.Cmp(y) == 0
+	}
+	switch av := a.(type) {
+	case []any:
+		bv, ok := b.([]any)
+		if !ok || len(av) != len(bv) {
+			return false
+		}
+		for i := range av {
+			if !equal(av[i], bv[i]) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		bv, ok := b.(map[string]any)
+		if !ok || len(av) != len(bv) {
+			return false
+		}
+		for k, v := range av {
+			w, ok := bv[k]
+			if !ok || !equal(v, w) {
+				return false
+			}
+		}
+		return true
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+// Normal turns a value into plain JSON types (json.Number, string, bool,
+// nil, []any, map[string]any) by a round trip through JSON.
 func Normal(v any) any {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return v
 	}
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.UseNumber()
 	var out any
-	if json.Unmarshal(b, &out) != nil {
+	if dec.Decode(&out) != nil {
 		return v
 	}
 	return out
+}
+
+// exact reads a number without losing precision.
+func exact(v any) (*big.Rat, bool) {
+	switch n := v.(type) {
+	case json.Number:
+		r, ok := new(big.Rat).SetString(n.String())
+		return r, ok
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return nil, false
+		}
+		return new(big.Rat).SetFloat64(n), true
+	case float32:
+		return exact(float64(n))
+	}
+	if f, ok := number(v); ok {
+		switch n := v.(type) {
+		case int64:
+			return new(big.Rat).SetInt64(n), true
+		case uint64:
+			return new(big.Rat).SetInt(new(big.Int).SetUint64(n)), true
+		}
+		return exact(f)
+	}
+	return nil, false
 }
 
 func number(v any) (float64, bool) {

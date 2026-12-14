@@ -24,6 +24,16 @@ func Postgres(ctx context.Context, conn, query string, params []any, write bool)
 		// pgx's message can quote the string; say only what is wrong.
 		return nil, errors.New("the connection string could not be read; check its form (postgres://user:password@host:port/db)")
 	}
+	// The extended protocol takes one statement per query, so a step can't
+	// end its read-only transaction with COMMIT and go on writing, even when
+	// the connection string asks for the simple protocol. Unnamed statements
+	// still work through pgbouncer.
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+	if !write {
+		// A second guard: the whole session is read-only, not just the
+		// transaction the query runs in.
+		cfg.RuntimeParams["default_transaction_read_only"] = "on"
+	}
 	c, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("could not connect to the database at %s:%d: %s", cfg.Host, cfg.Port, pgMessage(err))
@@ -114,27 +124,11 @@ func toJSON(v any) any {
 	switch x := v.(type) {
 	case nil, string, bool, float64:
 		return x
-	case int16, int32, int64, int, float32, int8, uint32, uint64:
-		var f float64
-		switch n := x.(type) {
-		case int16:
-			f = float64(n)
-		case int32:
-			f = float64(n)
-		case int64:
-			f = float64(n)
-		case int:
-			f = float64(n)
-		case float32:
-			f = float64(n)
-		case int8:
-			f = float64(n)
-		case uint32:
-			f = float64(n)
-		case uint64:
-			f = float64(n)
-		}
-		return f
+	case float32:
+		return float64(x)
+	case int8, int16, int32, int64, int, uint32, uint64:
+		// Kept exact: a bigint past 2^53 would round as a float64.
+		return json.Number(fmt.Sprint(x))
 	case time.Time:
 		return x.UTC().Format(time.RFC3339Nano)
 	case [16]byte: // uuid
@@ -156,11 +150,10 @@ func toJSON(v any) any {
 		e := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(abs(x.Exp))), nil)
 		if x.Exp >= 0 {
 			r.Mul(r, new(big.Rat).SetInt(e))
-		} else {
-			r.Quo(r, new(big.Rat).SetInt(e))
+			return json.Number(r.FloatString(0))
 		}
-		f, _ := r.Float64()
-		return f
+		r.Quo(r, new(big.Rat).SetInt(e))
+		return json.Number(r.FloatString(int(-x.Exp))) // exact, like the column
 	case netip.Prefix:
 		return x.String()
 	case netip.Addr:

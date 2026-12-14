@@ -94,23 +94,39 @@ func extractSQL(file string, src []string) ([]sqlStep, error) {
 		st := plan.Step{Kind: plan.KindSQL, SQL: body.SQL, Expect: body.Expect, Capture: body.Capture, Retry: body.Retry,
 			Source: &plan.Source{File: file, Line: i + 1}}
 		s := sqlStep{line: i, step: st}
-		// The name is the comment line just above the block, and the
-		// @step line is just above that.
+		// The name is the comment line above the block, and the @step line
+		// is above that. A hand edit may leave a blank or bare "#" line
+		// between them, so walk up over comments until a request line, an
+		// @scenario line or the @step itself.
 		first := i
-		k := i - 1
-		if k >= 0 {
+		nameAt, stepAt := -1, -1
+		for k := i - 1; k >= 0; k-- {
 			t := strings.TrimSpace(src[k])
-			if _, _, isMeta := parseMetaLine(t, k); !isMeta && strings.HasPrefix(t, "#") && strings.TrimSpace(strings.TrimPrefix(t, "#")) != "" {
-				s.step.Name = strings.TrimSpace(strings.TrimPrefix(t, "#"))
-				first = k
-				k--
+			if t != "" && !strings.HasPrefix(t, "#") {
+				break // part of a request
+			}
+			kind, m, isMeta := parseMetaLine(t, k)
+			if isMeta {
+				if kind == "step" {
+					s.meta, stepAt = &m, k
+				}
+				break
+			}
+			if text := strings.TrimSpace(strings.TrimPrefix(t, "#")); text != "" && nameAt < 0 {
+				nameAt = k
 			}
 		}
-		if k >= 0 {
-			if kind, m, ok := parseMetaLine(src[k], k); ok && kind == "step" {
-				s.meta = &m
-				first = k
+		switch {
+		case stepAt >= 0:
+			first = stepAt
+			if nameAt >= 0 {
+				s.step.Name = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(src[nameAt]), "#"))
 			}
+		case nameAt == i-1:
+			// No @step: only the line right above names it, so a
+			// scenario's title is never taken for a step's name.
+			s.step.Name = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(src[nameAt]), "#"))
+			first = nameAt
 		}
 		for x := first; x <= end; x++ {
 			src[x] = "#"

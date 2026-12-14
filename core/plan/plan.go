@@ -2,7 +2,10 @@
 // emit native test files from and to render as a plan page.
 package plan
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"regexp"
+)
 
 // Schema is the version string every Plan IR document carries.
 const Schema = "proofstack.plan/v1"
@@ -138,6 +141,10 @@ type Native struct {
 	Format string `json:"format"`
 	Code   string `json:"code"`
 }
+
+// ConnectionName is what SQL.Connection may hold: a var's name, never a
+// connection string.
+var ConnectionName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // SQL is a database query, usually run after an API call to prove what it
 // wrote. Connection names a var or an environment variable that holds the

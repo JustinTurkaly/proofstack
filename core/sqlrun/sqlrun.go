@@ -41,6 +41,10 @@ var ErrNoConnection = errors.New("no connection string")
 // environment variable of that name, then the name in capitals, then
 // PROOFSTACK_VAR_<name>.
 func Lookup(name string, vars map[string]string) (string, error) {
+	if !plan.ConnectionName.MatchString(name) {
+		// It may be a connection string pasted in by hand: never echo it.
+		return "", errors.New("sql.connection must name a var (letters, digits and _), not hold a connection string; put the string in that var")
+	}
 	if v := vars[name]; v != "" {
 		return v, nil
 	}
@@ -56,8 +60,17 @@ func Lookup(name string, vars map[string]string) (string, error) {
 // string and its password.
 func Secrets(conn string) []string {
 	out := []string{conn}
-	if u, err := url.Parse(conn); err == nil && u.User != nil {
-		if pw, ok := u.User.Password(); ok {
+	if u, err := url.Parse(conn); err == nil {
+		pws := []string{}
+		if u.User != nil {
+			if pw, ok := u.User.Password(); ok {
+				pws = append(pws, pw)
+			}
+		}
+		if pw := u.Query().Get("password"); pw != "" { // ?password=... form
+			pws = append(pws, pw)
+		}
+		for _, pw := range pws {
 			out = append(out, pw, url.QueryEscape(pw), url.PathEscape(pw))
 		}
 	}
@@ -88,7 +101,7 @@ func Driver(conn string) (string, error) {
 // Rows is what a query gave back.
 type Rows struct {
 	Columns []string
-	Values  [][]any // JSON-ready values: float64, string, bool, nil, []any, map[string]any
+	Values  [][]any // JSON-ready values: json.Number, float64, string, bool, nil, []any, map[string]any
 	// Affected is how many rows a write changed, for a write that returns
 	// no rows.
 	Affected int
@@ -154,6 +167,7 @@ func Step(ctx context.Context, st plan.Step, vars map[string]string, mask *run.M
 		if err != nil {
 			out.Status, out.Error = run.Errored, mask.Text(err.Error())
 		} else {
+			hideSecretColumns(rows, mask)
 			record(out.Query, rows, mask)
 			out.Status = run.Passed
 			for _, e := range st.Expect {
@@ -181,7 +195,7 @@ func Step(ctx context.Context, st plan.Step, vars map[string]string, mask *run.M
 	return out, captured
 }
 
-var rePassword = regexp.MustCompile(`(?i)\bpassword\s*=\s*('(?:[^'\\]|\\.)*'|\S+)`)
+var rePassword = regexp.MustCompile(`(?i)\bpassword\s*=\s*('(?:[^'\\]|\\.)*'|[^\s&]+)`)
 
 var reVar = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*\}\}`)
 
@@ -287,9 +301,15 @@ func Expect(e plan.Expect, rows *Rows, mask *run.Masker) run.ExpectResult {
 	if r.Passed {
 		res.Status = run.Passed
 	}
-	res.Message = r.Message
+	res.Message = mask.Text(r.Message)
 	if len(r.Actual) > 0 {
 		res.Actual = run.JSONValue(mask.Text(string(r.Actual)))
+		if secretWhere(e.Column, rows) && e.Op != "count" && e.Op != "is_empty" {
+			res.Actual = run.JSONValue(`"` + run.Masked + `"`)
+		}
+		if e.Subject == "row" && e.Column == "" {
+			res.Actual = hideSecretKeys(res.Actual)
+		}
 	}
 	if i := rowIndex(e.Row); e.Subject == "row" && i >= len(rows.Values) {
 		// No such row: say so rather than show a null the table never held.
@@ -332,10 +352,13 @@ func Capture(cs []plan.Capture, rows *Rows, mask *run.Masker) ([]run.Captured, m
 		}
 		s := Text(val)
 		raw[c.Name] = s
-		if run.SecretName(c.Name) {
+		if run.SecretName(c.Name) || secretWhere(c.Column, rows) {
 			mask.Add(s)
 		}
 		v, masked := mask.Value(c.Name, s)
+		if secretWhere(c.Column, rows) {
+			v, masked = run.Masked, true
+		}
 		out = append(out, run.Captured{Name: c.Name, Value: v, Masked: masked})
 	}
 	return out, raw, nil
@@ -382,6 +405,58 @@ func record(q *run.Query, rows *Rows, mask *run.Masker) {
 		}
 		q.Rows = append(q.Rows, cells)
 	}
+}
+
+// hideSecretColumns adds the values of every column named like a secret
+// to the mask, so they are hidden wherever a check or capture shows them.
+func hideSecretColumns(rows *Rows, mask *run.Masker) {
+	for k, c := range rows.Columns {
+		if !run.SecretName(c) {
+			continue
+		}
+		for _, r := range rows.Values {
+			// Strings only: masking a number or true everywhere in the
+			// report would hide unrelated values and break its JSON.
+			if k < len(r) {
+				if v, ok := r[k].(string); ok {
+					mask.Add(v)
+				}
+			}
+		}
+	}
+}
+
+// hideSecretKeys masks the values of secret-named keys in a whole row.
+func hideSecretKeys(raw json.RawMessage) json.RawMessage {
+	var obj map[string]any
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.UseNumber() // keep bigints exact
+	if dec.Decode(&obj) != nil {
+		return raw
+	}
+	changed := false
+	for k, v := range obj {
+		if run.SecretName(k) && v != nil {
+			obj[k], changed = run.Masked, true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return raw
+	}
+	return b
+}
+
+// secretWhere says whether a check or capture reads a column named like
+// a secret, or a whole row that holds one.
+func secretWhere(column string, rows *Rows) bool {
+	if column != "" {
+		return run.SecretName(column)
+	}
+	return false
 }
 
 func indexOf(xs []string, x string) int {

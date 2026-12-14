@@ -279,19 +279,15 @@ func fill(s *run.Step, st plan.Step, l line, mask *run.Masker) {
 // sqlrun.Interleave).
 func runWithSQL(ctx context.Context, dir string, p *plan.Plan, vars []plan.RunVar, opts RunOptions) (*FolderRun, error) {
 	exit := 0
-	var stderr []string
-	seg := func(ctx context.Context, sub string, v map[string]string) (*run.Report, map[string]string, error) {
+	seg := func(ctx context.Context, sub string, v map[string]string) (*run.Report, map[string]string, string, error) {
 		res, err := Run(ctx, sub, RunOptions{Vars: v, Commit: opts.Commit, MaxBody: opts.MaxBody})
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		exit = max(exit, res.Exit)
-		if s := strings.TrimSpace(res.Stderr); s != "" {
-			stderr = append(stderr, s)
-		}
-		return res.Report, res.Captures, nil
+		return res.Report, res.Captures, res.Stderr, nil
 	}
-	r, e, err := sqlrun.Interleave(ctx, sqlrun.Folder{
+	r, e, stderr, err := sqlrun.Interleave(ctx, sqlrun.Folder{
 		Dir: dir, Plan: p, Format: "curl", Emit: Emit, Run: seg, Vars: vars, Commit: opts.Commit,
 	})
 	if err != nil {
@@ -301,5 +297,5 @@ func runWithSQL(ctx context.Context, dir string, p *plan.Plan, vars []plan.RunVa
 	if exit == 0 && r.Status != run.Passed {
 		exit = 1
 	}
-	return &FolderRun{Report: r, Plan: p, Exit: exit, Stderr: strings.Join(stderr, "\n")}, nil
+	return &FolderRun{Report: r, Plan: p, Exit: exit, Stderr: stderr}, nil
 }
