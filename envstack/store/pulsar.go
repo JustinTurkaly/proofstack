@@ -16,6 +16,7 @@ import (
 type pulsarStore struct {
 	name, admin string
 	topic       string // tenant/namespace/topic
+	path        string // the topic with each part escaped, for URLs
 }
 
 func (s *pulsarStore) Name() string { return s.name }
@@ -45,10 +46,15 @@ func openPulsar(c Component, name, path string) (Store, error) {
 	topic := path
 	if strings.Count(path, "/") == 0 {
 		topic = "public/default/" + path
-	} else if strings.Count(path, "/") != 2 {
+	}
+	parts := strings.Split(topic, "/")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
 		return nil, &NotFoundError{Name: name, Why: "a Pulsar topic is TOPIC, in public/default, or TENANT/NAMESPACE/TOPIC"}
 	}
-	return &pulsarStore{name: name, admin: admin, topic: topic}, nil
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return &pulsarStore{name: name, admin: admin, topic: topic, path: strings.Join(parts, "/")}, nil
 }
 
 // pulsarTopics lists the persistent topics of every tenant but Pulsar's
@@ -117,7 +123,7 @@ func (s *pulsarStore) Insert(ctx context.Context, rec Record) (Record, error) {
 		return nil, &RefusedError{Store: s.name, Err: errors.New(`a Pulsar record needs "value"`)}
 	}
 	msg := map[string]any{"payload": scalar(rec["value"])}
-	if k, ok := rec["key"]; ok {
+	if k := rec["key"]; k != nil {
 		msg["key"] = scalar(k)
 	}
 	if p, ok := rec["properties"].(map[string]any); ok {
@@ -129,14 +135,14 @@ func (s *pulsarStore) Insert(ctx context.Context, rec Record) (Record, error) {
 	} else if rec["properties"] != nil {
 		return nil, &RefusedError{Store: s.name, Err: errors.New(`"properties" must be an object`)}
 	}
-	status, body, err := s.adminCall(ctx, http.MethodPut, "/admin/v2/persistent/"+s.topic, nil)
+	status, body, err := s.adminCall(ctx, http.MethodPut, "/admin/v2/persistent/"+s.path, nil)
 	if err != nil {
 		return nil, err
 	}
 	if status >= 300 && status != http.StatusConflict {
-		return nil, &RefusedError{Store: s.name, Err: fmt.Errorf("making topic %s answered %d: %s", s.topic, status, show(body))}
+		return nil, s.statusErr(fmt.Sprintf("making topic %s", s.topic), status, body)
 	}
-	status, body, err = s.adminCall(ctx, http.MethodPost, "/topics/persistent/"+s.topic,
+	status, body, err = s.adminCall(ctx, http.MethodPost, "/topics/persistent/"+s.path,
 		map[string]any{"producerName": "envstack", "messages": []any{msg}})
 	if err != nil {
 		return nil, err
@@ -148,22 +154,38 @@ func (s *pulsarStore) Insert(ctx context.Context, rec Record) (Record, error) {
 			ErrorMsg  string `json:"errorMsg"`
 		} `json:"messagePublishResults"`
 	}
+	if status >= 300 {
+		return nil, s.statusErr("publishing", status, body)
+	}
 	b, _ := json.Marshal(body)
-	if status >= 300 || json.Unmarshal(b, &res) != nil || len(res.Results) != 1 || res.Results[0].ErrorCode != 0 {
+	if json.Unmarshal(b, &res) != nil || len(res.Results) != 1 || res.Results[0].ErrorCode != 0 {
 		return nil, &RefusedError{Store: s.name, Err: fmt.Errorf("publishing answered %d: %s", status, show(body))}
 	}
 	out := Record{"message_id": res.Results[0].MessageID, "topic": s.topic, "value": rec["value"]}
-	if k, ok := rec["key"]; ok {
+	if k := rec["key"]; k != nil {
 		out["key"] = k
 	}
-	if p, ok := rec["properties"]; ok {
+	if p := rec["properties"]; p != nil {
 		out["properties"] = p
 	}
 	return out, nil
 }
 
+// statusErr sorts a broker's answer: a missing tenant or namespace is
+// not found, a broker error is unreachable, anything else a refusal.
+func (s *pulsarStore) statusErr(what string, status int, body any) error {
+	err := fmt.Errorf("%s answered %d: %s", what, status, show(body))
+	switch {
+	case status == http.StatusNotFound:
+		return &NotFoundError{Name: s.name, Why: err.Error()}
+	case status >= 500:
+		return &UnreachableError{Store: s.name, Err: err}
+	}
+	return &RefusedError{Store: s.name, Err: err}
+}
+
 func (s *pulsarStore) subscriptions(ctx context.Context) ([]string, bool, error) {
-	status, body, err := s.adminCall(ctx, http.MethodGet, "/admin/v2/persistent/"+s.topic+"/subscriptions", nil)
+	status, body, err := s.adminCall(ctx, http.MethodGet, "/admin/v2/persistent/"+s.path+"/subscriptions", nil)
 	if err != nil {
 		return nil, false, err
 	}
@@ -192,7 +214,7 @@ func (s *pulsarStore) Clear(ctx context.Context) error {
 	}
 	for _, sub := range subs {
 		status, body, err := s.adminCall(ctx, http.MethodPost,
-			"/admin/v2/persistent/"+s.topic+"/subscription/"+url.PathEscape(sub)+"/skip_all", nil)
+			"/admin/v2/persistent/"+s.path+"/subscription/"+url.PathEscape(sub)+"/skip_all", nil)
 		if err != nil {
 			return err
 		}
@@ -200,7 +222,7 @@ func (s *pulsarStore) Clear(ctx context.Context) error {
 			return fmt.Errorf("skipping subscription %s answered %d: %s", sub, status, show(body))
 		}
 	}
-	status, body, err := s.adminCall(ctx, http.MethodDelete, "/admin/v2/persistent/"+s.topic+"/truncate", nil)
+	status, body, err := s.adminCall(ctx, http.MethodDelete, "/admin/v2/persistent/"+s.path+"/truncate", nil)
 	if err != nil {
 		return err
 	}
@@ -221,7 +243,7 @@ func (s *pulsarStore) Schema(ctx context.Context) (*Schema, error) {
 		return nil, &NotFoundError{Name: s.name, Why: "the broker has no topic " + s.topic + " yet; envstack data insert makes it"}
 	}
 	sc := &Schema{Store: s.name, Kind: "pulsar", Key: []string{"key"}, Fields: []*Field{}, References: []*Ref{}}
-	status, body, err := s.adminCall(ctx, http.MethodGet, "/admin/v2/schemas/"+s.topic+"/schema", nil)
+	status, body, err := s.adminCall(ctx, http.MethodGet, "/admin/v2/schemas/"+s.path+"/schema", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +269,7 @@ func (s *pulsarStore) Schema(ctx context.Context) (*Schema, error) {
 		sc.Fields = append(sc.Fields, &Field{Name: "value", Type: typ})
 	}
 	backlog := []string{}
-	_, st, err := s.adminCall(ctx, http.MethodGet, "/admin/v2/persistent/"+s.topic+"/stats", nil)
+	_, st, err := s.adminCall(ctx, http.MethodGet, "/admin/v2/persistent/"+s.path+"/stats", nil)
 	if err != nil {
 		return nil, err
 	}

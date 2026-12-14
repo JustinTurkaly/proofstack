@@ -61,18 +61,19 @@ func (s *aeroStore) dial() (*aero.Client, error) {
 
 // aeroErr tells a refused write from a server that can't be reached.
 func aeroErr(store string, err aero.Error) error {
-	// The first error in the chain is what the server said; later ones
-	// can be retries that ran out of connections.
-	var first *aero.AerospikeError
-	if errors.As(err, &first) && first.ResultCode > 0 {
-		msg, _, _ := strings.Cut(first.Error(), "\n")
-		return &RefusedError{Store: store, Err: errors.New(msg)}
+	// The outermost error is the last answer; earlier ones in the chain
+	// can be retries that ran out of connections, so only it decides.
+	var top *aero.AerospikeError
+	if !errors.As(err, &top) {
+		return &RefusedError{Store: store, Err: err}
 	}
-	if err.Matches(types.TIMEOUT, types.NETWORK_ERROR, types.INVALID_NODE_ERROR, types.SERVER_NOT_AVAILABLE,
-		types.NO_AVAILABLE_CONNECTIONS_TO_NODE, types.MAX_RETRIES_EXCEEDED) {
+	switch top.ResultCode {
+	case types.TIMEOUT, types.NETWORK_ERROR, types.INVALID_NODE_ERROR, types.SERVER_NOT_AVAILABLE,
+		types.NO_AVAILABLE_CONNECTIONS_TO_NODE, types.MAX_RETRIES_EXCEEDED:
 		return &UnreachableError{Store: store, Err: err}
 	}
-	return &RefusedError{Store: store, Err: err}
+	msg, _, _ := strings.Cut(top.Error(), "\n")
+	return &RefusedError{Store: store, Err: errors.New(msg)}
 }
 
 // aeroSets lists the sets with records ever written, as ns.set.
@@ -202,10 +203,14 @@ func (s *aeroStore) Insert(_ context.Context, rec Record) (Record, error) {
 	wp.SendKey = true
 	if t := rec["ttl_s"]; t != nil {
 		n, ok := toInt(t)
-		if !ok || n <= 0 || n > 1<<31 {
-			return nil, &RefusedError{Store: s.name, Err: errors.New("ttl_s must be a whole number of seconds above 0")}
+		switch {
+		case ok && n == -1:
+			wp.Expiration = aero.TTLDontExpire
+		case !ok || n <= 0 || n > 1<<31:
+			return nil, &RefusedError{Store: s.name, Err: errors.New("ttl_s must be a whole number of seconds above 0, or -1 for never")}
+		default:
+			wp.Expiration = uint32(n)
 		}
-		wp.Expiration = uint32(n)
 	}
 	if aerr := cl.Put(wp, key, bm); aerr != nil {
 		return nil, aeroErr(s.name, aerr)
@@ -218,7 +223,11 @@ func (s *aeroStore) Insert(_ context.Context, rec Record) (Record, error) {
 	for k, v := range got.Bins {
 		out[k] = jsonValue(v)
 	}
-	return Record{"key": rec["key"], "bins": out, "ttl_s": got.Expiration, "generation": got.Generation}, nil
+	ttl := int64(got.Expiration)
+	if got.Expiration == aero.TTLDontExpire {
+		ttl = -1
+	}
+	return Record{"key": rec["key"], "bins": out, "ttl_s": ttl, "generation": got.Generation}, nil
 }
 
 // Clear truncates the set.
@@ -228,8 +237,9 @@ func (s *aeroStore) Clear(context.Context) error {
 		return err
 	}
 	defer cl.Close()
-	now := time.Now()
-	if aerr := cl.Truncate(nil, s.ns, s.set, &now); aerr != nil {
+	// No cut-off time: the server's own clock decides, since the host's
+	// can run ahead of the container's.
+	if aerr := cl.Truncate(nil, s.ns, s.set, nil); aerr != nil {
 		return aeroErr(s.name, aerr)
 	}
 	return nil
@@ -248,6 +258,7 @@ func (s *aeroStore) Schema(context.Context) (*Schema, error) {
 	if aerr != nil {
 		return nil, aeroErr(s.name, aerr)
 	}
+	defer rs.Close()
 	types := map[string]map[string]bool{}
 	n := 0
 	for r := range rs.Results() {

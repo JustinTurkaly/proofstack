@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	aero "github.com/aerospike/aerospike-client-go/v8"
@@ -75,6 +75,9 @@ func write(ctx context.Context, id int64, item string) error {
 		return fmt.Errorf("rates: %w", err)
 	}
 	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("rates: %d", res.StatusCode)
+	}
 	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		return err
@@ -104,15 +107,26 @@ func write(ctx context.Context, id int64, item string) error {
 	if res, err := http.DefaultClient.Do(req); err == nil {
 		res.Body.Close()
 	}
-	body := fmt.Sprintf(`{"producerName":"kitchen","messages":[{"payload":%q,"key":"%d"}]}`, item, id)
-	res, err = http.Post(os.Getenv("PULSAR_HTTP")+"/topics/persistent/public/default/orders", "application/json", strings.NewReader(body))
+	body, _ := json.Marshal(map[string]any{"producerName": "kitchen",
+		"messages": []any{map[string]any{"payload": item, "key": strconv.FormatInt(id, 10)}}})
+	res, err = http.Post(os.Getenv("PULSAR_HTTP")+"/topics/persistent/public/default/orders", "application/json", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
 	if res.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(res.Body)
 		return fmt.Errorf("pulsar: %d %s", res.StatusCode, b)
+	}
+	// The broker answers 200 even when a message fails; each result says.
+	var out struct {
+		Results []struct {
+			ErrorCode int    `json:"errorCode"`
+			ErrorMsg  string `json:"errorMsg"`
+		} `json:"messagePublishResults"`
+	}
+	if err := json.Unmarshal(b, &out); err != nil || len(out.Results) != 1 || out.Results[0].ErrorCode != 0 {
+		return fmt.Errorf("pulsar: %s", b)
 	}
 	return nil
 }
