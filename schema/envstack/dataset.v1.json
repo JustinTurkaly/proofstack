@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JustinTurkaly/proofstack/schema/envstack/dataset.v1.json",
+  "title": "Envstack datasets file",
+  "description": "A file in envstack/datasets/: each key names a dataset, a scene made from factories that tests and agents load by name.",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]*$",
+    "x-fix": "name datasets with lower case letters, digits and _, starting with a letter"
+  },
+  "additionalProperties": { "$ref": "#/$defs/dataset" },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "x-fix": "use lower case letters, digits and _, starting with a letter"
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": { "type": "string", "description": "What the scene holds, for people and agents." },
+        "include": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/name" },
+          "description": "Other datasets to load first. This dataset can use their records by name."
+        },
+        "make": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "x-fix": "name records with lower case letters, digits and _, starting with a letter"
+          },
+          "additionalProperties": { "$ref": "#/$defs/entry" },
+          "description": "The records to make, in order, each kept by its name so later values can use ${NAME.FIELD}."
+        },
+        "outputs": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+          },
+          "additionalProperties": { "type": "string" },
+          "description": "Values for the instance's vars file, such as ${acme.id}; a Proofstack plan uses them as {{NAME}}."
+        }
+      }
+    },
+    "entry": {
+      "description": "A factory, as advertiser or campaign:synced,paused; or a map with the factory as a key and its traits as the value ({campaign: [synced]}), field values to set, and count.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*(,[a-z][a-z0-9_]*)*)?$",
+          "x-fix": "name a factory, with traits after a colon: campaign:synced,paused"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "count": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "How many to make. They are kept as NAME_1, NAME_2 and on." }
+          }
+        }
+      ]
+    }
+  }
+}

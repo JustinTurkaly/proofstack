@@ -149,6 +149,9 @@ func (a *app) down(args []string) error {
 		if err := t.inst.Remove(recordsFile); err != nil {
 			return err
 		}
+		if err := t.inst.Remove(datasetFile); err != nil {
+			return err
+		}
 	}
 	return a.result(doc, func(w io.Writer) {
 		fmt.Fprintf(w, "Instance %s is down: %s stopped, Compose project %s.", *name, plural(len(doc.Stopped), "service"), doc.Compose)

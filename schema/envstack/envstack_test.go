@@ -89,7 +89,7 @@ func TestReportMistakes(t *testing.T) {
 }
 
 func TestUnknownSchema(t *testing.T) {
-	if _, err := Raw("dataset"); err == nil {
+	if _, err := Raw("nothing"); err == nil {
 		t.Fatal("want an error for a schema that doesn't exist yet")
 	}
 }

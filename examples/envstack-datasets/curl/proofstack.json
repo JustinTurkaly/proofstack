@@ -1,0 +1,5 @@
+{
+  "title": "Envstack datasets load named scenes",
+  "ticket": "HONEY-207",
+  "spec": "examples/envstack-datasets/spec.md"
+}

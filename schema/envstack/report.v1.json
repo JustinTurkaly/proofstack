@@ -28,6 +28,10 @@
       "type": "string",
       "description": "The service envstack restart started again, on a report from restart."
     },
+    "dataset": {
+      "type": "string",
+      "description": "The dataset up loaded, from data.default in the stack file, on a report from up."
+    },
     "reset": {
       "type": "object",
       "description": "What reset, data snapshot or data restore did to each store, or what up did when it saved the reset point.",

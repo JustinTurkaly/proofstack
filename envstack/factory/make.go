@@ -26,6 +26,8 @@ type Written struct {
 	Factory string       `json:"factory"`
 	Trait   string       `json:"trait,omitempty"`
 	Record  store.Record `json:"record"`
+	// Sent is the record as it was sent, which writing it again takes.
+	Sent store.Record `json:"-"`
 }
 
 // State is what outlasts one load in an instance: the records kept by
@@ -175,7 +177,7 @@ func (m *Maker) Make(ctx context.Context, factory string, traits []string, set m
 			return &MakeError{Factory: factory, Trait: s.prov[field], Field: field, Store: f.Store, Err: err}
 		})
 		if err == nil {
-			m.Written = append(m.Written, Written{Store: f.Store, Factory: factory, Record: rec})
+			m.Written = append(m.Written, Written{Store: f.Store, Factory: factory, Record: rec, Sent: out})
 			rec = merge(out, rec)
 		}
 	}
@@ -312,9 +314,16 @@ func (m *Maker) also(ctx context.Context, factory, trait string, n int, a *Also,
 		if err != nil {
 			return err
 		}
-		m.Written = append(m.Written, Written{Store: a.Store, Factory: factory, Trait: trait, Record: got})
+		m.Written = append(m.Written, Written{Store: a.Store, Factory: factory, Trait: trait, Record: got, Sent: v.(map[string]any)})
 	}
 	return nil
+}
+
+// Expand makes a value outside any factory, as a dataset's outputs are:
+// ${NAME.FIELD} names a record kept by name.
+func (m *Maker) Expand(ctx context.Context, v any) (any, error) {
+	s := &scope{m: m, ctx: ctx, f: &Factory{Name: "the dataset"}, self: map[string]any{}}
+	return s.eval("", v)
 }
 
 // scope is where a value is made: the factory's fields, made lazily so

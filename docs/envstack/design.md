@@ -767,7 +767,7 @@ Settled while building reset points (HONEY-199):
 - Postgres: each user database is copied to `<db>__es_<point>` inside the same server with `CREATE DATABASE ... TEMPLATE`, so a restore is a file copy that takes well under a second for test-sized data. Connections to the database are refused and the open ones closed for the copy; the report counts them. The copies refuse connections, live in the same volume, and go when `down` removes the volumes. Names must fit Postgres's 63 bytes, so point names are 21 characters at most.
 - Redis: each key is saved with `DUMP` and its TTL to `.envstack/<instance>/points/<point>/`, and restored with `FLUSHDB` and `RESTORE ... REPLACE`.
 - WireMock mocks go back to their mapping files and lose their request log on restore.
-- Aerospike and Pulsar are listed as `not_reset` until datasets (M5) give them a way to load.
+- Aerospike and Pulsar are listed as `not_reset` when nothing loaded them; a point saved by `up` or `data load` puts back the records a dataset wrote (HONEY-207).
 - `reset`, `data snapshot` and `data restore` write the health report with a `reset` section, check every service and surface again, and restart nothing. A service has to open a new connection when its old one was closed; a pool does this by itself.
 - `down` without `--keep-data` forgets the points. `--keep-data` only keeps Postgres data in a named volume: an anonymous volume is replaced on the next `up`.
 
@@ -785,7 +785,7 @@ Settled while building store adapters, part 2 (HONEY-205, HONEY-197):
 
 - An Aerospike store is one set, named `<dependency>.<namespace>.<set>`. A record is `{key, bins, ttl_s}`, where `ttl_s: -1` means never expire; the key is sent with the record, and the record is read back so its bins, time to live and generation show. Lists and maps go in as Aerospike lists and maps. The schema is the bins seen in up to 100 sampled records. Clear truncates the set by the server's own clock. The Go client is pinned at v8.2.0.
 - A Pulsar store is one topic, named `<dependency>.<topic>` (`public/default`) or `<dependency>.<tenant>/<namespace>/<topic>`. It goes through the admin REST port, so no Pulsar client library is needed. A record is `{value, key, properties}`; insert makes the topic if it's missing and returns the message id. Clear skips every subscription's backlog, then truncates the topic. The schema comes from the topic's registered schema, with each subscription's backlog in the note. Topic names are escaped in every URL; a broker 404 is not found and a 5xx is unreachable.
-- Reset points don't snapshot Aerospike or Pulsar yet; `envstack reset` reports them as `not_reset` until datasets (HONEY-207) can load them again.
+- Reset points don't snapshot Aerospike or Pulsar; since HONEY-207 a point keeps the records a dataset wrote to them and writes those again after clearing.
 - The kitchen-sink example runs one of every store with two Go services, and its surface check writes an order through one service and reads it back from every store through the other. CI takes it down after the plan, and on a failure shows and uploads its report and log tails.
 
 Settled while building factories (HONEY-206):
@@ -796,7 +796,17 @@ Settled while building factories (HONEY-206):
 - A field whose name starts with `_` is a helper: other fields can use it, but it isn't written.
 - Fields are made lazily, in sorted order, so `${self.F}` and a bare `${F}` both work whatever order they are written in. A string that is exactly one `${...}` keeps the value's type; `$${` writes a literal `${`.
 - Generators are `uuid`, `now`, `today`, `one_of`, `fake`, `int`, `ref` (`factory` or `factory:trait,trait`, with an optional `field`) and `fn`. A `--set` value replaces the generator, so a set `advertiser_id` makes no advertiser.
-- The instance keeps factory state (each factory's sequence, the records named with `--as`, and a load count) in `.envstack/<instance>/factory-state.json`. Reset, restore and `down` without `--keep-data` clear it. The same seed from the same state makes the same records; a seeded run fixes now to the start of today in UTC unless `--now` says otherwise.
+- The instance keeps factory state (each factory's sequence, the records named with `--as`, and a load count) in `.envstack/<instance>/factory-state.json`. Reset and restore put back the state saved with the point (none for an older point); `down` without `--keep-data` clears it. The same seed from the same state makes the same records; a seeded run fixes now to the start of today in UTC unless `--now` says otherwise.
 - A refusal names the factory, the trait or caller that set the field, and the field the store blamed.
 - `via: api` writes through a host service's HTTP store; its captures override the fields it returns.
 - Writing a dataset's records out as plan variables is left to datasets (HONEY-207).
+
+Settled while building datasets (HONEY-207):
+
+- The package is `envstack/dataset`. Datasets live in `envstack/datasets/*.yaml`, each checked against `envstack schema dataset`. A dataset has `description`, `include`, `make` and `outputs`. A `make` entry is `factory`, `factory:trait,trait`, or `{factory: [traits], FIELD: VALUE, count: N}`; entries are made in the order written, after every included dataset, and a counted entry makes `NAME_1` to `NAME_N`.
+- Every dataset in the folder is checked on every load, so a broken file stops all of them. Two datasets in one load that make the same record name are refused with both names, as is an include cycle.
+- `envstack data datasets` lists them without an instance. `envstack data load NAME [--seed N] [--now TIME]` goes back to point `base` (the data `up` started with), makes the records, saves point `reset`, writes the outputs into `vars.env` after the stack's own, and prints every record's key. A factory's `key` names the field that is its key (default `id`).
+- `up` saves point `base` beside `reset`. On an older instance the first load saves it. Where the stack file sets `data.default`, an `up` that starts from empty data loads it and reports it as `dataset`; a dataset that fails only warns.
+- A point keeps the factory state, so `reset` puts sequences and named records back as they were after the load. `data clear` leaves it alone.
+- Aerospike and Pulsar can't be copied, so the point keeps the records the load wrote to them (`records.json`). On reset, envstack clears every store of that dependency and writes them again, and reports the store as `restored`. Clearing a Pulsar topic moves each subscription past what was there, so a subscriber sees only the dataset's messages; a reader starting from the earliest message still sees older ones.
+- `down` without `--keep-data` forgets the loaded dataset with the points.

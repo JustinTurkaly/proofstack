@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"time"
 
 	"github.com/JustinTurkaly/proofstack/envstack/health"
@@ -47,6 +46,15 @@ func (s *starter) savePoint(ctx context.Context, real *stackfile.Plan) bool {
 	if r.Failed() {
 		s.warn("", "the reset point wasn't saved, so envstack reset won't work yet",
 			"fix what the reset section says, then run envstack data snapshot reset")
+	} else {
+		// The same data is the base a dataset load starts from. Both
+		// points clear Aerospike and Pulsar on a restore.
+		if b, err := points.Save(ctx, dir, basePoint, storesOf(real)); err != nil || b.Failed() {
+			s.warn("", "couldn't save the base point, so the first envstack data load saves the data as it is then", "")
+		} else {
+			_ = savePointExtras(s.inst, basePoint, true)
+		}
+		_ = savePointExtras(s.inst, points.Default, true)
 	}
 	for _, st := range r.Stores {
 		if st.ClosedConnections > 0 {
@@ -75,12 +83,16 @@ func (a *app) data(args []string) error {
 		return a.makeCmd(rest)
 	case "factories":
 		return a.factoriesCmd(rest)
-	case "load", "infer", "lint":
-		ticket := map[string]string{"load": "HONEY-207 (datasets)", "infer": "HONEY-208 (infer and lint)", "lint": "HONEY-208 (infer and lint)"}[sub]
+	case "load":
+		return a.loadCmd(rest)
+	case "datasets":
+		return a.datasetsCmd(rest)
+	case "infer", "lint":
+		ticket := "HONEY-208 (infer and lint)"
 		return &cliError{Code: exitBadInput, Message: "envstack data " + sub + " isn't built yet; it comes in " + ticket,
 			Fix: "for now envstack data make FACTORY makes records one factory at a time"}
 	default:
-		return badInput("run envstack data stores, schema, insert, clear, factories, make, snapshot or restore", "unknown data subcommand %q", sub)
+		return badInput("run envstack data stores, schema, insert, clear, factories, make, datasets, load, snapshot or restore", "unknown data subcommand %q", sub)
 	}
 	var name string
 	var flagsOnly []string
@@ -141,9 +153,19 @@ func (a *app) point(cmd, action, name string, args []string) error {
 		if err != nil {
 			return err
 		}
-		if action == "restore" {
-			// Records made with data make --as may be gone now.
-			_ = os.Remove(s.inst.Path(recordsFile))
+		if err == nil && action == "restore" {
+			err = rewriteStores(ctx, components(c.real), s.inst.Path(), name, r)
+			if err == nil {
+				// The records kept by name are the point's, not the ones
+				// made since.
+				err = restoreState(s.inst, name)
+			}
+		}
+		if err == nil && action == "snapshot" && !r.Failed() {
+			err = savePointExtras(s.inst, name, false)
+		}
+		if err != nil {
+			return err
 		}
 		s.report.Reset = r
 	} else {

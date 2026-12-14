@@ -159,7 +159,8 @@ Works now:
   envstack restart NAME              build and start one host service again, then check it
                                      and every surface
   envstack reset                     put every store back to the reset point that up saved
-                                     once the stack was healthy, then check it all again,
+                                     once the stack was healthy, or the last data load
+                                     saved, then check it all again,
                                      restarting nothing
   envstack data snapshot NAME        save the stores as point NAME
   envstack data restore NAME         put the stores back to point NAME, then check it all
@@ -174,6 +175,11 @@ Works now:
                                      make records from a factory, its refs and also records;
                                      --as keeps it for ${NAME.FIELD}; the same seed makes
                                      the same records
+  envstack data datasets             list the datasets in envstack/datasets/*.yaml
+  envstack data load NAME [--seed N] [--now TIME]
+                                     go back to the data up started with, load the dataset
+                                     and its includes, save it as the reset point, and add
+                                     its outputs to the vars file
   envstack logs NAME [--tail N]      one part's last log lines, container or host service
   envstack env [--format dotenv|json|shell]
                                      the healthy instance's outputs, for Proofstack or a shell
@@ -184,7 +190,7 @@ Works now:
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
-  M5  data load (HONEY-207), data infer|lint (HONEY-208)
+  M5  data infer|lint (HONEY-208)
   M6  ensure
   M7  compose write|eject
   M8  init, lint, mcp
