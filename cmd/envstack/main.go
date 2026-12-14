@@ -12,11 +12,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 	"io"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/JustinTurkaly/proofstack/core/term"
+	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 )
 
 // Exit codes, the same as Proofstack's.
@@ -33,6 +35,7 @@ type app struct {
 	out  io.Writer // the answer: one JSON document with --json
 	log  io.Writer // progress and anything else, never JSON
 	json bool
+	live *term.Live // progress on log: spinners on a terminal, plain lines otherwise
 }
 
 func cli(args []string, stdout, stderr io.Writer) int {
@@ -43,7 +46,11 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	if bad != "" {
 		err = badInput("use --json, or --json=false", "%s: --json takes true or false", bad)
 	} else {
+		a.live = term.NewLive(stderr, "envstack: ", !a.json)
 		err = a.dispatch(args)
+	}
+	if a.live != nil {
+		a.live.Stop(err == nil)
 	}
 	if err == nil {
 		return exitOK
@@ -55,10 +62,7 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	if a.json {
 		_ = a.writeJSON(map[string]any{"error": e})
 	} else {
-		fmt.Fprintf(stderr, "envstack: %s\n", e.Message)
-		if e.Fix != "" {
-			fmt.Fprintf(stderr, "  fix: %s\n", e.Fix)
-		}
+		term.For(stderr).Error(stderr, "envstack", e.Message, e.Fix)
 		for _, p := range e.Problems {
 			fmt.Fprintf(stderr, "  %s\n", p)
 		}
@@ -232,6 +236,9 @@ func takeJSONFlag(args []string) (rest []string, on bool, bad string) {
 
 // result prints doc as JSON in --json mode and calls human otherwise.
 func (a *app) result(doc any, human func(w io.Writer)) error {
+	if a.live != nil {
+		a.live.Stop(true)
+	}
 	if a.json {
 		return a.writeJSON(doc)
 	}

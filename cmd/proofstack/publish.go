@@ -12,6 +12,7 @@ import (
 
 	"github.com/JustinTurkaly/proofstack/core/publish"
 	"github.com/JustinTurkaly/proofstack/core/render"
+	"github.com/JustinTurkaly/proofstack/core/term"
 )
 
 // publishPage is where one page went, as publish --json reports it.
@@ -114,13 +115,14 @@ func (a *app) publish(args []string) error {
 	}
 	index := link(key + "/index.html")
 	return a.result(map[string]any{"ticket": key, "site": *site, "index": index, "pages": out}, func(w io.Writer) {
+		st := term.For(w)
 		for _, p := range out {
-			state := "published"
+			state, mark := "published", st.Mark("done")
 			if !p.New {
-				state = "already published"
+				state, mark = "already published", st.Mark("skipped")
 			}
-			fmt.Fprintf(w, "%s %s: %s\n  latest %s: %s\n", state, p.Source, p.URL, p.Kind, p.LatestURL)
+			fmt.Fprintf(w, "%s%s %s: %s\n  %s: %s\n", mark, state, p.Source, st.Blue(p.URL), st.Dim("latest "+p.Kind), st.Blue(p.LatestURL))
 		}
-		fmt.Fprintf(w, "index for %s: %s\n", key, index)
+		fmt.Fprintf(w, "index for %s: %s\n", st.Bold(key), st.Blue(index))
 	})
 }

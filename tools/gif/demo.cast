@@ -1,30 +1,84 @@
 # 1. requirements, from the conversation (EARS)
 $ proofstack spec read spec.md
-Sync campaigns to a partner ad API: 3 requirements, 3 scenarios
-  REQ-1    event       When a sync is requested for a valid campaign, the API shall push it to the partner as an ACTIVE campaign.
-  REQ-2    unwanted    If a sync is requested with a daily budget of zero or less, then the API shall reject it with 422 and name the field.
-  REQ-3    unwanted    If the partner answers 429, then the API shall retry until the push succeeds.
+#raw "\x1b[1mSync campaigns to a partner ad API\x1b[0m: 3 requirements, 3 scenarios\n  \x1b[38;5;183mREQ-1   \x1b[0m \x1b[38;5;244mevent      \x1b[0m When a sync is requested for a valid campaign, the API shall push it to the partner as an ACTIVE campaign.\n  \x1b[38;5;183mREQ-2   \x1b[0m \x1b[38;5;244munwanted   \x1b[0m If a sync is requested with a daily budget of zero or less, then the API shall reject it with 422 and name the field.\n  \x1b[38;5;183mREQ-3   \x1b[0m \x1b[38;5;244munwanted   \x1b[0m If the partner answers 429, then the API shall retry until the push succeeds.\n"
 #pause 140
 # 2. the agent's test plan, as Hurl files
 $ proofstack emit -o tests plan.json
-wrote tests/01-happy-path.hurl
-wrote tests/02-invalid-budget.hurl
-wrote tests/03-partner-429.hurl
-wrote tests/proofstack.json
+#raw "\x1b[38;5;78m✓\x1b[0m wrote \x1b[38;5;111mtests/01-happy-path.hurl\x1b[0m\n\x1b[38;5;78m✓\x1b[0m wrote \x1b[38;5;111mtests/02-invalid-budget.hurl\x1b[0m\n\x1b[38;5;78m✓\x1b[0m wrote \x1b[38;5;111mtests/03-partner-429.hurl\x1b[0m\n\x1b[38;5;78m✓\x1b[0m wrote \x1b[38;5;111mtests/proofstack.json\x1b[0m\n"
 #pause 140
 # 3. a plan page to review
 $ proofstack plan -o plan.html tests
-wrote plan.html (3 scenarios, 7 steps)
+#raw "\x1b[38;5;78m✓\x1b[0m wrote \x1b[38;5;111mplan.html\x1b[0m \x1b[38;5;244m(3 scenarios, 7 steps)\x1b[0m\n"
 #pause 140
 # 4. run it: evidence for the ticket
 $ proofstack run --vars vars.env --html evidence.html tests
-passed: 7 passed, 0 failed, 0 skipped, 0 errored. Saved tests/.proofstack/run.json
-Wrote the evidence page to evidence.html
+#raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m running the tests in tests \x1b[38;5;244m0ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m running the tests in tests \x1b[38;5;244m81ms\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m running the tests in tests \x1b[38;5;244m160ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m running the tests in tests \x1b[38;5;244m240ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m running the tests in tests \x1b[38;5;244m321ms\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m running the tests in tests \x1b[38;5;244m400ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠦\x1b[0m running the tests in tests \x1b[38;5;244m481ms\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠧\x1b[0m running the tests in tests \x1b[38;5;244m561ms\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠇\x1b[0m running the tests in tests \x1b[38;5;244m640ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠏\x1b[0m running the tests in tests \x1b[38;5;244m720ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m running the tests in tests \x1b[38;5;244m801ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m running the tests in tests \x1b[38;5;244m882ms\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m running the tests in tests \x1b[38;5;244m960ms\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m running the tests in tests \x1b[38;5;244m1s\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m running the tests in tests \x1b[38;5;244m1.1s\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m running the tests in tests \x1b[38;5;244m1.2s\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠦\x1b[0m running the tests in tests \x1b[38;5;244m1.3s\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠧\x1b[0m running the tests in tests \x1b[38;5;244m1.4s\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠇\x1b[0m running the tests in tests \x1b[38;5;244m1.4s\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠏\x1b[0m running the tests in tests \x1b[38;5;244m1.5s\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m running the tests in tests \x1b[38;5;244m1.6s\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m running the tests in tests \x1b[38;5;244m1.7s\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠹\x1b[0m running the tests in tests \x1b[38;5;244m1.8s\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠸\x1b[0m running the tests in tests \x1b[38;5;244m1.8s\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠼\x1b[0m running the tests in tests \x1b[38;5;244m1.9s\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠴\x1b[0m running the tests in tests \x1b[38;5;244m2s\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠦\x1b[0m running the tests in tests \x1b[38;5;244m2.1s\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠧\x1b[0m running the tests in tests \x1b[38;5;244m2.2s\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠇\x1b[0m running the tests in tests \x1b[38;5;244m2.2s\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠏\x1b[0m running the tests in tests \x1b[38;5;244m2.3s\x1b[0m"
+#pause 7
+#raw "\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m running the tests in tests \x1b[38;5;244m2.4s\x1b[0m"
+#pause 8
+#raw "\r\x1b[2K\x1b[38;5;111m⠙\x1b[0m running the tests in tests \x1b[38;5;244m2.5s\x1b[0m"
+#pause 3
+#raw "\r\x1b[2K\x1b[38;5;78m✓\x1b[0m running the tests in tests \x1b[38;5;244m2.5s\x1b[0m\n"
+#raw "  \x1b[38;5;78m✓\x1b[0m \x1b[38;5;183mSC-1\x1b[0m Happy path: create, sync and check the partner \x1b[38;5;244m3/3 steps · 1.003s\x1b[0m\n  \x1b[38;5;78m✓\x1b[0m \x1b[38;5;183mSC-2\x1b[0m Bad input is rejected \x1b[38;5;244m1/1 steps · 1ms\x1b[0m\n  \x1b[38;5;78m✓\x1b[0m \x1b[38;5;183mSC-3\x1b[0m Partner rate-limits us, then recovers \x1b[38;5;244m3/3 steps · 2.505s\x1b[0m\n\n\x1b[38;5;78m✓\x1b[0m \x1b[1m\x1b[38;5;78mpassed\x1b[0m\x1b[0m: \x1b[38;5;78m7 passed\x1b[0m, \x1b[38;5;244m0 failed\x1b[0m, \x1b[38;5;244m0 skipped\x1b[0m, \x1b[38;5;244m0 errored\x1b[0m. Saved \x1b[38;5;111mtests/.proofstack/run.json\x1b[0m\n\x1b[38;5;78m✓\x1b[0m Wrote the evidence page to \x1b[38;5;111mevidence.html\x1b[0m\n"
 #pause 140
 $ proofstack publish --site site --base-url https://proofstack-ba2.pages.dev plan.html evidence.html
-published plan.html: https://proofstack-ba2.pages.dev/DEMO-142/plan-4adb2ac15cd3.html
-  latest plan: https://proofstack-ba2.pages.dev/DEMO-142/plan.html
-published evidence.html: https://proofstack-ba2.pages.dev/DEMO-142/evidence-61456b344089.html
-  latest evidence: https://proofstack-ba2.pages.dev/DEMO-142/evidence.html
-index for DEMO-142: https://proofstack-ba2.pages.dev/DEMO-142/index.html
+#raw "\x1b[38;5;78m✓\x1b[0m published plan.html: \x1b[38;5;111mhttps://proofstack-ba2.pages.dev/DEMO-142/plan-4adb2ac15cd3.html\x1b[0m\n  \x1b[38;5;244mlatest plan\x1b[0m: \x1b[38;5;111mhttps://proofstack-ba2.pages.dev/DEMO-142/plan.html\x1b[0m\n\x1b[38;5;78m✓\x1b[0m published evidence.html: \x1b[38;5;111mhttps://proofstack-ba2.pages.dev/DEMO-142/evidence-407f9f6d7605.html\x1b[0m\n  \x1b[38;5;244mlatest evidence\x1b[0m: \x1b[38;5;111mhttps://proofstack-ba2.pages.dev/DEMO-142/evidence.html\x1b[0m\nindex for \x1b[1mDEMO-142\x1b[0m: \x1b[38;5;111mhttps://proofstack-ba2.pages.dev/DEMO-142/index.html\x1b[0m\n"
 #pause 140

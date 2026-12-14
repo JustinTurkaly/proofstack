@@ -1,0 +1,279 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Color and spinners in the terminal, plain everywhere else",
+  "ticket": "HONEY-237",
+  "spec": "examples/terminal-look/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Piped output stays plain",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Read the example spec through a pipe",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "spec",
+              "read",
+              "examples/campaign-sync/spec.md"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "  REQ-1    event"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\u001b",
+              "not": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "FORCE_COLOR colors the output",
+      "covers": [
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Read the example spec with FORCE_COLOR set",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "spec",
+              "read",
+              "examples/campaign-sync/spec.md"
+            ],
+            "env": [
+              {
+                "name": "FORCE_COLOR",
+                "value": "1"
+              },
+              {
+                "name": "NO_COLOR",
+                "value": ""
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\u001b[38;5;183mREQ-1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "NO_COLOR wins",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Read the example spec with NO_COLOR and FORCE_COLOR set",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "spec",
+              "read",
+              "examples/campaign-sync/spec.md"
+            ],
+            "env": [
+              {
+                "name": "FORCE_COLOR",
+                "value": "1"
+              },
+              {
+                "name": "NO_COLOR",
+                "value": "1"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "REQ-1"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\u001b",
+              "not": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "JSON never changes",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Read the example spec as JSON with FORCE_COLOR set",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "spec",
+              "read",
+              "--json",
+              "examples/campaign-sync/spec.md"
+            ],
+            "env": [
+              {
+                "name": "FORCE_COLOR",
+                "value": "1"
+              },
+              {
+                "name": "NO_COLOR",
+                "value": ""
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.title",
+              "value": "Sync campaigns to a partner ad API"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\u001b",
+              "not": true
+            },
+            {
+              "subject": "stderr",
+              "op": "is_empty"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "Errors are marked at a terminal and plain elsewhere",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Run an unknown proofstack command through a pipe",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "not-a-command"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stderr",
+              "op": "starts_with",
+              "value": "proofstack: "
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "\n  fix: "
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "\u001b",
+              "not": true
+            }
+          ]
+        },
+        {
+          "id": "SC-5.2",
+          "kind": "cli",
+          "name": "Run an unknown envstack command with FORCE_COLOR set",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "not-a-command"
+            ],
+            "env": [
+              {
+                "name": "FORCE_COLOR",
+                "value": "1"
+              },
+              {
+                "name": "NO_COLOR",
+                "value": ""
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "✗"
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "fix:"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

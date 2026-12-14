@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/envstack/compose"
 	"github.com/JustinTurkaly/proofstack/envstack/docker"
 	"github.com/JustinTurkaly/proofstack/envstack/health"
@@ -147,7 +148,7 @@ func (a *app) down(args []string) error {
 		}
 	}
 	return a.result(doc, func(w io.Writer) {
-		fmt.Fprintf(w, "Instance %s is down: %s stopped, Compose project %s.", *name, plural(len(doc.Stopped), "service"), doc.Compose)
+		fmt.Fprintf(w, "%sInstance %s is down: %s stopped, Compose project %s.", term.For(w).Mark("done"), *name, plural(len(doc.Stopped), "service"), doc.Compose)
 		if *keep {
 			fmt.Fprint(w, " Volumes and saved points kept.")
 		}

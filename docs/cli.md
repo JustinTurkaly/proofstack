@@ -2,6 +2,8 @@
 
 Every command, with the example in `examples/campaign-sync`. The [README](../README.md) is the short version.
 
+At a terminal the output is in color, with marks for passed and failed and a spinner while a run waits. Piped output, files, CI logs and `--json` stay plain and unchanged. `NO_COLOR` turns color off, and wins; `FORCE_COLOR` (or `CLICOLOR_FORCE`) turns it on where there is no terminal, as the recordings in `tools/gif` do.
+
 ## Try it
 
 ```sh

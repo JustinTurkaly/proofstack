@@ -7,6 +7,7 @@ import (
 
 	"github.com/JustinTurkaly/proofstack/core"
 	"github.com/JustinTurkaly/proofstack/core/spec"
+	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/formats/spec/ears"
 	"github.com/JustinTurkaly/proofstack/formats/spec/gherkin"
 	"github.com/JustinTurkaly/proofstack/schema"
@@ -139,13 +140,14 @@ func (a *app) specRead(args []string) error {
 		return err
 	}
 	err = a.result(d, func(w io.Writer) {
-		fmt.Fprintf(w, "%s: %s, %s\n", d.Title, plural(len(d.Requirements), "requirement"), plural(len(d.Scenarios), "scenario"))
+		st := term.For(w)
+		fmt.Fprintf(w, "%s: %s, %s\n", st.Bold(d.Title), plural(len(d.Requirements), "requirement"), plural(len(d.Scenarios), "scenario"))
 		for _, r := range d.Requirements {
 			p := r.Pattern
 			if p == "" && d.Source.Format == "ears" {
 				p = "not EARS"
 			}
-			fmt.Fprintf(w, "  %-8s %-11s %s\n", r.ID, p, r.Text)
+			fmt.Fprintf(w, "  %s %s %s\n", st.Purple(fmt.Sprintf("%-8s", r.ID)), st.Dim(fmt.Sprintf("%-11s", p)), r.Text)
 		}
 		for _, is := range d.Issues {
 			where := d.Source.Path

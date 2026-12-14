@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/JustinTurkaly/proofstack/core"
 	"github.com/JustinTurkaly/proofstack/core/backend"
@@ -20,6 +21,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/render"
 	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 	"github.com/JustinTurkaly/proofstack/formats/test/junit"
 	"github.com/JustinTurkaly/proofstack/formats/test/plugin"
@@ -90,14 +92,15 @@ func (a *app) emit(args []string) error {
 		doc["status_cleared"] = cleared
 	}
 	err = a.result(doc, func(w io.Writer) {
+		st := term.For(w)
 		for _, n := range names {
-			fmt.Fprintf(w, "wrote %s\n", n)
+			fmt.Fprintf(w, "%swrote %s\n", st.Mark("done"), st.Blue(n))
 		}
 		if cleared != "" {
 			fmt.Fprintf(w, "cleared status %q: the tests changed, so the plan needs a new review\n", cleared)
 		}
 		for _, g := range gaps {
-			fmt.Fprintf(w, "skipped %s\n", g)
+			fmt.Fprintf(w, "%sskipped %s\n", st.Mark("warning"), g)
 		}
 	})
 	if err == nil && len(gaps) > 0 {
@@ -226,7 +229,8 @@ func (a *app) plan(args []string) error {
 		return err
 	}
 	return a.result(map[string]any{"file": *out, "scenarios": len(p.Scenarios), "steps": p.Steps}, func(w io.Writer) {
-		fmt.Fprintf(w, "wrote %s (%s, %s)\n", *out, plural(len(p.Scenarios), "scenario"), plural(p.Steps, "step"))
+		st := term.For(w)
+		fmt.Fprintf(w, "%swrote %s %s\n", st.Mark("done"), st.Blue(*out), st.Dim(fmt.Sprintf("(%s, %s)", plural(len(p.Scenarios), "scenario"), plural(p.Steps, "step"))))
 	})
 }
 
@@ -325,7 +329,12 @@ func (a *app) run(args []string) error {
 		if err != nil {
 			return err
 		}
+		live := term.NewLive(a.log, "", !a.json)
+		if live.Style().On() {
+			live.Wait("running the tests in " + dir)
+		}
 		res, err = runFolder(dir, *vars, *commit, shotsDir)
+		live.Stop(err == nil && res != nil && res.report != nil && res.report.Status == "passed")
 		var rp *run.Report
 		var pl *plan.Plan
 		var secrets []string
@@ -391,10 +400,15 @@ func (a *app) run(args []string) error {
 		}
 	}
 	err = a.result(doc, func(w io.Writer) {
-		fmt.Fprintf(w, "%s: %d passed, %d failed, %d skipped, %d errored. Saved %s\n",
-			r.Status, r.Summary.Passed, r.Summary.Failed, r.Summary.Skipped, r.Summary.Errored, *out)
+		st := term.For(w)
+		if st.On() {
+			printScenarios(w, st, r)
+		}
+		fmt.Fprintf(w, "%s%s: %s, %s, %s, %s. Saved %s\n", st.Mark(r.Status),
+			st.Bold(st.State(r.Status)), countOf(st, r.Summary.Passed, "passed"), countOf(st, r.Summary.Failed, "failed"),
+			countOf(st, r.Summary.Skipped, "skipped"), countOf(st, r.Summary.Errored, "errored"), st.Blue(*out))
 		if *htmlOut != "" {
-			fmt.Fprintf(w, "Wrote the evidence page to %s\n", *htmlOut)
+			fmt.Fprintf(w, "%sWrote the evidence page to %s\n", st.Mark("done"), st.Blue(*htmlOut))
 		}
 		for _, rec := range r.Recordings {
 			fmt.Fprintln(w, describeRecording(rec))
@@ -409,14 +423,14 @@ func (a *app) run(args []string) error {
 			fmt.Fprintf(w, "Could not record the run: %s\n  fix: %s\n", recErr.Message, recErr.Fix)
 		}
 		for _, f := range failing {
-			fmt.Fprintf(w, "  %s %s %s\n", f.Status, f.ID, f.Name)
+			fmt.Fprintf(w, "  %s%s %s %s\n", st.Mark(f.Status), st.State(f.Status), st.Purple(f.ID), f.Name)
 			for _, e := range f.Expects {
 				if len(e.Expected) == 0 && e.Message != "" {
 					// a native check: the back end's own words say what failed
 					fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(e.Message, "\n", "\n      "))
 					continue
 				}
-				fmt.Fprintf(w, "    expected %s %s %s, got %s\n", subjectOf(e.Subject, e.Name, e.Path), e.Op, string(e.Expected), string(e.Actual))
+				fmt.Fprintf(w, "    expected %s %s %s, got %s\n", subjectOf(e.Subject, e.Name, e.Path), e.Op, st.Green(string(e.Expected)), st.Red(string(e.Actual)))
 			}
 			if f.Error != "" {
 				fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(f.Error, "\n", "\n    "))
@@ -644,4 +658,35 @@ func reportMasker(varsFile string) (*run.Masker, error) {
 		}
 	}
 	return run.NewMasker(secrets), nil
+}
+
+// countOf is "3 passed", colored by what the word means when the count
+// isn't zero.
+func countOf(st term.Style, n int, word string) string {
+	t := fmt.Sprintf("%d %s", n, word)
+	switch {
+	case n == 0:
+		return st.Dim(t)
+	case word == "passed":
+		return st.Green(t)
+	case word == "failed", word == "errored":
+		return st.Red(t)
+	}
+	return st.Dim(t)
+}
+
+// printScenarios lists each scenario with a mark and its step count, for
+// people at a terminal. Plain output leaves it out.
+func printScenarios(w io.Writer, st term.Style, r *run.Report) {
+	for _, sc := range r.Scenarios {
+		passed := 0
+		for _, s := range sc.Steps {
+			if s.Status == "passed" {
+				passed++
+			}
+		}
+		fmt.Fprintf(w, "  %s%s %s %s\n", st.Mark(sc.Status), st.Purple(sc.ID), sc.Title,
+			st.Dim(fmt.Sprintf("%d/%d steps · %s", passed, len(sc.Steps), (time.Duration(sc.DurationMs)*time.Millisecond).Round(time.Millisecond))))
+	}
+	fmt.Fprintln(w)
 }

@@ -29,3 +29,33 @@ func TestWrap(t *testing.T) {
 		}
 	}
 }
+
+func TestWholeHoldsBackSplitText(t *testing.T) {
+	b := []byte("ok \xe2\x9c") // half of a check mark
+	if got := whole(b); got != 3 {
+		t.Fatalf("whole = %d, want 3", got)
+	}
+	if got := whole([]byte("ab\x1b[38;5")); got != 2 {
+		t.Fatalf("whole = %d, want 2 (an open escape)", got)
+	}
+	if got := whole([]byte("ab\x1b[0m")); got != 6 {
+		t.Fatalf("whole = %d, want 6", got)
+	}
+}
+
+func TestWriteDrawsSpinnerRedraws(t *testing.T) {
+	r := &recorder{pen: soft}
+	r.write("\r\x1b[2K\x1b[38;5;111m⠋\x1b[0m starting")
+	r.write("\r\x1b[2K\x1b[38;5;78m✓\x1b[0m started\n")
+	s := r.shown()
+	if len(s) != 1 {
+		t.Fatalf("want one row, got %d", len(s))
+	}
+	var got []rune
+	for _, c := range s[0].cells {
+		got = append(got, c.r)
+	}
+	if string(got) != "✓ started" || s[0].cells[0].c != green {
+		t.Fatalf("row = %q", string(got))
+	}
+}
