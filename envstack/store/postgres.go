@@ -99,10 +99,26 @@ func openPostgres(ctx context.Context, c Component, name, path string) (Store, e
 
 func (s *pgStore) conn(ctx context.Context) (*pgx.Conn, error) {
 	c, err := pgDial(ctx, s.url, "")
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "3D000" {
+		return nil, &NotFoundError{Name: s.name, Why: "the server has no such database; envstack data stores lists the tables"}
+	}
 	if err != nil {
 		return nil, &UnreachableError{Store: s.name, Err: err}
 	}
 	return c, nil
+}
+
+// exists refuses a table the database doesn't have.
+func (s *pgStore) exists(ctx context.Context, c *pgx.Conn) error {
+	var ok bool
+	if err := c.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", s.rel).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return &NotFoundError{Name: s.name, Why: "the database has no table " + s.rel + "; envstack data stores lists the tables"}
+	}
+	return nil
 }
 
 func (s *pgStore) Schema(ctx context.Context) (*Schema, error) {
@@ -115,12 +131,8 @@ func (s *pgStore) Schema(ctx context.Context) (*Schema, error) {
 }
 
 func (s *pgStore) schema(ctx context.Context, c *pgx.Conn) (*Schema, error) {
-	var exists bool
-	if err := c.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", s.rel).Scan(&exists); err != nil {
+	if err := s.exists(ctx, c); err != nil {
 		return nil, err
-	}
-	if !exists {
-		return nil, &NotFoundError{Name: s.name, Why: "the database has no table " + s.rel + "; envstack data stores lists the tables"}
 	}
 	sc := &Schema{Store: s.name, Kind: "postgres", Key: []string{}, Fields: []*Field{}, References: []*Ref{}}
 	rows, err := c.Query(ctx, `SELECT a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull,
@@ -248,6 +260,16 @@ func (s *pgStore) Insert(ctx context.Context, rec Record) (Record, error) {
 
 // pgText writes a JSON value as Postgres's text form for type t.
 func pgText(v any, t string) (any, error) {
+	if t == "json" || t == "jsonb" {
+		if v == nil {
+			return nil, nil
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		return string(b), nil
+	}
 	switch x := v.(type) {
 	case nil:
 		return nil, nil
@@ -297,6 +319,9 @@ func (s *pgStore) Clear(ctx context.Context) error {
 		return err
 	}
 	defer c.Close(context.Background())
+	if err := s.exists(ctx, c); err != nil {
+		return err
+	}
 	_, err = c.Exec(ctx, "TRUNCATE "+s.rel+" RESTART IDENTITY CASCADE")
 	return err
 }

@@ -164,6 +164,7 @@ func (a *app) storeCmd(sub string, args []string) error {
 func parseRecords(raw []byte) ([]store.Record, bool, error) {
 	raw = bytes.TrimSpace(raw)
 	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber() // big ids stay exact
 	if len(raw) > 0 && raw[0] == '[' {
 		var list []store.Record
 		if err := d.Decode(&list); err != nil {

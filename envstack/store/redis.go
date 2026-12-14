@@ -2,10 +2,12 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/JustinTurkaly/proofstack/envstack/resp"
 )
@@ -54,46 +56,89 @@ func (s *redisStore) Insert(ctx context.Context, rec Record) (Record, error) {
 		return nil, err
 	}
 	switch v := rec["value"].(type) {
+	case map[string]any, []any:
+		if reflectLen(v) == 0 {
+			return nil, &RefusedError{Store: s.name, Err: errors.New("an empty object or list writes nothing; Redis keeps no empty hash or set")}
+		}
+	}
+	switch v := rec["value"].(type) {
 	case map[string]any:
 		args := []string{"HSET", key}
 		for _, f := range sortedKeys(v) {
 			args = append(args, f, scalar(v[f]))
 		}
-		if len(v) > 0 {
-			_, err = c.Do(args...)
-		}
+		_, err = c.Do(args...)
 	case []any:
 		args := []string{"SADD", key}
 		for _, m := range v {
 			args = append(args, scalar(m))
 		}
-		if len(v) > 0 {
-			_, err = c.Do(args...)
-		}
+		_, err = c.Do(args...)
 	default:
 		_, err = c.Do("SET", key, scalar(v))
 	}
 	if err != nil {
-		return nil, &RefusedError{Store: s.name, Err: err}
+		return nil, redisErr(s.name, err)
 	}
-	if ttl, ok := rec["ttl_ms"].(float64); ok && ttl > 0 {
-		if _, err := c.Do("PEXPIRE", key, strconv.FormatInt(int64(ttl), 10)); err != nil {
-			return nil, err
+	if ttl, ok := toInt(rec["ttl_ms"]); ok && ttl > 0 {
+		if _, err := c.Do("PEXPIRE", key, strconv.FormatInt(ttl, 10)); err != nil {
+			return nil, redisErr(s.name, err)
 		}
+	} else if rec["ttl_ms"] != nil && !ok {
+		return nil, &RefusedError{Store: s.name, Err: errors.New("ttl_ms must be a whole number of milliseconds")}
 	}
 	return rec, nil
 }
 
+// scalar writes one value as Redis keeps it: text as it is, anything
+// else as JSON.
 func scalar(v any) string {
 	switch x := v.(type) {
 	case string:
 		return x
+	case json.Number:
+		return x.String()
 	case float64:
 		return strconv.FormatFloat(x, 'f', -1, 64)
 	case nil:
 		return ""
 	}
-	return fmt.Sprint(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}
+
+func reflectLen(v any) int {
+	switch x := v.(type) {
+	case map[string]any:
+		return len(x)
+	case []any:
+		return len(x)
+	}
+	return -1
+}
+
+// toInt reads a whole number from JSON.
+func toInt(v any) (int64, bool) {
+	switch x := v.(type) {
+	case json.Number:
+		n, err := x.Int64()
+		return n, err == nil
+	case float64:
+		return int64(x), x == float64(int64(x))
+	}
+	return 0, false
+}
+
+// redisErr tells a refusal, which Redis answers with an error, from a
+// connection that broke.
+func redisErr(store string, err error) error {
+	if strings.HasPrefix(err.Error(), "redis:") {
+		return &RefusedError{Store: store, Err: err}
+	}
+	return &UnreachableError{Store: store, Err: err}
 }
 
 func (s *redisStore) keys(c *resp.Conn) ([]string, error) {

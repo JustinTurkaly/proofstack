@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestPGText(t *testing.T) {
 	for _, c := range []struct {
@@ -15,6 +18,8 @@ func TestPGText(t *testing.T) {
 		{[]any{"a", `b "q`, nil}, "text[]", `{"a","b \"q",NULL}`},
 		{[]any{1.0, 2.0}, "jsonb", "[1,2]"},
 		{map[string]any{"k": "v"}, "jsonb", `{"k":"v"}`},
+		{"42", "jsonb", `"42"`},
+		{json.Number("9007199254740993"), "bigint", "9007199254740993"},
 	} {
 		got, err := pgText(c.v, c.typ)
 		if err != nil || got != c.want {
