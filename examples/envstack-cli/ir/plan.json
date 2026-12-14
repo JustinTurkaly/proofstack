@@ -240,7 +240,7 @@
             "command": "envstack",
             "args": [
               "schema",
-              "factory",
+              "dataset",
               "--json"
             ]
           },
