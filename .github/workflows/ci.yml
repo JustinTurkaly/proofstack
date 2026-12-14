@@ -370,6 +370,9 @@ jobs:
           grep -q 'data:image/png;base64,' out/evidence-failing.html
           grep -q 'Click the text &#34;Reset&#34;' out/evidence-failing.html
 
+      - name: Check the PR comment script
+        run: tools/pr-comment/test.sh
+
       - name: Record the browser as a GIF, an MP4 and screenshots
         run: |
           # The broken copy: one clip per scenario, and SC-1's stops on its failed step.

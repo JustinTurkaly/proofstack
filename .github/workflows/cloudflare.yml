@@ -232,20 +232,20 @@ jobs:
       - name: Write the links
         env:
           SITE: ${{ steps.deploy.outputs.url }}
+          # The PR's own ticket, from its branch and title, gets the full report.
+          NAMES: ${{ github.head_ref || github.ref_name }} ${{ github.event.pull_request.title }}
         run: |
+          pairs=()
+          for f in out/published.json out/published-*.json; do
+            name=${f#out/published}
+            run=out/run${name}
+            [ "$name" = -ui.json ] && run=out/ui/run.json
+            pairs+=("$f:$run")
+          done
           {
-            echo "<!-- proofstack-pages -->"
-            echo "### Proofstack pages"
+            tools/pr-comment/pr-comment.sh "$SITE" "$NAMES" "${pairs[@]}"
             echo
-            for f in out/published.json out/published-*.json; do
-              jq -r --arg site "$SITE" '.ticket as $t | .pages[] | select(.kind != "recording") | "- **\($t) \(.kind)**: \($site)/\(.url)"' "$f"
-              echo "- **$(jq -r .ticket "$f") ticket index**: $SITE/$(jq -r .index "$f")"
-            done
-            echo "- **Every spec format by every test format**: $SITE/formats/"
-            echo
-            # The recordings show in the comment itself: the API run's evidence
-            # page, then the order form in the browser, scenario by scenario.
-            jq -r --arg site "$SITE" '.pages[] | select(.kind == "recording") | "**\(.title | @html)**\n\n<img src=\"\($site)/\(.url)\" alt=\"\(.title | @html)\" width=\"720\">\n"' out/published.json out/published-*.json
+            echo "[Every spec format by every test format]($SITE/formats/)"
             if [ "${{ steps.site.outputs.code }}" = 0 ]; then echo "The run passed."; else echo "The run failed; the evidence page shows where."; fi
             echo "Built from ${COMMIT:0:7}."
           } > out/links.md
