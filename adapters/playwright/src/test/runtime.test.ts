@@ -13,6 +13,8 @@ function load(): {
   hide: (s: string, list: string[]) => string;
   failure: (e: unknown) => string;
   secrets: (env: string | undefined, values: Record<string, string>) => string[] | undefined;
+  reason: (e: unknown) => { expected?: string; got?: string; text: string };
+  pace: (ch: string, i: number) => number;
 } {
   const out = ts.transpileModule(fs.readFileSync(RUNTIME, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
@@ -50,4 +52,20 @@ test('failure says what was expected and what came back', () => {
   assert.equal(failure(err), 'expected "Hello Ada (Small)", got "Hello Ada (Large)"');
   assert.equal(failure(new Error('Error: locator.click: Timeout 5000ms exceeded.\nCall log:\n- waiting')), 'locator.click: Timeout 5000ms exceeded.');
   assert.equal(failure(undefined), 'it stopped');
+});
+
+test('reason splits a failed check into what was expected and what came back', () => {
+  const { reason } = load();
+  const err = new Error('Expected: "Hello Ada (Small)"\nReceived: "Hello Ada (Large)"');
+  assert.deepEqual(reason(err), { expected: '"Hello Ada (Small)"', got: '"Hello Ada (Large)"', text: 'expected "Hello Ada (Small)", got "Hello Ada (Large)"' });
+  assert.deepEqual(reason(new Error('boom')), { text: 'boom' });
+});
+
+test('pace types at a steady, slightly varied speed, the same every run', () => {
+  const { pace } = load();
+  const word = [...'Ada Lovelace'].map((c, i) => pace(c, i));
+  assert.deepEqual(word, [...'Ada Lovelace'].map((c, i) => pace(c, i)));
+  for (const ms of word) assert.ok(ms >= 65 && ms <= 185, `${ms}ms`);
+  assert.ok(new Set(word).size > 3, 'letters should not all take the same time');
+  assert.ok(pace(' ', 3) > pace('a', 3), 'a space takes a little longer');
 });

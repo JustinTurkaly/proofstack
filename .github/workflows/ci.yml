@@ -378,8 +378,14 @@ jobs:
           test "$code" = 1
           proofstack validate out/run-recorded.json
           jq -e '.recordings | length == 2' out/run-recorded.json
-          jq -e '.recordings[0] | .kind == "ui" and .scenario == "SC-1" and .format == "gif" and .path == ".proofstack/recordings/01-sc-1.gif" and .bytes > 0 and .frames == 4' out/run-recorded.json
-          jq -e '.recordings[1] | .kind == "ui" and .scenario == "SC-2" and .frames == 3' out/run-recorded.json
+          jq -e '.recordings[0] | .kind == "ui" and .scenario == "SC-1" and .format == "gif" and .path == ".proofstack/recordings/01-sc-1.gif" and .bytes > 0 and .frames > 10' out/run-recorded.json
+          jq -e '.recordings[1] | .kind == "ui" and .scenario == "SC-2" and .frames > 3' out/run-recorded.json
+          # Clicks and typing are filmed: the pointer glides to the name field
+          # and the name goes in a letter at a time, then each step ends on its own picture.
+          shots=/tmp/broken/.proofstack/recordings/shots.jsonl
+          jq -se '[.[] | select(.step == "SC-1.2" and .ms > 0 and .status == "running")] | length >= 8' $shots
+          jq -se '[.[] | select(.step == "SC-1.2" and (.ms | not))] | length == 1 and .[0].status == "passed"' $shots
+          jq -se '[.[] | select(.step == "SC-1.3" and .ms > 0)] | length >= 3' $shots
           test "$(head -c 6 /tmp/broken/.proofstack/recordings/01-sc-1.gif)" = GIF89a
           tail -n 1 <(grep '"SC-1"' /tmp/broken/.proofstack/recordings/shots.jsonl) | jq -e '.step == "SC-1.4" and .status == "failed" and (.caption | contains("failed: expected"))'
           test "$(grep -c 'class="walk clip"' out/evidence-recorded.html)" = 2
@@ -404,11 +410,14 @@ jobs:
           test "$(jq -r .status out/run-secret.json)" = passed
           shots=/tmp/secret/.proofstack/recordings
           # The fields and texts holding the secret were covered.
-          jq -se 'map(select(.step == "SC-1.2"))[0].masked >= 1' $shots/shots.jsonl
-          jq -se 'map(select(.step == "SC-1.4"))[0].masked >= 1' $shots/shots.jsonl
+          jq -se 'map(select(.step == "SC-1.2" and (.ms | not)))[0].masked >= 1' $shots/shots.jsonl
+          jq -se 'map(select(.step == "SC-1.4" and (.ms | not)))[0].masked >= 1' $shots/shots.jsonl
+          # A secret is never typed a letter at a time: the field is filled whole
+          # and covered in the picture right after.
+          jq -se 'map(select(.step == "SC-1.2" and .ms > 0)) | last | .masked >= 1' $shots/shots.jsonl
           # The secret is in no file the run wrote.
           if grep -rq "$secret" out/run-secret.json out/evidence-secret.html $shots; then echo 'secret leaked into a file'; exit 1; fi
-          cp $shots/01-sc-1/004.png out/secret-masked.png
+          cp "$(ls $shots/01-sc-1/*.png | tail -n 1)" out/secret-masked.png
 
       - name: Render the plan page
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
