@@ -9,13 +9,15 @@ pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 
 # start MODE: runs a fake API in that mode; sets $base and $log.
+n=0
 start() {
-  log=$tmp/$1.log
+  n=$((n + 1))
+  log=$tmp/$n-$1.log port=$tmp/$n-$1.port
   : >"$log"
-  python3 -I fake_api.py "$1" "$tmp/$1.port" "$log" &
+  python3 -I fake_api.py "$1" "$port" "$log" &
   pids+=($!)
-  for _ in $(seq 50); do [ -s "$tmp/$1.port" ] && break; sleep 0.1; done
-  base=http://127.0.0.1:$(cat "$tmp/$1.port")
+  for _ in $(seq 50); do [ -s "$port" ] && break; sleep 0.1; done
+  base=http://127.0.0.1:$(cat "$port")
 }
 ensure() {
   CLOUDFLARE_API_TOKEN=test-token CLOUDFLARE_ACCOUNT_ID=acct CLOUDFLARE_API_BASE=$base \

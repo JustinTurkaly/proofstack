@@ -28,10 +28,12 @@ trap 'rm -f "$body"' EXIT
 # The token goes to curl on standard input, so it is never in a process
 # list or a log.
 call() {
-  local data=()
+  local data=() code
   [ $# -lt 3 ] || data=(-H 'Content-Type: application/json' --data "$3")
-  printf 'header = "Authorization: Bearer %s"\n' "$CLOUDFLARE_API_TOKEN" |
-    curl -sS -K - -o "$body" -w '%{http_code}' -X "$1" "${data[@]}" "$2" || echo 000
+  : >"$body"
+  code=$(printf 'header = "Authorization: Bearer %s"\n' "$CLOUDFLARE_API_TOKEN" |
+    curl -sS -K - --max-time 30 -o "$body" -w '%{http_code}' -X "$1" "${data[@]}" "$2") || true
+  echo "${code:-000}"
 }
 
 # ready: the project exists; check its settings and stop.

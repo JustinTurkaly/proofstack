@@ -36,6 +36,7 @@ warn() { echo "::warning::Linear: $1"; }
 # in a process list or a log.
 gql() {
   local code
+  : >"$out"
   code=$(printf 'header = "Authorization: %s"\n' "$LINEAR_API_KEY" |
     curl -sS -K - --max-time 30 -o "$out" -w '%{http_code}' -H 'Content-Type: application/json' \
       --data "$(jq -nc --arg q "$1" --argjson v "$2" '{query: $q, variables: $v}')" "$api" 2>/dev/null) || code=000
@@ -46,11 +47,19 @@ gql() {
   fi
 }
 
-linked=0 matched=0
-for pub in "$@"; do
-  [ -s "$pub" ] || continue
-  ticket=$(jq -r '.ticket // "" | ascii_upcase' "$pub")
-  [ -n "$ticket" ] && grep -qxF -- "$ticket" <<<"$mine" || continue
+# One entry per ticket, with the plan and evidence pages of all its files,
+# so a ticket published more than once is read and cleaned up only once.
+files=()
+for pub in "$@"; do [ -s "$pub" ] && files+=("$pub"); done
+[ ${#files[@]} -gt 0 ] || files=(/dev/null)
+tickets=$(jq -sc '[.[] | select(.ticket) | {ticket: (.ticket | ascii_upcase), pages: [.pages[]? | select(.kind == "plan" or .kind == "evidence")]}]
+  | group_by(.ticket) | map({ticket: .[0].ticket, pages: (reduce ([.[].pages[]][]) as $p ([]; if any(.[]; .url == $p.url) then . else . + [$p] end))}) | .[]' "${files[@]}" 2>/dev/null)
+
+matched=0
+while IFS= read -r entry; do
+  [ -n "$entry" ] || continue
+  ticket=$(jq -r .ticket <<<"$entry")
+  grep -qxF -- "$ticket" <<<"$mine" || continue
   matched=$((matched + 1))
   if ! gql 'query($id: String!) { issue(id: $id) { id attachments(first: 100) { nodes { id metadata } } } }' \
     "$(jq -nc --arg id "$ticket" '{id: $id}')"; then
@@ -65,16 +74,15 @@ for pub in "$@"; do
     gql 'mutation($id: String!) { attachmentDelete(id: $id) { success } }' "$(jq -nc --arg id "$old" '{id: $id}')" ||
       { warn "couldn't remove an earlier link on $ticket ($reason)."; ok=0; }
   done
-  for kind in plan evidence; do
-    page=$(jq -r --arg k "$kind" '[.pages[]? | select(.kind == $k) | .url] | first // ""' "$pub")
+  while IFS= read -r page; do
     [ -n "$page" ] || continue
-    title="Proofstack $kind page · PR #$pr"
-    vars=$(jq -nc --arg issue "$issue" --arg url "$site/$page" --arg title "$title" --arg kind "$kind" --argjson pr "$pr" \
-      '{input: {issueId: $issue, url: $url, title: $title, subtitle: "Published by CI", metadata: {source: "proofstack", pr: $pr, kind: $kind}}}')
+    kind=$(jq -r .kind <<<"$page")
+    vars=$(jq -nc --argjson p "$page" --arg issue "$issue" --arg site "$site" --argjson pr "$pr" \
+      '{input: {issueId: $issue, url: "\($site)/\($p.url)", title: "Proofstack \($p.kind) page · PR #\($pr)", subtitle: "Published by CI", metadata: {source: "proofstack", pr: $pr, kind: $p.kind}}}')
     gql 'mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }' "$vars" ||
-      { warn "couldn't add the $kind page to $ticket ($reason)."; ok=0; }
-  done
-  [ $ok = 1 ] && { echo "Linear: linked the plan and evidence pages on $ticket."; linked=$((linked + 1)); }
-done
+      { warn "couldn't add a $kind page to $ticket ($reason)."; ok=0; }
+  done < <(jq -c '.pages[]' <<<"$entry")
+  if [ $ok = 1 ]; then echo "Linear: linked the plan and evidence pages on $ticket."; fi
+done <<<"$tickets"
 [ $matched -gt 0 ] || [ -z "$mine" ] || echo "Linear: no plan here is for $(paste -sd' ' <<<"$mine"), so nothing was linked."
 exit 0
