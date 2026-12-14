@@ -31,9 +31,9 @@
           "minItems": 1
         }
       ],
-      "x-message": "is not a string or a list of strings",
-      "x-fix": "use one string, or a list like [a, b]",
-      "description": "The repo's compose file, or a list merged the way docker compose -f merges them. Its presence means the layered mode."
+      "description": "The repo's compose file, or a list merged the way docker compose -f merges them. Its presence means the layered mode.",
+      "x-anyof-message": "is not a string or a list of strings",
+      "x-anyof-fix": "use one string, or a list like [a, b]"
     },
     "dependencies": {
       "type": "object",
@@ -169,8 +169,8 @@
                 "type": "boolean"
               }
             ],
-            "x-message": "is not a plain value",
-            "x-fix": "use a string, number or true/false"
+            "x-anyof-message": "is not a plain value",
+            "x-anyof-fix": "use a string, number or true/false"
           }
         },
         "ports": {
@@ -186,8 +186,8 @@
                 "minLength": 1
               }
             ],
-            "x-message": "is not a port",
-            "x-fix": "use a container port like 8080, or a Compose mapping like \"8080:8080\""
+            "x-anyof-message": "is not a port",
+            "x-anyof-fix": "use a container port like 8080, or a Compose mapping like \"8080:8080\""
           }
         },
         "volumes": {
@@ -212,8 +212,8 @@
               "minItems": 1
             }
           ],
-          "x-message": "is not a string or a list of strings",
-          "x-fix": "use one string, or a list like [a, b]"
+          "x-anyof-message": "is not a string or a list of strings",
+          "x-anyof-fix": "use one string, or a list like [a, b]"
         },
         "healthcheck": {
           "$ref": "#/$defs/check"
@@ -252,9 +252,9 @@
               "minItems": 1
             }
           ],
-          "x-message": "is not a string or a list of strings",
-          "x-fix": "use one string, or a list like [a, b]",
-          "description": "Any other program to run."
+          "description": "Any other program to run.",
+          "x-anyof-message": "is not a string or a list of strings",
+          "x-anyof-fix": "use one string, or a list like [a, b]"
         },
         "port": {
           "type": "integer",
@@ -284,8 +284,8 @@
                 "type": "boolean"
               }
             ],
-            "x-message": "is not a plain value",
-            "x-fix": "use a string, number or true/false"
+            "x-anyof-message": "is not a plain value",
+            "x-anyof-fix": "use a string, number or true/false"
           }
         },
         "ready": {
@@ -330,8 +330,8 @@
           ]
         }
       ],
-      "x-message": "has neither go nor command",
-      "x-fix": "add go: ./cmd/NAME for a Go program, or command: for anything else"
+      "x-anyof-message": "has neither go nor command",
+      "x-anyof-fix": "add go: ./cmd/NAME for a Go program, or command: for anything else"
     },
     "check": {
       "type": "object",
@@ -360,9 +360,9 @@
               "minItems": 1
             }
           ],
-          "x-message": "is not a string or a list of strings",
-          "x-fix": "use one string, or a list like [a, b]",
-          "description": "Ready when this exits 0."
+          "description": "Ready when this exits 0.",
+          "x-anyof-message": "is not a string or a list of strings",
+          "x-anyof-fix": "use one string, or a list like [a, b]"
         },
         "interval": {
           "type": "string",
@@ -393,8 +393,8 @@
           ]
         }
       ],
-      "x-message": "says nothing to check",
-      "x-fix": "add http: /healthz, tcp: true or command:"
+      "x-anyof-message": "says nothing to check",
+      "x-anyof-fix": "add http: /healthz, tcp: true or command:"
     },
     "mock": {
       "type": "object",
@@ -438,8 +438,8 @@
           ]
         }
       ],
-      "x-message": "says nothing about how to stub it",
-      "x-fix": "add set: with config keys, or serve: tcp or serve: http"
+      "x-anyof-message": "says nothing about how to stub it",
+      "x-anyof-fix": "add set: with config keys, or serve: tcp or serve: http"
     },
     "config": {
       "type": "object",
@@ -483,8 +483,8 @@
               ]
             }
           ],
-          "x-message": "doesn't say how the service finds the file",
-          "x-fix": "add env: CONFIG_FILE, arg: --config or workdir: true"
+          "x-anyof-message": "doesn't say how the service finds the file",
+          "x-anyof-fix": "add env: CONFIG_FILE, arg: --config or workdir: true"
         },
         "set": {
           "type": "object",
@@ -558,8 +558,8 @@
           ]
         }
       ],
-      "x-message": "has neither http nor hurl",
-      "x-fix": "add http: GET / or hurl: path/to/file.hurl"
+      "x-anyof-message": "has neither http nor hurl",
+      "x-anyof-fix": "add http: GET / or hurl: path/to/file.hurl"
     },
     "requires": {
       "type": "object",
@@ -579,8 +579,8 @@
               "minItems": 1
             }
           ],
-          "x-message": "is not all or a list of service names",
-          "x-fix": "use all, or a list like [console]"
+          "x-anyof-message": "is not all or a list of service names",
+          "x-anyof-fix": "use all, or a list like [console]"
         },
         "modes": {
           "type": "object",

@@ -74,7 +74,7 @@ func TestErrors(t *testing.T) {
 		{[]string{"up"}, exitBadInput, "comes in M1", "milestones"},
 		{[]string{"ensure"}, exitBadInput, "comes in M6", "milestones"},
 		{[]string{"version", "--bogus"}, exitBadInput, "flag provided but not defined", "flags"},
-		{[]string{"schema", "factory"}, exitBadInput, `unknown schema "factory"`, "report stack"},
+		{[]string{"schema", "factory"}, exitBadInput, `unknown schema "factory"`, "use one of: report, stack"},
 		{[]string{"schema", "stack", "report"}, exitBadInput, "too many arguments", "name one schema"},
 	}
 	for _, c := range cases {
@@ -152,9 +152,31 @@ func TestGuideAndHelp(t *testing.T) {
 }
 
 func TestTakeJSONFlag(t *testing.T) {
-	args, on := takeJSONFlag([]string{"--json", "a", "--json=false", "b", "--", "--json"})
-	if on || strings.Join(args, " ") != "a b -- --json" {
-		t.Fatalf("got %v %v", args, on)
+	args, on, bad := takeJSONFlag([]string{"--json", "a", "--json=false", "b", "--", "--json"})
+	if on || bad != "" || strings.Join(args, " ") != "a b -- --json" {
+		t.Fatalf("got %v %v %q", args, on, bad)
+	}
+	for _, s := range []string{"--json=1", "-json=t", "--json=TRUE"} {
+		if _, on, bad := takeJSONFlag([]string{s}); !on || bad != "" {
+			t.Errorf("%s: on %v, bad %q", s, on, bad)
+		}
+	}
+	code, out, _ := run("--json=maybe", "version")
+	e, _ := oneJSON(t, out)["error"].(map[string]any)
+	if code != exitBadInput || e == nil || !strings.Contains(fmt.Sprint(e["fix"]), "--json=false") {
+		t.Fatalf("exit %d, %s", code, out)
+	}
+	if code, out, _ := run("--json=1", "version"); code != exitOK || oneJSON(t, out)["schemas"] == nil {
+		t.Fatalf("--json=1: exit %d, %s", code, out)
+	}
+}
+
+// -h with --json is one JSON document too.
+func TestFlagHelpJSON(t *testing.T) {
+	code, out, errOut := run("version", "-h", "--json")
+	v := oneJSON(t, out)
+	if code != exitOK || errOut != "" || v["command"] != "version" || v["flags"] == nil {
+		t.Fatalf("exit %d, %s", code, out)
 	}
 }
 

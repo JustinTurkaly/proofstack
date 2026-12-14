@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
+	"strings"
 
 	envschema "github.com/JustinTurkaly/proofstack/schema/envstack"
 )
@@ -62,7 +63,7 @@ func (a *app) schema(args []string) error {
 	}
 	b, err := envschema.Raw(name)
 	if err != nil {
-		return badInput(fmt.Sprintf("use one of: %v", envschema.ShortNames()), "unknown schema %q", name)
+		return badInput("use one of: "+strings.Join(envschema.ShortNames(), ", "), "unknown schema %q", name)
 	}
 	_, err = a.out.Write(b)
 	return err

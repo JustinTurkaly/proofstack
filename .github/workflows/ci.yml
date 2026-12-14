@@ -45,7 +45,9 @@ jobs:
       # made of may import Envstack's packages (docs/envstack/design.md).
       - name: Proofstack doesn't import Envstack
         run: |
-          deps=$(go list -deps ./cmd/proofstack/... ./core/... ./formats/... | grep -E '/proofstack/(envstack|schema/envstack)(/|$)' || true)
+          all=$(go list -deps ./cmd/proofstack/... ./core/... ./formats/...)
+          test -n "$all"
+          deps=$(printf '%s\n' "$all" | grep -E '/proofstack/(envstack|schema/envstack)(/|$)' || true)
           if [ -n "$deps" ]; then echo "Proofstack imports Envstack: $deps"; exit 1; fi
 
       - name: Test (race detector)

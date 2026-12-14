@@ -12,7 +12,7 @@ func TestValidateWith(t *testing.T) {
 	  "propertyNames": {"type": "string", "pattern": "^[a-z]+$", "x-fix": "use lower case letters"},
 	  "additionalProperties": {"type": "integer"},
 	  "anyOf": [{"required": ["name"]}, {"required": ["id"]}],
-	  "x-message": "has no name or id", "x-fix": "add name or id"
+	  "x-anyof-message": "has no name or id", "x-anyof-fix": "add name or id"
 	}`)
 	cases := []struct {
 		doc  string

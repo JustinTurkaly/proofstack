@@ -234,11 +234,11 @@ func (c *compiled) check(s node, v any, path string, errs *[]Error) {
 		}
 	}
 	if any, ok := s["anyOf"].([]any); ok && !c.anyMatch(any, v, path) {
-		msg, _ := s["x-message"].(string)
+		msg, _ := s["x-anyof-message"].(string)
 		if msg == "" {
 			msg = "doesn't match any allowed shape"
 		}
-		fix, _ := s["x-fix"].(string)
+		fix, _ := s["x-anyof-fix"].(string)
 		if fix == "" {
 			fix = "compare it with the schema"
 		}

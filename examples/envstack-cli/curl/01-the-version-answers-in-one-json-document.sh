@@ -21,12 +21,12 @@ step_1() {
 	ps_expect stderr '' is_empty
 }
 
-# step: SC-1.2 Count the JSON documents on stdout
-# plan: {"id":"SC-1.2","kind":"cli","name":"Count the JSON documents on stdout","cli":{"command":"sh","args":["-c","envstack version --json | jq -s length"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"equals","value":"1\n"}]}
+# step: SC-1.2 Count the JSON documents on stdout, keeping envstack's exit code
+# plan: {"id":"SC-1.2","kind":"cli","name":"Count the JSON documents on stdout, keeping envstack's exit code","cli":{"command":"bash","args":["-c","set -o pipefail; envstack version --json | jq -s length"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"equals","value":"1\n"}]}
 step_2() {
-	ps_cli 'sh' \
+	ps_cli 'bash' \
 		--arg '-c' \
-		--arg 'envstack version --json | jq -s length'
+		--arg 'set -o pipefail; envstack version --json | jq -s length'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' equals '"1\n"'

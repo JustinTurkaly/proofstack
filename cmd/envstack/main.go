@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -35,8 +36,14 @@ type app struct {
 
 func cli(args []string, stdout, stderr io.Writer) int {
 	a := &app{out: stdout, log: stderr}
-	args, a.json = takeJSONFlag(args)
-	err := a.dispatch(args)
+	var bad string
+	args, a.json, bad = takeJSONFlag(args)
+	var err error
+	if bad != "" {
+		err = badInput("use --json, or --json=false", "%s: --json takes true or false", bad)
+	} else {
+		err = a.dispatch(args)
+	}
 	if err == nil {
 		return exitOK
 	}
@@ -137,25 +144,35 @@ func (a *app) help(args []string) error {
 }
 
 // takeJSONFlag pulls --json out of the arguments wherever it is, so every
-// command takes it the same way. Arguments after -- are left alone.
-func takeJSONFlag(args []string) ([]string, bool) {
-	var out []string
-	on := false
+// command takes it the same way. --json=VALUE takes what the flag package
+// takes (1, t, true, 0, f, false...); a value that isn't one comes back as
+// bad, and JSON is on so the error that follows is JSON. Arguments after
+// -- are left alone.
+func takeJSONFlag(args []string) (rest []string, on bool, bad string) {
 	for i, s := range args {
 		if s == "--" {
-			out = append(out, args[i:]...)
+			rest = append(rest, args[i:]...)
 			break
 		}
-		switch s {
-		case "--json", "-json", "--json=true", "-json=true":
+		if s == "--json" || s == "-json" {
 			on = true
-		case "--json=false", "-json=false":
-			on = false
-		default:
-			out = append(out, s)
+			continue
 		}
+		v, ok := strings.CutPrefix(s, "--json=")
+		if !ok {
+			v, ok = strings.CutPrefix(s, "-json=")
+		}
+		if ok {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return rest, true, s
+			}
+			on = b
+			continue
+		}
+		rest = append(rest, s)
 	}
-	return out, on
+	return rest, on, ""
 }
 
 // result prints doc as JSON in --json mode and calls human otherwise.
@@ -183,10 +200,7 @@ func (a *app) flags(fs *flag.FlagSet, args []string) ([]string, error) {
 	for {
 		err := fs.Parse(args)
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintf(a.out, "flags for envstack %s:\n", fs.Name())
-			fs.SetOutput(a.out)
-			fs.PrintDefaults()
-			return nil, &cliError{Code: exitOK, shown: true}
+			return nil, a.flagHelp(fs)
 		}
 		if err != nil {
 			return nil, badInput("run envstack help to see each command's flags", "%s: %v", fs.Name(), err)
@@ -197,6 +211,29 @@ func (a *app) flags(fs *flag.FlagSet, args []string) ([]string, error) {
 		pos = append(pos, fs.Arg(0))
 		args = fs.Args()[1:]
 	}
+}
+
+type flagDoc struct {
+	Name    string `json:"name"`
+	Usage   string `json:"usage"`
+	Default string `json:"default,omitempty"`
+}
+
+// flagHelp answers -h for one command: its flags, as one JSON document
+// with --json.
+func (a *app) flagHelp(fs *flag.FlagSet) error {
+	if a.json {
+		flags := []flagDoc{}
+		fs.VisitAll(func(f *flag.Flag) { flags = append(flags, flagDoc{f.Name, f.Usage, f.DefValue}) })
+		if err := a.writeJSON(map[string]any{"command": fs.Name(), "flags": flags}); err != nil {
+			return err
+		}
+		return &cliError{Code: exitOK, shown: true}
+	}
+	fmt.Fprintf(a.out, "flags for envstack %s:\n", fs.Name())
+	fs.SetOutput(a.out)
+	fs.PrintDefaults()
+	return &cliError{Code: exitOK, shown: true}
 }
 
 // cliError is what every failing command returns. Its JSON form is the
@@ -239,6 +276,8 @@ func asCLIError(err error) *cliError {
 	if msg == "" {
 		msg = "failed"
 	}
+	// Commands wrap the errors they expect; anything else is most likely
+	// the machine (a full disk, a closed pipe), not the command line.
 	return &cliError{Code: exitBadInput, Message: strings.TrimSpace(msg),
-		Fix: "read the message; run envstack help if the command or its flags are wrong"}
+		Fix: "check what the message names (files, disk, permissions) before changing the command; envstack help lists the commands and flags"}
 }

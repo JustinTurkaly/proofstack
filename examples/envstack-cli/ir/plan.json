@@ -55,12 +55,12 @@
         {
           "id": "SC-1.2",
           "kind": "cli",
-          "name": "Count the JSON documents on stdout",
+          "name": "Count the JSON documents on stdout, keeping envstack's exit code",
           "cli": {
-            "command": "sh",
+            "command": "bash",
             "args": [
               "-c",
-              "envstack version --json | jq -s length"
+              "set -o pipefail; envstack version --json | jq -s length"
             ]
           },
           "expect": [
