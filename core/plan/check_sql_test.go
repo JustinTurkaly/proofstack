@@ -57,10 +57,40 @@ func TestCheckSQLMore(t *testing.T) {
 		"steps[1].retry: would run the write again",
 		"steps[2].expect: row_count is checked only on a sql step",
 		`steps[4].wait.step: "S.2" is a sql step`,
-		`steps[5].wait.step: a sql step stands between "S.3"`,
+		`steps[5].wait.step: a sql or seed step stands between "S.3"`,
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no problem says %q in:\n%s", want, all)
 		}
+	}
+}
+
+func TestCheckSeed(t *testing.T) {
+	seed := func(id string, sd Seed) Step { return Step{ID: id, Kind: KindSeed, Seed: &sd} }
+	withExpect := seed("S.5", Seed{Factory: "f"})
+	withExpect.Expect = []Expect{{Subject: "status", Op: "equals", Value: json.RawMessage(`200`)}}
+	cases := map[string]Step{
+		"neither":          seed("S.1", Seed{}),
+		"both":             seed("S.2", Seed{Factory: "f", Dataset: "d"}),
+		"dataset":          seed("S.3", Seed{Dataset: "d", Count: 2}),
+		"var name":         seed("S.4", Seed{Factory: "f", As: "1bad"}),
+		"nothing to check": withExpect,
+	}
+	for want, st := range cases {
+		p := &Plan{Scenarios: []Scenario{{ID: "S", Steps: []Step{st}}}}
+		var msgs []string
+		for _, e := range Check(p) {
+			msgs = append(msgs, e.Message)
+		}
+		if !strings.Contains(strings.ToLower(strings.Join(msgs, "\n")), want) {
+			t.Errorf("%s: no problem says %q: %v", st.ID, want, msgs)
+		}
+	}
+	good := &Plan{Scenarios: []Scenario{{ID: "S", Steps: []Step{
+		seed("S.1", Seed{Factory: "db.app.drafts:active", Count: 2, As: "d", Set: []Pair{{Name: "name", Value: "x"}}}),
+		seed("S.2", Seed{Dataset: "demo"}),
+	}}}}
+	if errs := Check(good); len(errs) > 0 {
+		t.Errorf("good seed steps: %v", errs)
 	}
 }

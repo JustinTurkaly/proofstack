@@ -17,8 +17,8 @@ import (
 // compose files and prints the resolved plan.
 func (a *app) up(args []string) error {
 	fs := newFlags("up")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	instName := fs.String("instance", "main", "the instance name, or auto to name it after the git worktree; each instance gets its own Compose project")
+	file := fs.String("file", defaultFile(), "the stack file")
+	instName := fs.String("instance", defaultInstance(), "the instance name, or auto to name it after the git worktree; each instance gets its own Compose project")
 	dry := fs.Bool("dry-run", false, "check the files and print what up would start, without starting anything")
 	wait := fs.Duration("wait", 5*time.Minute, "how long Compose may take to make the dependencies ready")
 	portsMode := fs.String("ports", "", "fixed keeps the ports the stack and compose files fix; auto gives every part a free port, so instances run side by side (default: what the instance last used, else fixed)")

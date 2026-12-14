@@ -129,13 +129,16 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 				interval = 1000 // Hurl's default, so both back ends wait alike
 			}
 		}
-		if st.Kind == plan.KindSQL {
-			// Proofstack runs a sql step itself, between the other steps
-			// (see sqlrun.Interleave), so the script only names it.
-			if st.SQL == nil {
+		if st.Kind == plan.KindSQL || st.Kind == plan.KindSeed {
+			// Proofstack runs a sql or seed step itself, between the other
+			// steps (see sqlrun.Interleave), so the script only names it.
+			if st.Kind == plan.KindSQL && st.SQL == nil {
 				gap(st.ID, "a sql step needs sql")
 			}
-			b.WriteString("\techo \"a sql step runs only under proofstack run\" >&2\n\treturn 1\n}\n")
+			if st.Kind == plan.KindSeed && st.Seed == nil {
+				gap(st.ID, "a seed step needs seed")
+			}
+			fmt.Fprintf(&b, "\techo \"a %s step runs only under proofstack run\" >&2\n\treturn 1\n}\n", st.Kind)
 			runs = append(runs, fmt.Sprintf("ps_run step_%d %s 0 0 || exit 1", n, quote(st.ID)))
 			continue
 		}

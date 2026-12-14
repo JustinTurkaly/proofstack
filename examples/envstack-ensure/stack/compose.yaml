@@ -2,7 +2,7 @@
 services:
   db:
     image: postgres:16-alpine
-    environment: { POSTGRES_USER: notes, POSTGRES_PASSWORD: notes, POSTGRES_DB: notes }
+    environment: { POSTGRES_USER: notes, POSTGRES_PASSWORD: notes-pw-212, POSTGRES_DB: notes }
     ports: ["5432"]
     volumes: ["./initdb:/docker-entrypoint-initdb.d:ro"]
     healthcheck:

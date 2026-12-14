@@ -76,8 +76,8 @@ func (t *target) project() *compose.Project {
 
 func (a *app) down(args []string) error {
 	fs := newFlags("down")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	name := fs.String("instance", "main", "the instance to take down")
+	file := fs.String("file", defaultFile(), "the stack file")
+	name := fs.String("instance", defaultInstance(), "the instance to take down")
 	keep := fs.Bool("keep-data", false, "keep the dependencies' volumes, so the data is still there on the next up")
 	pos, err := a.flags(fs, args)
 	if err != nil {
@@ -216,8 +216,8 @@ func (t *target) instances(curRunning bool) ([]*instanceDoc, error) {
 
 func (a *app) status(args []string) error {
 	fs := newFlags("status")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	name := fs.String("instance", "main", "the instance")
+	file := fs.String("file", defaultFile(), "the stack file")
+	name := fs.String("instance", defaultInstance(), "the instance")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -287,8 +287,8 @@ func (a *app) status(args []string) error {
 
 func (a *app) logs(args []string) error {
 	fs := newFlags("logs")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	name := fs.String("instance", "main", "the instance")
+	file := fs.String("file", defaultFile(), "the stack file")
+	name := fs.String("instance", defaultInstance(), "the instance")
 	tail := fs.Int("tail", 100, "how many of the last lines to print")
 	pos, err := a.flags(fs, args)
 	if err != nil {

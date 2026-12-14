@@ -42,8 +42,8 @@ type ensured struct {
 // another or none), and prints the vars.
 func (a *app) ensure(args []string) error {
 	fs := newFlags("ensure")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	instName := fs.String("instance", "main", "the instance name, or auto to name it after the git worktree")
+	file := fs.String("file", defaultFile(), "the stack file")
+	instName := fs.String("instance", defaultInstance(), "the instance name, or auto to name it after the git worktree")
 	req := fs.String("requires", "", "a plan's requires block: a YAML or JSON file, or the JSON itself")
 	wait := fs.Duration("wait", 5*time.Minute, "how long Compose may take to make the dependencies ready")
 	pos, err := a.flags(fs, args)

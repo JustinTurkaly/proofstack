@@ -243,7 +243,7 @@ func (a *app) stubCmd(args []string) error {
 // starting nothing.
 func (a *app) planCmd(args []string) error {
 	fs := newFlags("plan")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
+	file := fs.String("file", defaultFile(), "the stack file")
 	ef := addEnvFlags(fs)
 	pos, err := a.flags(fs, args)
 	if err != nil {
@@ -276,7 +276,7 @@ func (a *app) planCmd(args []string) error {
 // profiles lists the stack file's profiles and what each starts.
 func (a *app) profilesCmd(args []string) error {
 	fs := newFlags("profiles")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
+	file := fs.String("file", defaultFile(), "the stack file")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err

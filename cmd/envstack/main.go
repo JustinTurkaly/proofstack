@@ -371,3 +371,22 @@ func asCLIError(err error) *cliError {
 	return &cliError{Code: exitBadInput, Message: strings.TrimSpace(msg),
 		Fix: "check what the message names (files, disk, permissions) before changing the command; envstack help lists the commands and flags"}
 }
+
+// defaultFile is the stack file a command reads when --file isn't given:
+// ENVSTACK_FILE when set, so a tool that runs envstack for a plan (like a
+// Proofstack seed step) can point it at the right stack.
+func defaultFile() string {
+	if f := os.Getenv("ENVSTACK_FILE"); f != "" {
+		return f
+	}
+	return stackfile.DefaultName
+}
+
+// defaultInstance is the instance a command uses when --instance isn't
+// given: ENVSTACK_INSTANCE when set (envstack exec sets it), else "main".
+func defaultInstance() string {
+	if n := os.Getenv("ENVSTACK_INSTANCE"); n != "" {
+		return n
+	}
+	return "main"
+}

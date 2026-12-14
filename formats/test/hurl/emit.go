@@ -100,7 +100,7 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 			for _, msg := range emitHTTP(&b, st) {
 				gap(st.ID, msg)
 			}
-		case plan.KindSQL:
+		case plan.KindSQL, plan.KindSeed:
 			for _, msg := range emitSQL(&b, st) {
 				gap(st.ID, msg)
 			}

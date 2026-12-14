@@ -1,0 +1,52 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "A plan that asks for a factory the stack doesn't have",
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  },
+  "scenarios": [
+    {
+      "id": "B-1",
+      "title": "Seed from a missing factory",
+      "steps": [
+        {
+          "id": "B-1.1",
+          "kind": "seed",
+          "name": "Make a widget",
+          "seed": {
+            "factory": "widget",
+            "set": [
+              {
+                "name": "title",
+                "value": "never made"
+              }
+            ]
+          }
+        },
+        {
+          "id": "B-1.2",
+          "kind": "cli",
+          "name": "Leave a mark",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "touch /tmp/envstack-seed-ran"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

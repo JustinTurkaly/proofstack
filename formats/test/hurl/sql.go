@@ -21,31 +21,42 @@ import (
 //	# }
 //	# @end
 //
+// A seed step is a block the same way, opened with "# @seed" and holding
+// {"seed": {...}}.
+//
 // The file stays the source of truth: edit the block and the plan changes.
 
 const (
-	sqlStart = "# @sql"
-	sqlEnd   = "# @end"
+	sqlStart  = "# @sql"
+	seedStart = "# @seed"
+	sqlEnd    = "# @end"
 )
 
 // sqlBody is what the block holds: the step's parts other than its id,
 // name and covers, which the usual comment lines carry.
 type sqlBody struct {
-	SQL     *plan.SQL      `json:"sql"`
+	SQL     *plan.SQL      `json:"sql,omitempty"`
+	Seed    *plan.Seed     `json:"seed,omitempty"`
 	Expect  []plan.Expect  `json:"expect,omitempty"`
 	Capture []plan.Capture `json:"capture,omitempty"`
 	Retry   *plan.Retry    `json:"retry,omitempty"`
 }
 
 func emitSQL(b *bytes.Buffer, st plan.Step) []string {
-	if st.SQL == nil {
+	start := sqlStart
+	if st.Kind == plan.KindSeed {
+		if st.Seed == nil {
+			return []string{"a seed step needs seed"}
+		}
+		start = seedStart
+	} else if st.SQL == nil {
 		return []string{"a sql step needs sql"}
 	}
-	body, err := json.MarshalIndent(sqlBody{SQL: st.SQL, Expect: st.Expect, Capture: st.Capture, Retry: st.Retry}, "", "  ")
+	body, err := json.MarshalIndent(sqlBody{SQL: st.SQL, Seed: st.Seed, Expect: st.Expect, Capture: st.Capture, Retry: st.Retry}, "", "  ")
 	if err != nil {
 		return []string{err.Error()}
 	}
-	b.WriteString(sqlStart + "\n")
+	b.WriteString(start + "\n")
 	for _, l := range strings.Split(string(body), "\n") {
 		b.WriteString("# " + l + "\n")
 	}
@@ -66,7 +77,8 @@ type sqlStep struct {
 func extractSQL(file string, src []string) ([]sqlStep, error) {
 	var out []sqlStep
 	for i := 0; i < len(src); i++ {
-		if strings.TrimSpace(src[i]) != sqlStart {
+		opener := strings.TrimSpace(src[i])
+		if opener != sqlStart && opener != seedStart {
 			continue
 		}
 		end := -1
@@ -77,7 +89,7 @@ func extractSQL(file string, src []string) ([]sqlStep, error) {
 			}
 		}
 		if end < 0 {
-			return nil, fmt.Errorf("%s:%d: a %q block has no %q line", file, i+1, sqlStart, sqlEnd)
+			return nil, fmt.Errorf("%s:%d: a %q block has no %q line", file, i+1, opener, sqlEnd)
 		}
 		var js strings.Builder
 		for _, l := range src[i+1 : end] {
@@ -89,9 +101,18 @@ func extractSQL(file string, src []string) ([]sqlStep, error) {
 		dec := json.NewDecoder(strings.NewReader(js.String()))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&body); err != nil {
-			return nil, fmt.Errorf("%s:%d: the sql block is not valid: %v", file, i+1, err)
+			return nil, fmt.Errorf("%s:%d: the %s block is not valid: %v", file, i+1, strings.TrimPrefix(opener, "# @"), err)
 		}
-		st := plan.Step{Kind: plan.KindSQL, SQL: body.SQL, Expect: body.Expect, Capture: body.Capture, Retry: body.Retry,
+		kind := plan.KindSQL
+		if opener == seedStart {
+			kind = plan.KindSeed
+			if body.SQL != nil {
+				return nil, fmt.Errorf("%s:%d: a seed block holds seed, not sql", file, i+1)
+			}
+		} else if body.Seed != nil {
+			return nil, fmt.Errorf("%s:%d: a sql block holds sql, not seed", file, i+1)
+		}
+		st := plan.Step{Kind: kind, SQL: body.SQL, Seed: body.Seed, Expect: body.Expect, Capture: body.Capture, Retry: body.Retry,
 			Source: &plan.Source{File: file, Line: i + 1}}
 		s := sqlStep{line: i, step: st}
 		// The name is the comment line above the block, and the @step line

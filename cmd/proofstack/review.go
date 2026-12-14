@@ -224,6 +224,20 @@ func irStep(st plan.Step, n int) hurl.Step {
 		for i, p := range st.SQL.Params {
 			hs.Details = append(hs.Details, [2]string{fmt.Sprintf("$%d", i+1), string(p)})
 		}
+	case st.Seed != nil:
+		if st.Seed.Dataset != "" {
+			hs.Action = "Load dataset " + st.Seed.Dataset + " with Envstack"
+		} else {
+			n := st.Seed.Count
+			if n < 1 {
+				n = 1
+			}
+			hs.Action = fmt.Sprintf("Make %d %s with Envstack", n, st.Seed.Factory)
+			for _, kv := range st.Seed.Set {
+				hs.Details = append(hs.Details, [2]string{kv.Name, kv.Value})
+			}
+			hs.Details = append(hs.Details, [2]string{"later steps use", "{{" + sqlrun.SeedPrefix(st.Seed) + "_FIELD}}"})
+		}
 	default:
 		hs.Action = st.Kind + " step"
 	}

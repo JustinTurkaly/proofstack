@@ -7,7 +7,7 @@ compose: compose.yaml
 
 dependencies:
   db:
-    url: postgres://notes:notes@${host}:${port.5432}/notes?sslmode=disable
+    url: postgres://notes:notes-pw-212@${host}:${port.5432}/notes?sslmode=disable
 
 services:
   api:
@@ -37,3 +37,4 @@ data:
 
 outputs:
   api_url: ${api.url}
+  db: ${db.url}

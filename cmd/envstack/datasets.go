@@ -83,7 +83,7 @@ type datasetInfo struct {
 // datasetsCmd lists the datasets; it needs no running instance.
 func (a *app) datasetsCmd(args []string) error {
 	fs := newFlags("data datasets")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
+	file := fs.String("file", defaultFile(), "the stack file")
 	if _, err := a.flags(fs, args); err != nil {
 		return err
 	}

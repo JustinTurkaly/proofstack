@@ -86,8 +86,8 @@ func (a *app) configCmd(args []string) error {
 		return badInput("run envstack config show NAME [--diff]", "config takes one subcommand, show")
 	}
 	fs := newFlags("config show")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	name := fs.String("instance", "main", "the instance")
+	file := fs.String("file", defaultFile(), "the stack file")
+	name := fs.String("instance", defaultInstance(), "the instance")
 	diff := fs.Bool("diff", false, "also print what changed from the committed file")
 	pos, err := a.flags(fs, args[1:])
 	if err != nil {

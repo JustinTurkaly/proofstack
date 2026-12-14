@@ -186,6 +186,10 @@ func runWithEnv(dir string, o runOpts) (*folderRun, []envUsed, error) {
 			return stoppedRest(p, parts, ran, rest, err.Error()), used, nil
 		}
 		used = append(used, envUsed{Scenarios: g.scenarios, Requires: g.req, Instance: doc.Instance, Started: doc.Started, Why: doc.Why, Data: doc.Data, Dataset: doc.Dataset})
+		if doc.Instance != "" {
+			// Seed steps make their data in the instance these tests run on.
+			os.Setenv("ENVSTACK_INSTANCE", doc.Instance)
+		}
 		vars := map[string]string{}
 		for k, v := range doc.Vars {
 			// Like envstack exec: the outputs the plan names, or all of

@@ -68,8 +68,8 @@ type envDoc struct {
 
 func (a *app) env(args []string) error {
 	fs := newFlags("env")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	name := fs.String("instance", "main", "the instance")
+	file := fs.String("file", defaultFile(), "the stack file")
+	name := fs.String("instance", defaultInstance(), "the instance")
 	format := fs.String("format", "dotenv", "dotenv, json or shell")
 	pos, err := a.flags(fs, args)
 	if err != nil {
@@ -154,7 +154,7 @@ func (a *app) ensureTools(f *stackfile.File) (*toolsDoc, error) {
 
 func (a *app) tools(args []string) error {
 	fs := newFlags("tools")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
+	file := fs.String("file", defaultFile(), "the stack file")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -192,8 +192,8 @@ func (a *app) exec(args []string) error {
 		}
 	}
 	fs := newFlags("exec")
-	file := fs.String("file", stackfile.DefaultName, "the stack file")
-	name := fs.String("instance", "main", "the instance")
+	file := fs.String("file", defaultFile(), "the stack file")
+	name := fs.String("instance", defaultInstance(), "the instance")
 	pos, err := a.flags(fs, ours)
 	if err != nil {
 		return err

@@ -37,6 +37,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/spec"
+	"github.com/JustinTurkaly/proofstack/core/sqlrun"
 	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
@@ -295,6 +296,8 @@ func asCLIError(err error) *cliError {
 		return badInput(fmt.Sprintf("fix line %d, column %d of %s, then read it again", se.Line, se.Column, se.Path), "%v", err)
 	case errors.Is(err, hurl.ErrNoHurl):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl (https://hurl.dev) and make sure hurl is on PATH"}
+	case errors.Is(err, sqlrun.ErrNoEnvstack):
+		return &cliError{Code: 3, Message: err.Error() + ", so no step ran", Fix: "install envstack (go install github.com/JustinTurkaly/proofstack/cmd/envstack@latest) and put it on PATH, or take the seed steps out"}
 	case errors.Is(err, curl.ErrNoTools):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install bash, curl and jq and make sure they are on PATH"}
 	case errors.Is(err, record.ErrNoPlayer):

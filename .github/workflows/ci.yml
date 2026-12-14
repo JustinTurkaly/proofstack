@@ -552,6 +552,25 @@ jobs:
           test "$(jq -r .status out/run-envstack-ensure.json)" = passed
           proofstack plan -o out/plan-envstack-ensure.html "$d/curl"
 
+      # Seed steps make data through Envstack in the instance the run is on.
+      - name: A seed step makes the data a plan needs, tested by Proofstack (HONEY-212)
+        run: |
+          d=examples/envstack-seed
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-seed "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-seed
+          for f in bad-factory no-envstack; do
+            proofstack emit --to curl -o "/tmp/envstack-seed-$f" "$d/fixtures/$f.json"
+            diff -ru --exclude=.proofstack "$d/fixtures/$f" "/tmp/envstack-seed-$f"
+          done
+          PROOFSTACK_TIMEOUT=300 proofstack run --stack examples/envstack-ensure/stack/envstack.yaml -o out/run-envstack-seed.json --html out/evidence-envstack-seed.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-seed.json
+          test "$(jq -r .status out/run-envstack-seed.json)" = passed
+          proofstack plan -o out/plan-envstack-seed.html "$d/curl"
+          if grep -rq notes-pw-212 out/; then echo 'database password leaked'; exit 1; fi
+
       - name: Take the notes stack down
         if: always()
         run: |

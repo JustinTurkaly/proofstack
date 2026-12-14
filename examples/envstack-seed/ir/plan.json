@@ -1,0 +1,343 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "A seed step makes the data a plan needs through Envstack",
+  "ticket": "HONEY-212",
+  "spec": "examples/envstack-seed/spec.md",
+  "vars": [
+    {
+      "name": "api_url"
+    },
+    {
+      "name": "db",
+      "secret": true
+    }
+  ],
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  },
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "A seed step makes a note the next steps use",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "seed",
+          "name": "Make one note",
+          "seed": {
+            "factory": "note",
+            "set": [
+              {
+                "name": "title",
+                "value": "Seeded by Proofstack"
+              }
+            ],
+            "as": "note"
+          },
+          "covers": [
+            "REQ-1",
+            "REQ-2"
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "http",
+          "name": "Count the notes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 3
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2"
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "sql",
+          "name": "The seeded note is stored",
+          "sql": {
+            "connection": "db",
+            "query": "select title from notes where id = $1::uuid",
+            "params": [
+              "{{note_id}}"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "title",
+              "op": "equals",
+              "value": "Seeded by Proofstack"
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A seed step can make several notes at once",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "seed",
+          "name": "Make two notes",
+          "seed": {
+            "factory": "note",
+            "count": 2,
+            "as": "pair"
+          },
+          "covers": [
+            "REQ-1",
+            "REQ-2"
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "sql",
+          "name": "Both notes are stored",
+          "sql": {
+            "connection": "db",
+            "query": "select count(*)::int as n, $3::uuid = $1::uuid as first_unnumbered\nfrom notes\nwhere id in ($1::uuid, $2::uuid)",
+            "params": [
+              "{{pair_1_id}}",
+              "{{pair_2_id}}",
+              "{{pair_id}}"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "n",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "first_unnumbered",
+              "op": "equals",
+              "value": true
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2"
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "http",
+          "name": "Count the notes again",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 5
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A seed that fails shows Envstack's own error",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Run a plan that seeds from a missing factory",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/envstack-seed-bad /tmp/envstack-seed-ran && cp -r examples/envstack-seed/fixtures/bad-factory /tmp/envstack-seed-bad && proofstack run --stack examples/envstack-ensure/stack/envstack.yaml /tmp/envstack-seed-bad >/dev/null 2>&1; code=$?; test -e /tmp/envstack-seed-ran || echo no later step ran >&2; jq --argjson code \"$code\" '{code: $code, status, step: .scenarios[0].steps[0].status, error: .scenarios[0].steps[0].error}' /tmp/envstack-seed-bad/.proofstack/run.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.code",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.step",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error",
+              "value": "envstack data make widget --set title=never made"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error",
+              "value": "fix: "
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "no later step ran"
+            }
+          ],
+          "covers": [
+            "REQ-4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "Without envstack a plan with seed steps stops before its first step",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Run a seeded plan with no envstack on PATH",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "ps=$(command -v proofstack); es=$(dirname \"$(command -v envstack)\"); p=$(printf %s \"$PATH\" | tr : '\\n' | grep -vx \"$es\" | paste -sd: -); rm -rf /tmp/envstack-seed-none /tmp/envstack-seed-ran && cp -r examples/envstack-seed/fixtures/no-envstack /tmp/envstack-seed-none && PATH=\"$p\" \"$ps\" --json run /tmp/envstack-seed-none; code=$?; test -e /tmp/envstack-seed-ran || echo no step ran >&2; exit $code"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "envstack isn't on PATH, so no step ran"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "go install github.com/JustinTurkaly/proofstack/cmd/envstack@latest"
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "no step ran"
+            }
+          ],
+          "covers": [
+            "REQ-5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "The plan skill proposes seed steps for stored data",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Read the plan skill's guidance",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "f=agents/claude-code/skills/plan/SKILL.md; grep -q 'stored data' $f && grep -q '\"factory\"' $f && grep -q 'add a .sql. step' $f && echo seed then sql"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "seed then sql"
+            }
+          ],
+          "covers": [
+            "REQ-3"
+          ]
+        }
+      ]
+    }
+  ]
+}
