@@ -1,0 +1,21 @@
+# A shop with Postgres, Pulsar and Aerospike and no services of its own:
+# its records come from the factories and datasets in envstack/. Up loads
+# the demo dataset.
+version: 1
+name: shop
+compose: compose.yaml
+
+dependencies:
+  db:
+    url: postgres://shop:shop@${host}:${port.5432}/shop?sslmode=disable
+  bus:
+    url: pulsar://${host}:${port.6650}
+  kv:
+    url: aerospike://${host}:${port.3000}
+
+data:
+  default: demo
+
+outputs:
+  db_url: ${db.url}
+  bus_admin: "http://${host}:${bus.port.8080}"

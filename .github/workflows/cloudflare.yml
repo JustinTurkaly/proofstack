@@ -236,6 +236,11 @@ jobs:
           proofstack plan -o out/plan-envstack-factories.html examples/envstack-factories/curl
           PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-envstack-factories.json --html out/evidence-envstack-factories.html --commit "$COMMIT" examples/envstack-factories/curl || code=$?
           envstack down --file examples/envstack-factories/stack/envstack.yaml || true
+          # Datasets on a shop's stack (HONEY-207).
+          docker compose -f examples/envstack-datasets/stack/compose.yaml pull --quiet || true
+          proofstack plan -o out/plan-envstack-datasets.html examples/envstack-datasets/curl
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-envstack-datasets.json --html out/evidence-envstack-datasets.html --commit "$COMMIT" examples/envstack-datasets/curl || code=$?
+          envstack down --file examples/envstack-datasets/stack/envstack.yaml || true
           # envstack env, exec and pinned tools (HONEY-200), with the
           # installed Hurl moved aside so exec has to bring the pinned one.
           proofstack plan -o out/plan-envstack-exec.html examples/envstack-exec/curl
@@ -261,6 +266,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-envstack-stores.html out/evidence-envstack-stores.html | tee out/published-envstack-stores.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-kitchen.html out/evidence-envstack-kitchen.html | tee out/published-envstack-kitchen.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-factories.html out/evidence-envstack-factories.html | tee out/published-envstack-factories.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-datasets.html out/evidence-envstack-datasets.html | tee out/published-envstack-datasets.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui
           proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?

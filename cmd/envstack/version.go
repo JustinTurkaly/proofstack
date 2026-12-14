@@ -14,7 +14,7 @@ import (
 var version, commit = "", ""
 
 // schemas are the documents this build reads and writes.
-var schemas = map[string]string{"stack": envschema.Stack, "report": envschema.Report, "factory": envschema.Factory}
+var schemas = map[string]string{"stack": envschema.Stack, "report": envschema.Report, "factory": envschema.Factory, "dataset": envschema.Dataset}
 
 func buildVersion() string {
 	if version != "" {
@@ -42,7 +42,7 @@ func (a *app) version(args []string) error {
 		if d.Commit != "" {
 			fmt.Fprintf(w, " (%s)", d.Commit)
 		}
-		fmt.Fprintf(w, "\nschemas: %s, %s, %s\n", d.Schemas["stack"], d.Schemas["report"], d.Schemas["factory"])
+		fmt.Fprintf(w, "\nschemas: %s, %s, %s, %s\n", d.Schemas["stack"], d.Schemas["report"], d.Schemas["factory"], d.Schemas["dataset"])
 	})
 }
 

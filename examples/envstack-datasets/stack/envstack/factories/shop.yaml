@@ -1,0 +1,37 @@
+# A customer, an order with the event it sends, and a cart in Aerospike.
+customer:
+  description: A basic customer with a unique email.
+  store: db.shop.customers
+  fields:
+    id: { uuid: true }
+    name: { fake: name }
+    email: "customer${seq}@example.com"
+    tier: basic
+  traits:
+    vip: { tier: vip }
+
+order:
+  description: A placed order for a new customer unless one is given, with its event on Pulsar.
+  store: db.shop.orders
+  fields:
+    id: { uuid: true }
+    customer_id: { ref: customer }
+    total_cents: { int: [500, 20000] }
+    status: placed
+    placed_on: { today: true }
+  traits:
+    shipped: { status: shipped }
+  also:
+    - store: bus.order-events
+      record:
+        key: "${self.id}"
+        value: { type: order.placed, order_id: "${self.id}", customer_id: "${self.customer_id}", total_cents: "${self.total_cents}" }
+
+cart:
+  description: A customer's open cart, kept in Aerospike under the customer's id.
+  store: kv.test.carts
+  key: key
+  fields:
+    _customer: { ref: customer }
+    key: "${_customer}"
+    bins: { items: { int: [1, 5] }, customer_id: "${_customer}" }

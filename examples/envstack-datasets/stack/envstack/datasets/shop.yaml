@@ -1,0 +1,19 @@
+# Named starting points for tests. demo includes customers and adds orders,
+# carts and outputs a test can use.
+customers:
+  description: Two customers, one of them a VIP.
+  make:
+    ava: customer
+    vip: { customer: [vip], name: Vic Vance }
+
+demo:
+  description: The customers, three orders for Ava, one shipped order for the VIP, and Ava's cart.
+  include: [customers]
+  make:
+    ava_order: { order: [], count: 3, customer_id: "${ava.id}" }
+    vip_order: { order: [shipped], customer_id: "${vip.id}", total_cents: 9900 }
+    ava_cart: { cart: [], _customer: "${ava.id}" }
+  outputs:
+    customer_id: "${ava.id}"
+    vip_order_id: "${vip_order.id}"
+

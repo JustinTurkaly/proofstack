@@ -5,7 +5,8 @@
 // Postgres databases are copied to template databases inside the same
 // server, which makes a restore a fast file copy. Redis keys are dumped to
 // the instance's folder. WireMock mocks go back to their mapping files.
-// Other stores are listed as not reset until datasets (M5) cover them.
+// Aerospike and Pulsar are listed as not reset here; the command clears
+// them and writes the records a point keeps for them again.
 package points
 
 import (
@@ -85,6 +86,9 @@ type recStore struct {
 }
 
 func pointDir(dir, point string) string { return filepath.Join(dir, "points", point) }
+
+// Dir is the folder a point is saved in, where other files about it can go.
+func Dir(dir, point string) string { return pointDir(dir, point) }
 
 // Exists reports whether point was saved for the instance in dir.
 func Exists(dir, point string) bool {
@@ -233,7 +237,7 @@ func fail(res *health.Store, err error, fix string) {
 
 func notReset(res *health.Store) {
 	res.State = "not_reset"
-	res.Detail = "envstack doesn't save " + res.Kind + " data yet; datasets (M5) add it"
+	res.Detail = "envstack can't copy " + res.Kind + " data; only a point saved by up or data load puts it back"
 	if strings.HasPrefix(res.Kind, "postgres") {
 		res.Detail = "the data is in the postgres database, which envstack can't copy while connected to it"
 		res.Fix = "keep the data in a database of its own: set POSTGRES_DB and put its name in the url"

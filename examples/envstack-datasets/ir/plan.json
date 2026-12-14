@@ -1,0 +1,560 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack datasets load named scenes",
+  "ticket": "HONEY-207",
+  "spec": "examples/envstack-datasets/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Datasets are read from YAML and checked",
+      "covers": [
+        "REQ-1",
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the shop stack",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-datasets/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.dependencies",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dataset",
+              "value": "demo"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "List the datasets",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "datasets",
+              "--json",
+              "--file",
+              "examples/envstack-datasets/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.datasets",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.datasets[1].name",
+              "value": "demo"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.datasets[1].include[0]",
+              "value": "customers"
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.datasets[1].records",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.datasets[1].outputs",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Check a broken datasets file",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/envstack-bad-datasets && mkdir -p /tmp/envstack-bad-datasets && cp -r examples/envstack-datasets/stack/envstack examples/envstack-datasets/stack/envstack.yaml /tmp/envstack-bad-datasets/ && printf '%s\\n' 'again:' '  include: [customers, missing]' '  make:' '    bad: \"customer:gold\"' > /tmp/envstack-bad-datasets/envstack/datasets/again.yaml && envstack data datasets --json --file /tmp/envstack-bad-datasets/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.error.problems",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.problems[0].message",
+              "value": "no trait gold"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.problems[1].message",
+              "value": "no dataset missing"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "envstack schema dataset"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "cli",
+          "name": "Two datasets make the same record",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "printf '%s\\n' 'again:' '  include: [customers]' '  make:' '    ava: customer' > /tmp/envstack-bad-datasets/envstack/datasets/again.yaml && envstack data datasets --json --file /tmp/envstack-bad-datasets/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.error.problems",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.problems[0].message",
+              "value": "record ava is made by both customers and again"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.5",
+          "kind": "cli",
+          "name": "Print the dataset schema",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "schema",
+              "dataset"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.title",
+              "value": "Envstack datasets file"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Up loads the default dataset into every store",
+      "covers": [
+        "REQ-2",
+        "REQ-4",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Count the loaded records",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "docker compose -p shop-main exec -T db psql -U shop -At -c \"select 'customers: ' || count(*) from customers; select 'orders: ' || count(*) from orders; select 'shipped: ' || count(*) from orders where status = 'shipped'\" && docker compose -p shop-main exec -T kv asinfo -v sets/test/carts | cut -d: -f1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "customers: 2"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "orders: 4"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "shipped: 1"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "objects=1"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Read the outputs",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "id=$(envstack env --file examples/envstack-datasets/stack/envstack.yaml | sed -n 's/^customer_id=//p') && test -n \"$id\" && docker compose -p shop-main exec -T db psql -U shop -At -c \"select 'customer_id is ' || name || ', ' || email from customers where id = '$id'\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "customer_id is "
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "customer1@example.com"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Read the first order event",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack exec --file examples/envstack-datasets/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_bus_admin/admin/v2/persistent/public/default/order-events/examinemessage?initialPosition=earliest&messagePosition=1\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.type",
+              "value": "order.placed"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.customer_id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Load prints every key, and a seed gives the same rows",
+      "covers": [
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Load demo with seed 7",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data load demo --seed 7 --json --file examples/envstack-datasets/stack/envstack.yaml | jq '. + {same_id: (.outputs.customer_id == .keys.ava)}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dataset",
+              "value": "demo"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.datasets[0]",
+              "value": "customers"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.keys.vip"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.keys.ava_order_1"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.keys.ava_order_3"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.keys.ava_cart"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.same_id",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.written",
+              "value": 11
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.action",
+              "value": "saved"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Same seed, same rows",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data load demo --seed 7 --file examples/envstack-datasets/stack/envstack.yaml >/dev/null && docker compose -p shop-main exec -T db psql -U shop -At -c 'select id, name, email, tier from customers order by email; select id, customer_id, total_cents, status, placed_on from orders order by id' > /tmp/envstack-ds-1 && envstack data load demo --seed 7 --file examples/envstack-datasets/stack/envstack.yaml >/dev/null && docker compose -p shop-main exec -T db psql -U shop -At -c 'select id, name, email, tier from customers order by email; select id, customer_id, total_cents, status, placed_on from orders order by id' > /tmp/envstack-ds-2 && diff /tmp/envstack-ds-1 /tmp/envstack-ds-2 && echo \"identical, $(wc -l < /tmp/envstack-ds-1) rows\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "identical, 6 rows"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "Reset puts Postgres, Pulsar and Aerospike back to the dataset",
+      "covers": [
+        "REQ-3",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Make records on top of the dataset",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack exec --file examples/envstack-datasets/stack/envstack.yaml -- sh -c 'curl -fsS -X PUT \"$PROOFSTACK_VAR_bus_admin/admin/v2/persistent/public/default/order-events/subscription/checker\"' && envstack data make customer --file examples/envstack-datasets/stack/envstack.yaml >/dev/null && envstack data make cart --file examples/envstack-datasets/stack/envstack.yaml >/dev/null && envstack data make order --file examples/envstack-datasets/stack/envstack.yaml >/dev/null && docker compose -p shop-main exec -T db psql -U shop -At -c \"select 'customers: ' || count(*) from customers; select 'orders: ' || count(*) from orders; select 'shipped: ' || count(*) from orders where status = 'shipped'\" && docker compose -p shop-main exec -T kv asinfo -v sets/test/carts | cut -d: -f1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "customers: 5"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "orders: 5"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "objects=2"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Reset the stack",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "reset",
+              "--json",
+              "--file",
+              "examples/envstack-datasets/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.reset.stores",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[0].state",
+              "value": "restored"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.reset.stores[0].detail",
+              "value": "wrote 4 records again"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[1].state",
+              "value": "restored"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.stores[2].state",
+              "value": "restored"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.reset.stores[2].detail",
+              "value": "wrote 1 record again"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.3",
+          "kind": "cli",
+          "name": "Count after reset",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "docker compose -p shop-main exec -T db psql -U shop -At -c \"select 'customers: ' || count(*) from customers; select 'orders: ' || count(*) from orders; select 'shipped: ' || count(*) from orders where status = 'shipped'\" && docker compose -p shop-main exec -T kv asinfo -v sets/test/carts | cut -d: -f1 && echo \"backlog: $(envstack exec --file examples/envstack-datasets/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_bus_admin/admin/v2/persistent/public/default/order-events/stats\"' | jq .subscriptions.checker.msgBacklog)\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "customers: 2"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "orders: 4"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "objects=1"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "backlog: 4"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

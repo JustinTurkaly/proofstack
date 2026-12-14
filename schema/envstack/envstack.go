@@ -19,13 +19,14 @@ const (
 	Stack   = "envstack.stack/v1"
 	Report  = "envstack.report/v1"
 	Factory = "envstack.factory/v1"
+	Dataset = "envstack.dataset/v1"
 )
 
 // Names maps each schema id to its file, and Short maps the names the CLI
 // takes (envstack schema stack) to ids.
 var (
-	Names = map[string]string{Stack: "stack.v1.json", Report: "report.v1.json", Factory: "factory.v1.json"}
-	Short = map[string]string{"stack": Stack, "report": Report, "factory": Factory}
+	Names = map[string]string{Stack: "stack.v1.json", Report: "report.v1.json", Factory: "factory.v1.json", Dataset: "dataset.v1.json"}
+	Short = map[string]string{"stack": Stack, "report": Report, "factory": Factory, "dataset": Dataset}
 )
 
 // Raw returns a schema file by id or short name.

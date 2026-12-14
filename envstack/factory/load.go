@@ -106,13 +106,20 @@ func (p Problem) String() string {
 }
 
 // Error lists every problem the factories have.
-type Error struct{ Problems []Problem }
+type Error struct {
+	Problems []Problem
+	What     string // what has the problems; default "factories"
+}
 
 func (e *Error) Error() string {
-	if len(e.Problems) == 1 {
-		return "the factories have a problem: " + e.Problems[0].String()
+	what := e.What
+	if what == "" {
+		what = "factories"
 	}
-	return fmt.Sprintf("the factories have %d problems; the first: %s", len(e.Problems), e.Problems[0])
+	if len(e.Problems) == 1 {
+		return "the " + what + " have a problem: " + e.Problems[0].String()
+	}
+	return fmt.Sprintf("the %s have %d problems; the first: %s", what, len(e.Problems), e.Problems[0])
 }
 
 // Load reads every *.yaml and *.yml under dir/envstack/factories, checks

@@ -22,6 +22,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/envstack/docker"
 	"github.com/JustinTurkaly/proofstack/envstack/health"
 	"github.com/JustinTurkaly/proofstack/envstack/instance"
+	"github.com/JustinTurkaly/proofstack/envstack/points"
 	"github.com/JustinTurkaly/proofstack/envstack/proc"
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 )
@@ -565,7 +566,25 @@ func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan
 			failed = sv.Name
 		}
 	}
-	if failed == "" && s.savePoint(ctx, real) {
+	fresh := !points.Exists(s.inst.Path(), points.Default)
+	closed := failed == "" && s.savePoint(ctx, real)
+	if failed == "" && fresh && s.f.Data != nil && s.f.Data.Default != "" && points.Exists(s.inst.Path(), points.Default) {
+		// The stack names a dataset to start with, and the data is new.
+		s.a.progress("loading dataset %s", s.f.Data.Default)
+		if doc, err := s.loadDataset(ctx, real, s.f.Data.Default, nil, ""); err != nil {
+			fix := "fix it, then run envstack data load " + s.f.Data.Default
+			var ce *cliError
+			if errors.As(err, &ce) && ce.Fix != "" {
+				fix = ce.Fix
+			}
+			s.warn("", "dataset "+s.f.Data.Default+" didn't load: "+err.Error(), fix)
+		} else {
+			s.report.Reset = doc.Reset
+			s.report.Dataset = doc.Dataset
+		}
+		closed = true
+	}
+	if closed {
 		// Saving closed connections the services held: check that each
 		// opened a new one.
 		for i, sv := range real.Services {
@@ -864,6 +883,21 @@ func (s *starter) writeVars(real *stackfile.Plan) error {
 	sort.Strings(keys)
 	for _, k := range keys {
 		fmt.Fprintf(&b, "%s=%s\n", k, real.Outputs[k])
+	}
+	// The loaded dataset's outputs follow; a stack output of the same
+	// name wins.
+	if outs := datasetOutputs(s.inst); len(outs) > 0 {
+		fmt.Fprintf(&b, "# From the dataset loaded with envstack data load.\n")
+		dk := make([]string, 0, len(outs))
+		for k := range outs {
+			if _, taken := real.Outputs[k]; !taken {
+				dk = append(dk, k)
+			}
+		}
+		sort.Strings(dk)
+		for _, k := range dk {
+			fmt.Fprintf(&b, "%s=%s\n", k, outs[k])
+		}
 	}
 	return s.inst.WriteFile("vars.env", []byte(b.String()), 0o600)
 }
