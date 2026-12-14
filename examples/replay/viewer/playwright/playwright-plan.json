@@ -5,5 +5,11 @@
   "spec": "examples/replay/spec.md",
   "target": {
     "base_url": "http://localhost:8098"
-  }
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8098"
+    }
+  ]
 }
