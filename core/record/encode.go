@@ -43,8 +43,26 @@ type Encoded struct {
 // Encode writes the frames, which are files in dir, as format to dest: a
 // file for gif and mp4, a folder for png. It keeps the result under
 // maxBytes by making it smaller; when even the smallest version is too big
-// it writes nothing and says so in Note.
+// it writes nothing and says so in Note. A clip with pictures taken during
+// its steps tries once more with only the steps' own pictures first.
 func Encode(ctx context.Context, frames []Frame, dir, format, dest string, maxBytes int64) (Encoded, error) {
+	out, err := encode(ctx, frames, dir, format, dest, maxBytes)
+	if err != nil || out.Path != "" || format == PNG {
+		return out, err
+	}
+	steps := slices.DeleteFunc(slices.Clone(frames), func(f Frame) bool { return f.Motion })
+	if len(steps) == 0 || len(steps) == len(frames) {
+		return out, nil
+	}
+	still, err := encode(ctx, steps, dir, format, dest, maxBytes)
+	if err != nil || still.Path == "" {
+		return out, err
+	}
+	still.Note = strings.TrimSpace("without the pointer and typing, which made it " + strings.TrimPrefix(out.Note, "dropped: ") + "; " + still.Note)
+	return still, nil
+}
+
+func encode(ctx context.Context, frames []Frame, dir, format, dest string, maxBytes int64) (Encoded, error) {
 	if len(frames) == 0 {
 		return Encoded{}, fmt.Errorf("no frames to encode")
 	}

@@ -38,6 +38,9 @@ type Frame struct {
 	// cap. A UI clip sets it; the evidence walkthrough keeps the frames held
 	// longer than a routine step instead.
 	Key bool `json:"-"`
+	// Motion marks a picture taken during a step. A clip over its cap
+	// drops these before it gives up.
+	Motion bool `json:"-"`
 }
 
 // reFrame is the only shape of frame name accepted: a plain PNG file name.

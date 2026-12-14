@@ -106,7 +106,7 @@ func Clip(shots []Shot, p *plan.Plan) []Frame {
 	first := -1 // the first step's picture
 	for _, s := range shots {
 		if s.Motion() {
-			frames = append(frames, Frame{File: s.File, MS: min(max(s.MS, motionMin), motionMax)})
+			frames = append(frames, Frame{File: s.File, MS: min(max(s.MS, motionMin), motionMax), Motion: true})
 			continue
 		}
 		isFirst := first < 0

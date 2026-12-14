@@ -197,7 +197,7 @@ async function shoot(
     ...extra,
   };
   if (why) chrome.why = { text: hide(why.text, list), expected: why.expected && hide(why.expected, list), got: why.got && hide(why.got, list) };
-  const file = ms ? `${slug(at.scenario)}-${slug(at.id)}-m${String(++motionCount).padStart(4, '0')}.png` : `${slug(at.scenario)}-${slug(at.id)}.png`;
+  const file = ms ? `${slug(at.scenario)}-${slug(at.id)}-r${test.info().retry}-m${String(++motionCount).padStart(4, '0')}.png` : `${slug(at.scenario)}-${slug(at.id)}.png`;
   try {
     const masked = await page.evaluate(markSecrets, forms(list)).catch(() => -1);
     if (masked < 0 && list.length) return false; // the page could not be checked for secrets: no picture
@@ -234,16 +234,25 @@ async function shoot(
 // goes in letter by letter. The pacing is fixed, so the same run films the
 // same way every time. The action itself is Playwright's own, unchanged,
 // except that text is typed rather than pasted in; if typing leaves the
-// field holding anything but the text, it is filled the usual way.
+// field holding anything but the text, it is filled the usual way. Typing
+// can still differ from fill for a field that acts on each key, such as one
+// that searches as you type; set PROOFSTACK_RECORD_TYPE=0 to fill fields
+// whole while recording. Actions through page.click(selector) and element
+// handles are not filmed.
 
 const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 /** filming says where to film an action on this locator, or undefined to leave it alone. */
-async function filming(loc: Locator): Promise<{ page: Page; at: At; x: number; y: number } | undefined> {
+async function filming(loc: Locator, opts?: unknown): Promise<{ page: Page; at: At; x: number; y: number } | undefined> {
   const at = inStep;
   if (!recordDir || !current || !at || loc.page() !== current) return undefined;
   if (secrets(process.env.PROOFSTACK_SECRET_VARS, vars()) === undefined) return undefined;
+  // A forced or trial action is left alone, as is an element not on screen
+  // yet: the action waits for it as it always does.
+  const o = (opts ?? {}) as { force?: boolean; trial?: boolean };
+  if (o.force || o.trial) return undefined;
   try {
+    if (!(await loc.isVisible())) return undefined;
     await loc.scrollIntoViewIfNeeded({ timeout: 2000 });
     const box = await loc.boundingBox({ timeout: 2000 });
     if (!box) return undefined;
@@ -287,16 +296,24 @@ export function pace(ch: string, i: number): number {
 
 /** typable says whether text can be typed into the field: a plain text field, not a password, and the text holds no secret. */
 async function typable(loc: Locator, value: string): Promise<boolean> {
+  if (process.env.PROOFSTACK_RECORD_TYPE === '0') return false;
   const list = secrets(process.env.PROOFSTACK_SECRET_VARS, vars()) ?? [];
   if (hide(value, list) !== value || value.length === 0 || value.length > 400) return false;
+  // A tab moves on and, in a one-line field, a new line sends the form: fill does neither.
+  if (/\t/.test(value)) return false;
   return loc
-    .evaluate((el) => {
-      const tag = el.tagName;
-      if (tag === 'TEXTAREA') return !(el as HTMLTextAreaElement).readOnly;
-      if (tag !== 'INPUT') return false;
-      const f = el as HTMLInputElement;
-      return !f.readOnly && ['text', 'search', 'email', 'url', 'tel', ''].includes(f.getAttribute('type')?.toLowerCase() ?? '');
-    }, undefined, { timeout: 2000 })
+    .evaluate(
+      (el, { length, newline }) => {
+        const tag = el.tagName;
+        const f = el as HTMLInputElement | HTMLTextAreaElement;
+        if (f.readOnly || (f.maxLength >= 0 && length > f.maxLength)) return false;
+        if (tag === 'TEXTAREA') return true;
+        if (tag !== 'INPUT' || newline) return false;
+        return ['text', 'search', 'email', 'url', 'tel', ''].includes(f.getAttribute('type')?.toLowerCase() ?? '');
+      },
+      { length: value.length, newline: /[\r\n]/.test(value) },
+      { timeout: 2000 },
+    )
     .catch(() => false);
 }
 
@@ -311,7 +328,7 @@ function filmActions(proto: Locator): void {
     const orig = p[name];
     if (typeof orig !== 'function') return;
     p[name] = async function (this: Locator, ...args: unknown[]) {
-      const f = await filming(this);
+      const f = await filming(this, name === 'selectOption' ? args[1] : args[0]);
       if (!f) return orig.apply(this, args);
       await glide(f.page, f.at, f.x, f.y);
       await press(f.page, f.at);
@@ -320,12 +337,12 @@ function filmActions(proto: Locator): void {
       return out;
     };
   };
-  for (const name of ['click', 'dblclick', 'check', 'uncheck', 'setChecked', 'tap', 'selectOption']) wrapClick(name);
+  for (const name of ['click', 'dblclick', 'check', 'uncheck', 'tap', 'selectOption']) wrapClick(name);
 
   const hover = p.hover;
   if (typeof hover === 'function') {
     p.hover = async function (this: Locator, ...args: unknown[]) {
-      const f = await filming(this);
+      const f = await filming(this, args[0]);
       if (f) await glide(f.page, f.at, f.x, f.y);
       return hover.apply(this, args);
     };
@@ -334,10 +351,10 @@ function filmActions(proto: Locator): void {
   const keyPress = p.press;
   if (typeof keyPress === 'function') {
     p.press = async function (this: Locator, ...args: unknown[]) {
-      const f = await filming(this);
+      const f = await filming(this, args[1]);
       if (!f) return keyPress.apply(this, args);
       await glide(f.page, f.at, f.x, f.y);
-      const key = String(args[0] ?? '');
+      const key = hide(String(args[0] ?? ''), secrets(process.env.PROOFSTACK_SECRET_VARS, vars()) ?? []);
       await shoot(recordDir!, f.page, f.at, 'running', undefined, 420, { key });
       return keyPress.apply(this, args);
     };
@@ -346,7 +363,7 @@ function filmActions(proto: Locator): void {
   const fill = p.fill;
   if (typeof fill === 'function') {
     p.fill = async function (this: Locator, ...args: unknown[]) {
-      const f = await filming(this);
+      const f = await filming(this, args[1]);
       if (!f) return fill.apply(this, args);
       const value = String(args[0] ?? '');
       await glide(f.page, f.at, f.x, f.y);

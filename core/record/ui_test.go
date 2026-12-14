@@ -59,7 +59,7 @@ func TestClip(t *testing.T) {
 	}
 	unmarked := &plan.Plan{Scenarios: []plan.Scenario{{ID: "SC-1", Steps: []plan.Step{{ID: "SC-1.1"}, {ID: "SC-1.2"}, {ID: "SC-1.3"}, {ID: "SC-1.4"}}}}}
 	got := Clip(shots, unmarked)
-	want := []Frame{{"1.png", holdKey, true}, {"2.png", uiHoldRoutine, false}, {"3.png", uiHoldRoutine, false}, {"4.png", holdFailed, true}}
+	want := []Frame{{File: "1.png", MS: holdKey, Key: true}, {File: "2.png", MS: uiHoldRoutine}, {File: "3.png", MS: uiHoldRoutine}, {File: "4.png", MS: holdFailed, Key: true}}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)
 	}
@@ -106,7 +106,10 @@ func TestClipMotion(t *testing.T) {
 		{Step: "SC-1.2", Status: "running", File: "m3.png", MS: 99999},
 		{Step: "SC-1.2", Status: run.Passed, File: "2.png"},
 	}, p)
-	want := []Frame{{"m1.png", 40, false}, {"1.png", holdKey, true}, {"m2.png", motionMin, false}, {"m3.png", motionMax, false}, {"2.png", uiHoldRoutine, false}}
+	want := []Frame{
+		{File: "m1.png", MS: 40, Motion: true}, {File: "1.png", MS: holdKey, Key: true},
+		{File: "m2.png", MS: motionMin, Motion: true}, {File: "m3.png", MS: motionMax, Motion: true}, {File: "2.png", MS: uiHoldRoutine},
+	}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)
 	}
