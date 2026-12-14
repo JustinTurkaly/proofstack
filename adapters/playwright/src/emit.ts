@@ -123,6 +123,7 @@ function check(e: Expect): string {
 /** body is the code inside one step, indented four spaces. */
 function body(st: Step): string[] {
   const lines: string[] = [];
+  if (st.critical) lines.push('// critical');
   if (st.covers?.length) lines.push(`// covers: ${st.covers.join(', ')}`);
   if (st.kind === 'native') {
     lines.push(...st.native!.code.replace(/\s+$/, '').split('\n'));
@@ -145,8 +146,12 @@ export function writeScenario(sc: Scenario): string {
   if (sc.summary) notes.push(`    { type: "summary", description: ${J(sc.summary)} },`);
   if (sc.covers?.length) notes.push(`    { type: "covers", description: ${J(sc.covers.join(', '))} },`);
   const title = J(`${sc.id}: ${sc.title}`);
-  if (notes.length) {
-    out.push(`test(${title}, {`, '  annotation: [', ...notes, '  ],', '}, async ({ page }) => {');
+  if (notes.length || sc.critical) {
+    out.push(`test(${title}, {`);
+    // A critical scenario carries Playwright's own tag, so --grep @critical finds it.
+    if (sc.critical) out.push('  tag: "@critical",');
+    if (notes.length) out.push('  annotation: [', ...notes, '  ],');
+    out.push('}, async ({ page }) => {');
   } else {
     out.push(`test(${title}, async ({ page }) => {`);
   }

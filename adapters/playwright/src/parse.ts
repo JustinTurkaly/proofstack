@@ -18,6 +18,7 @@ const reAct = new RegExp(String.raw`^await ${LOC}\.(click|fill|selectOption|pres
 const reKey = new RegExp(String.raw`^await page\.keyboard\.press\(${VAL}\);$`);
 const reCheck = new RegExp(String.raw`^await expect\.soft\(page\.locator\((${S})\)(\.first\(\))?\)(\.not)?\.(toBeAttached|toHaveText|toContainText|toHaveCount)\((.*)\);$`);
 const reCovers = /^\/\/ covers: (.*)$/;
+const reCritical = /^\/\/ critical$/;
 
 const str = (lit: string): string => JSON.parse(lit) as string;
 const val = (a?: string, b?: string): string | undefined => (a ? str(a) : b ? str(b) : undefined);
@@ -87,6 +88,10 @@ function readStep(id: string, name: string, lines: string[]): Step {
   const expects: Expect[] = [];
   for (const line of lines) {
     const t = line.trim();
+    if (reCritical.test(t) && !st.critical && !st.covers && code.length === 0) {
+      st.critical = true;
+      continue;
+    }
     const c = t.match(reCovers);
     if (c && !st.covers) {
       st.covers = covers(c[1]);
@@ -145,13 +150,15 @@ export function readSpec(file: string, text: string): Scenario {
     for (; i < lines.length && lines[i].trim() !== '}, async ({ page }) => {'; i++) {
       const t = lines[i].trim();
       const n = t.match(reNote);
-      if (n) {
+      if (t === 'tag: "@critical",') {
+        sc.critical = true;
+      } else if (n) {
         const type = str(n[1]);
         const desc = str(n[2]);
         if (type === 'summary') sc.summary = desc;
         else if (type === 'covers') sc.covers = covers(desc);
       } else if (t !== 'annotation: [' && t !== '],' && t !== ']') {
-        throw new BadInput(`${where(i)}: proofstack reads summary and covers annotations only`);
+        throw new BadInput(`${where(i)}: proofstack reads the @critical tag and summary and covers annotations only`);
       }
     }
     if (i >= lines.length) throw new BadInput(`${file}: the test's annotations never close`);

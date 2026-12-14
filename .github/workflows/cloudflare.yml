@@ -5,8 +5,8 @@
 #     to production (https://PROJECT.pages.dev);
 #   - on every pull request, it deploys that PR's plan and evidence pages to a
 #     preview (https://pr-N.PROJECT.pages.dev) and posts the links on the PR,
-#     with a recorded walkthrough of the evidence page as a GIF, updating the
-#     same comment on each push.
+#     with GIFs of the evidence page and of the order form in a browser,
+#     updating the same comment on each push.
 # It can also be started by hand (Actions > Publish to Cloudflare > Run
 # workflow). A Cloudflare Pages site, previews included, is public unless you
 # put Cloudflare Access in front of it (free for up to 50 people).
@@ -119,6 +119,15 @@ jobs:
           done
           echo "mock API did not start"; cat /tmp/mockapi.log; exit 1
 
+      - name: Start the order-form example site, for the browser recording
+        run: |
+          python3 -m http.server 8097 -d examples/order-form/site > /tmp/site.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8097/form.html && exit 0
+            sleep 1
+          done
+          echo "site did not start"; cat /tmp/site.log; exit 1
+
       # Production keeps every published version, so it starts from the last
       # site. A preview starts empty and shows only the PR's own pages.
       - name: Restore the site folder
@@ -142,7 +151,13 @@ jobs:
             recording=(examples/campaign-sync/.proofstack/recordings/walkthrough.gif)
           fi
           # The JSON names each page's path in the site, for the links.
-          proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html "${recording[@]}" | tee out/published.json
+          proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html "${recording[@]}" | tee out/published-api.json
+          # The order form in a real browser: one clip per scenario. Its own
+          # ticket, so it is published on its own.
+          mkdir -p out/ui
+          proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?
+          proofstack --json publish --site _site --base-url "" out/ui/evidence.html examples/order-form/playwright/.proofstack/recordings/*.gif | tee out/published-ui.json
+          jq -s '{pages: map(.pages) | add, indexes: map(.index)}' out/published-api.json out/published-ui.json > out/published.json
           # every spec format by every test format, at /formats/
           rm -rf _site/formats
           PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1
@@ -199,11 +214,12 @@ jobs:
             echo "### Proofstack pages"
             echo
             jq -r --arg site "$SITE" '.pages[] | select(.kind != "recording") | "- **\((.kind[0:1] | ascii_upcase) + .kind[1:])**: \($site)/\(.url)"' out/published.json
-            echo "- **Ticket index**: $SITE/$(jq -r .index out/published.json)"
+            jq -r --arg site "$SITE" '.indexes[] | "- **Ticket index**: \($site)/\(.)"' out/published.json
             echo "- **Every spec format by every test format**: $SITE/formats/"
             echo
-            # The walkthrough shows in the comment itself.
-            jq -r --arg site "$SITE" '.pages[] | select(.kind == "recording") | "<img src=\"\($site)/\(.url)\" alt=\"Recorded walkthrough of the evidence page\" width=\"720\">\n"' out/published.json
+            # The recordings show in the comment itself: the API run's evidence
+            # page, then the order form in the browser, scenario by scenario.
+            jq -r --arg site "$SITE" '.pages[] | select(.kind == "recording") | "**\(.title)**\n\n<img src=\"\($site)/\(.url)\" alt=\"\(.title)\" width=\"720\">\n"' out/published.json
             if [ "${{ steps.site.outputs.code }}" = 0 ]; then echo "The run passed."; else echo "The run failed; the evidence page shows where."; fi
             echo "Built from ${COMMIT:0:7}."
           } > out/links.md

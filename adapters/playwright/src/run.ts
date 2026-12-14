@@ -163,6 +163,9 @@ export function report(dir: string, plan: Plan, results: Results, started: Date,
 /** config is the Playwright config each run writes to a fresh folder. */
 function config(dir: string, work: string): string {
   const reporter = path.join(__dirname, 'reporter.js');
+  // proofstack run --record asks the specs for a screenshot after each step
+  // (see runtime/proofstack.ts); they are taken at the recording's size.
+  const recording = !!process.env.PROOFSTACK_RECORD_DIR;
   return `// Written by proofstack-playwright for one run.
 module.exports = {
   testDir: ${JSON.stringify(dir)},
@@ -177,7 +180,7 @@ module.exports = {
   use: {
     browserName: 'chromium',
     headless: true,
-    screenshot: 'only-on-failure',
+    screenshot: 'only-on-failure',${recording ? "\n    viewport: { width: 1280, height: 800 }," : ''}
     actionTimeout: Number(process.env.PROOFSTACK_PLAYWRIGHT_ACTION_TIMEOUT || 5000),
     navigationTimeout: 15000,
   },

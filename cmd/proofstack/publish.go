@@ -17,6 +17,7 @@ import (
 // publishPage is where one page went, as publish --json reports it.
 type publishPage struct {
 	publish.Result
+	Title     string `json:"title"`
 	URL       string `json:"url"`
 	LatestURL string `json:"latest_url"`
 }
@@ -69,7 +70,12 @@ func (a *app) publish(args []string) error {
 		if err != nil {
 			return badInput("check the path", "%v", err)
 		}
-		pg, err := publish.Recording(f, b, title, when)
+		t := title
+		// run --record names a browser clip after its scenario: 01-sc-1.gif.
+		if stem := strings.TrimSuffix(filepath.Base(f), filepath.Ext(f)); stem != "walkthrough" {
+			t = strings.Replace(title, "Walkthrough of ", "", 1) + " · clip " + stem
+		}
+		pg, err := publish.Recording(f, b, t, when)
 		if err != nil {
 			return badInput("publish the GIF or MP4 that run --record wrote", "%v", err)
 		}
@@ -98,9 +104,13 @@ func (a *app) publish(args []string) error {
 		}
 		return strings.TrimRight(*base, "/") + "/" + p
 	}
+	titles := map[string]string{}
+	for _, p := range pages {
+		titles[p.Source] = p.Meta.Title
+	}
 	out := make([]publishPage, len(results))
 	for i, r := range results {
-		out[i] = publishPage{Result: r, URL: link(r.Path), LatestURL: link(r.Latest)}
+		out[i] = publishPage{Result: r, Title: titles[r.Source], URL: link(r.Path), LatestURL: link(r.Latest)}
 	}
 	index := link(key + "/index.html")
 	return a.result(map[string]any{"ticket": key, "site": *site, "index": index, "pages": out}, func(w io.Writer) {

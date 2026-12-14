@@ -49,15 +49,21 @@ go run ./cmd/proofstack emit -o out plan.json
 # --html also writes the evidence page
 go run ./cmd/proofstack run --html evidence.html examples/campaign-sync
 
-# --record also films a walkthrough of the evidence page: it scrolls through
-# every scenario and opens the key steps (failed ones, steps marked critical,
-# or else each scenario's first step), then saves it beside the run as
-# .proofstack/recordings/walkthrough.gif. A GIF of up to 5 MB shows in the
-# evidence page; a bigger one, an MP4 or screenshots are named there.
-# Hurl and curl folders keep `critical` marks; Playwright folders don't yet.
+# --record also films the run. For API tests (Hurl, curl), it films a
+# walkthrough of the evidence page: it scrolls through every scenario and
+# opens the key steps (failed ones, steps marked critical, or else each
+# scenario's first step), and saves .proofstack/recordings/walkthrough.gif.
+# For browser tests (Playwright), it films the product itself: a screenshot
+# after each step, with a caption, makes one clip per scenario
+# (.proofstack/recordings/01-sc-1.gif, ...). Key steps stay on screen longer,
+# a failed step longest, with what was expected and what came back, and the
+# clip ends there. Fields and texts holding a secret value are covered in
+# every frame. A clip of up to 5 MB shows in its scenario on the evidence
+# page; a bigger one, an MP4 or screenshots are named there.
 # gif, mp4 or png (a folder of screenshots); needs the Playwright adapter on
 # PATH, and ffmpeg for gif and mp4. --record-max-mb (default 5) caps the size.
 go run ./cmd/proofstack run --record gif examples/campaign-sync
+go run ./cmd/proofstack run --record gif examples/order-form/playwright
 
 # or write the evidence page later from a saved run
 # (--plan adds the request each step sent)
@@ -154,7 +160,7 @@ POST {{base_url}}/v1/campaign-syncs
 - The first comment block in a file is the scenario title, and an optional summary after a blank `#`.
 - The comment right above a request is the step's name.
 - `proofstack.json` next to the files sets the page title, ticket, status and a note, and lists the variables (`plan.json` still works).
-- `# @scenario SC-1 covers=REQ-1` and `# @step SC-1.1 covers=REQ-1` lines set ids and the requirements a scenario or step covers. `proofstack emit` writes them; without them, ids are numbered. Ending the line with `critical` marks a scenario or step that a recorded walkthrough (`run --record`) stops on and opens.
+- `# @scenario SC-1 covers=REQ-1` and `# @step SC-1.1 covers=REQ-1` lines set ids and the requirements a scenario or step covers. `proofstack emit` writes them; without them, ids are numbered. Ending the line with `critical` marks a scenario or step that a recorded walkthrough (`run --record`) stops on and opens. In a Playwright spec, a `// critical` line at the top of a step, or `tag: "@critical"` on the test, does the same.
 - `vars.env` (or `.env.test`) holds `name=value` lines passed to Hurl. `base_url` is shown in the header.
 
 ### Sharing the pages

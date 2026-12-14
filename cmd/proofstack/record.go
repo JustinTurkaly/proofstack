@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -42,11 +43,6 @@ func recordWalkthrough(ctx context.Context, dir, page, format string, maxBytes i
 	}
 	rel := filepath.Join(recordingsDir, name)
 	dest := filepath.Join(dir, rel)
-	// An older recording goes first, so a failed attempt never leaves it
-	// looking like this run's.
-	if err := os.RemoveAll(dest); err != nil {
-		return err
-	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
@@ -66,12 +62,115 @@ func recordWalkthrough(ctx context.Context, dir, page, format string, maxBytes i
 	return nil
 }
 
+// recordRun makes run --record's recordings. When the tests took
+// screenshots of the browser (shotsDir), each scenario becomes a clip of
+// the product's own screens. Otherwise it films the evidence page, written
+// to page first.
+func recordRun(ctx context.Context, dir, page, shotsDir, format string, maxBytes int64, r *run.Report, p *plan.Plan, gaps []string) error {
+	// Older recordings go first, so a failed attempt never leaves one
+	// looking like this run's.
+	if err := os.RemoveAll(filepath.Join(dir, recordingsDir)); err != nil {
+		return err
+	}
+	shots, err := record.ReadShots(shotsDir)
+	if err != nil {
+		return err
+	}
+	if len(shots) > 0 {
+		return recordUI(ctx, dir, shotsDir, format, maxBytes, shots, r, p)
+	}
+	if err := writeEvidence(page, r, p, gaps, dir); err != nil {
+		return err
+	}
+	if err := recordWalkthrough(ctx, dir, page, format, maxBytes, r, p); err != nil {
+		return err
+	}
+	if hasUISteps(p) {
+		// Tests emitted before Proofstack could record the browser don't
+		// take screenshots; say so rather than quietly film the page.
+		rec := &r.Recordings[len(r.Recordings)-1]
+		rec.Note = strings.TrimSpace(rec.Note + " The browser tests took no screenshots, so this films the evidence page instead; emit them again with this version of Proofstack to record the browser.")
+	}
+	return nil
+}
+
+// recordUI makes one clip per scenario from the tests' screenshots, and
+// keeps the list of screenshots beside them as shots.jsonl.
+func recordUI(ctx context.Context, dir, shotsDir, format string, maxBytes int64, shots []record.Shot, r *run.Report, p *plan.Plan) error {
+	if err := os.MkdirAll(filepath.Join(dir, recordingsDir), 0o755); err != nil {
+		return err
+	}
+	for i, group := range record.ByScenario(shots, r) {
+		if len(group) == 0 {
+			continue
+		}
+		sc := r.Scenarios[i]
+		name := fmt.Sprintf("%02d-%s", i+1, fileSlug(sc.ID))
+		if format != record.PNG {
+			name += "." + format
+		}
+		rel := filepath.Join(recordingsDir, name)
+		enc, err := record.Encode(ctx, record.Clip(group, p), shotsDir, format, filepath.Join(dir, rel), maxBytes)
+		if err != nil {
+			return fmt.Errorf("recording %s: %w", sc.ID, err)
+		}
+		rec := run.Recording{Kind: run.RecordUI, Scenario: sc.ID, Format: format, Bytes: enc.Bytes, DurationMs: enc.DurationMs, Frames: enc.Frames, Note: enc.Note}
+		if enc.Path != "" {
+			rec.Path = filepath.ToSlash(rel)
+		}
+		r.Recordings = append(r.Recordings, rec)
+	}
+	return copyShotsList(shotsDir, filepath.Join(dir, recordingsDir, "shots.jsonl"))
+}
+
+// copyShotsList keeps the list of screenshots: which step each shows, its
+// caption, and how many fields were hidden because they held a secret.
+func copyShotsList(shotsDir, to string) error {
+	b, err := os.ReadFile(filepath.Join(shotsDir, record.ShotsFile))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(to, b, 0o644)
+}
+
+func hasUISteps(p *plan.Plan) bool {
+	if p == nil {
+		return false
+	}
+	for _, sc := range p.Scenarios {
+		for _, st := range sc.Steps {
+			if st.Kind == plan.KindUI {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var reNotSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// fileSlug makes an id safe as part of a file name.
+func fileSlug(id string) string {
+	s := strings.Trim(reNotSlug.ReplaceAllString(strings.ToLower(id), "-"), "-")
+	if s == "" {
+		return "scenario"
+	}
+	return s
+}
+
 // describeRecording says in one line what run --record made.
 func describeRecording(rec run.Recording) string {
 	if rec.Path == "" {
+		if rec.Scenario != "" {
+			return "Recording of " + rec.Scenario + " " + rec.Note
+		}
 		return "Recording " + rec.Note
 	}
-	line := fmt.Sprintf("Recorded a %.0fs walkthrough to %s", float64(rec.DurationMs)/1000, filepath.FromSlash(rec.Path))
+	what := "walkthrough"
+	if rec.Scenario != "" {
+		what = "clip of " + rec.Scenario
+	}
+	line := fmt.Sprintf("Recorded a %.0fs %s to %s", float64(rec.DurationMs)/1000, what, filepath.FromSlash(rec.Path))
 	if rec.Note != "" {
 		line += " (" + rec.Note + ")"
 	}

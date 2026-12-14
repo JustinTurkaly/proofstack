@@ -301,9 +301,18 @@ func (a *app) run(args []string) error {
 		if *out == "" {
 			*out = runFile(dir)
 		}
-		if res, err = runFolder(dir, *vars, *commit); err != nil {
+		var shotsDir string
+		if *recordAs != "" {
+			// The browser tests' screenshots go here, for a UI recording.
+			if shotsDir, err = os.MkdirTemp("", "proofstack-shots-"); err != nil {
+				return err
+			}
+			defer os.RemoveAll(shotsDir)
+		}
+		if res, err = runFolder(dir, *vars, *commit, shotsDir); err != nil {
 			return err
 		}
+		res.shotsDir = shotsDir
 	}
 	r := res.report
 	if *recordAs != "" && *htmlOut == "" {
@@ -316,15 +325,11 @@ func (a *app) run(args []string) error {
 			fmt.Fprintf(a.log, "proofstack: could not check coverage for the evidence page: %v\n", err)
 		}
 	}
-	// The recording films the evidence page, then goes into it and the run.
-	// A recording that fails is part of the answer, not a second one.
+	// The recordings go into the run and the evidence page. A recording
+	// that fails is part of the answer, not a second one.
 	var recErr *cliError
 	if *recordAs != "" {
-		err := writeEvidence(*htmlOut, r, res.plan, gaps, dir)
-		if err == nil {
-			err = recordWalkthrough(context.Background(), dir, *htmlOut, *recordAs, int64(*recordMB)<<20, r, res.plan)
-		}
-		if err != nil {
+		if err := recordRun(context.Background(), dir, *htmlOut, res.shotsDir, *recordAs, int64(*recordMB)<<20, r, res.plan, gaps); err != nil {
 			recErr = asCLIError(err)
 		}
 	}
@@ -365,7 +370,7 @@ func (a *app) run(args []string) error {
 			fmt.Fprintln(w, describeRecording(rec))
 		}
 		if recErr != nil {
-			fmt.Fprintf(w, "Could not record the walkthrough: %s\n  fix: %s\n", recErr.Message, recErr.Fix)
+			fmt.Fprintf(w, "Could not record the run: %s\n  fix: %s\n", recErr.Message, recErr.Fix)
 		}
 		for _, f := range failing {
 			fmt.Fprintf(w, "  %s %s %s\n", f.Status, f.ID, f.Name)
