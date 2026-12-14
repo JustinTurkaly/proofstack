@@ -294,6 +294,11 @@ As built (HONEY-121): `.goreleaser.yaml` builds six archives (macOS, Linux, Wind
 | M5 | Publish + skills | Pages publishing, scope/plan/verify skills, tried end to end. |
 | M6 | v0.1.0 | Release pipeline, side-by-side docs, release video, repo public. |
 
+### Next (planned, not started)
+
+- **Recorded walkthroughs** (HONEY-179): `proofstack run --record` saves a GIF, video or screenshots of the run. For `ui` plans it records the real product flow (for example, creating a campaign and then an ad group). For API-only plans it records a walkthrough of the evidence page that opens the critical calls, their responses and the records they created. Recordings are published with the pages and linked in the PR comment, with secrets masked in every frame.
+- **SQL checks** (HONEY-180): a `sql` step kind that queries the database after an API call to prove what was written. Postgres first, then SQLite. Read-only by default, connection strings only from vars or the environment, and results shown as Expected and Got like any other step.
+
 ## Open design questions
 
 1. ~~**Who writes Plan IR?**~~ **Decided Dec 13:** Plan IR first, as recommended. This doc says the agent, then emit. The alternative is the agent writing native tests directly and us only parsing. Emit-first gives consistent, checkable tests; native-first gives the agent more freedom. Emit-first is the recommendation, with `native` steps as the escape hatch.
