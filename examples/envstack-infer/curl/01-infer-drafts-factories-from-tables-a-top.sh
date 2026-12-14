@@ -85,15 +85,15 @@ step_5() {
 }
 
 # step: SC-1.6 Infer keeps what exists
-# plan: {"id":"SC-1.6","kind":"cli","name":"Infer keeps what exists","cli":{"command":"sh","args":["-c","envstack data infer --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '{kept: .files[0].kept, written: .files[0].written}' && envstack data infer --force --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '{forced: .files[0].written}'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"\"written\":false"},{"subject":"stdout","op":"contains","value":"pass --force"},{"subject":"stdout","op":"contains","value":"{\"forced\":true}"}]}
+# plan: {"id":"SC-1.6","kind":"cli","name":"Infer keeps what exists","cli":{"command":"sh","args":["-c","sum=$(cat examples/envstack-infer/stack/envstack/factories/*.yaml | cksum) && envstack data infer --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '{again: (.files | length)}' && test \"$(cat examples/envstack-infer/stack/envstack/factories/*.yaml | cksum)\" = \"$sum\" && echo unchanged && envstack data infer --force --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '{forced: .files[0].written}'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"{\"again\":0}"},{"subject":"stdout","op":"contains","value":"unchanged"},{"subject":"stdout","op":"contains","value":"{\"forced\":true}"}]}
 step_6() {
 	ps_cli 'sh' \
 		--arg '-c' \
-		--arg 'envstack data infer --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '\''{kept: .files[0].kept, written: .files[0].written}'\'' && envstack data infer --force --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '\''{forced: .files[0].written}'\'''
+		--arg 'sum=$(cat examples/envstack-infer/stack/envstack/factories/*.yaml | cksum) && envstack data infer --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '\''{again: (.files | length)}'\'' && test "$(cat examples/envstack-infer/stack/envstack/factories/*.yaml | cksum)" = "$sum" && echo unchanged && envstack data infer --force --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '\''{forced: .files[0].written}'\'''
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
-	ps_expect stdout '' contains '"\"written\":false"'
-	ps_expect stdout '' contains '"pass --force"'
+	ps_expect stdout '' contains '"{\"again\":0}"'
+	ps_expect stdout '' contains '"unchanged"'
 	ps_expect stdout '' contains '"{\"forced\":true}"'
 }
 

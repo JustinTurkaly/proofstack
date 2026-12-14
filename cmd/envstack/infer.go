@@ -29,6 +29,9 @@ type inferFile struct {
 // healthyDeps fails when a dependency the stores live on isn't healthy.
 func healthyDeps(c *checked) error {
 	for _, d := range c.s.report.Dependencies {
+		if d.State == health.Stubbed {
+			continue // nothing runs, so it has no stores
+		}
 		if !usable(d) {
 			return storeError(&store.UnreachableError{Store: d.Name, Err: fmt.Errorf("%s isn't healthy (%s)", d.Name, why(d))}, c.s.inst.Name)
 		}
@@ -36,16 +39,19 @@ func healthyDeps(c *checked) error {
 	return nil
 }
 
-// usable says a dependency's stores can be used: it's healthy, or it's a
-// one-off step, like a topic maker, that finished.
-func usable(d *health.Part) bool { return d.State == health.Healthy || d.State == health.Completed }
+// usable says a dependency's stores can be used: it's healthy, running with
+// no health check of its own (as up accepts), or a one-off step, like a topic
+// maker, that finished.
+func usable(d *health.Part) bool {
+	return d.State == health.Healthy || d.State == health.Running || d.State == health.Completed
+}
 
 // why is what the last check of a part saw, or its state.
 func why(d *health.Part) string {
 	if s, ok := d.Actual.(string); ok && s != "" {
 		return s
 	}
-	if d.Actual != nil {
+	if _, isString := d.Actual.(string); d.Actual != nil && !isString {
 		return fmt.Sprint(d.Actual)
 	}
 	return d.State
@@ -129,7 +135,7 @@ func (a *app) inferCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	ex := &infer.Existing{ByStore: map[string]string{}, Files: map[string]string{}, Keys: map[string]string{}, Names: map[string]bool{}}
+	ex := &infer.Existing{ByStore: map[string]string{}, Files: map[string]string{}, Keys: map[string]string{}, Names: map[string]bool{}, Ops: map[string]string{}}
 	for _, n := range lib.Names() {
 		f := lib[n]
 		if force && targets[filepath.ToSlash(f.File)] {
@@ -140,6 +146,13 @@ func (a *app) inferCmd(args []string) error {
 		ex.Keys[n] = f.Key
 		if f.Via == "" && f.Extends == "" && ex.ByStore[f.Store] == "" {
 			ex.ByStore[f.Store] = n
+		}
+		if f.Via == "api" && f.Extends == "" && f.Request != nil {
+			m := f.Request.Method
+			if m == "" {
+				m = "POST"
+			}
+			ex.Ops[infer.OpKey(f.Store, m, f.Request.Path)] = n
 		}
 	}
 	names := map[string]bool{}
@@ -304,5 +317,11 @@ func schemaOf(ctx context.Context, comps []store.Component, name string) (*store
 	if err != nil {
 		return nil, err
 	}
-	return st.Schema(ctx)
+	sc, err := st.Schema(ctx)
+	var nf *store.NotFoundError
+	if st.Kind() == "pulsar" && errors.As(err, &nf) {
+		// Insert makes a topic on first use, so a missing one isn't stale.
+		return &store.Schema{Store: name, Kind: "pulsar", Note: "the topic isn't made yet; it is made on the first insert"}, nil
+	}
+	return sc, err
 }

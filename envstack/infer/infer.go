@@ -64,7 +64,16 @@ type Existing struct {
 	Files   map[string]string // factory → its file
 	Keys    map[string]string // factory → its key: field, if set
 	Names   map[string]bool   // every factory name in use
+	Ops     map[string]string // OpKey → the API factory that calls it
 }
+
+// OpKey names an API operation by service, method and path, with every
+// path parameter ({id} or ${advertiser_id}) the same.
+func OpKey(service, method, path string) string {
+	return service + " " + strings.ToUpper(method) + " " + paramRe.ReplaceAllString(path, "{}")
+}
+
+var paramRe = regexp.MustCompile(`\$?\{[^}/]*\}`)
 
 // Guesses lists every guess in the drafts.
 func Guesses(drafts []*Draft) []Guess {
@@ -453,6 +462,10 @@ func Topics(schemas []*store.Schema, ex *Existing, names map[string]bool) ([]*Dr
 				guesses = append(guesses, fl.Name+": "+g)
 			}
 		}
+		if k := genWord(value); k != "" {
+			skips = append(skips, Skip{Store: sc.Store, Why: "its field " + k + " has a generator's name, so write this factory by hand with fn:"})
+			continue
+		}
 		f.Fields = []*Field{{Name: "key", Value: gen("uuid", true)}, {Name: "value", Value: value, Guess: strings.Join(guesses, "; ")}}
 		d.Factories = append(d.Factories, f)
 	}
@@ -500,6 +513,10 @@ func OpenAPI(service, file string, doc map[string]any, known map[string]string, 
 			continue
 		}
 		where := "POST " + p
+		if have := ex.Ops[OpKey(service, "POST", p)]; have != "" {
+			skips = append(skips, Skip{Store: service + " " + where, Why: "factory " + have + " already calls it"})
+			continue
+		}
 		body := jsonSchema(doc, op["requestBody"], "content")
 		if body == nil {
 			skips = append(skips, Skip{Store: service + " " + where, Why: "the operation has no application/json request body"})
@@ -550,9 +567,17 @@ func OpenAPI(service, file string, doc map[string]any, known map[string]string, 
 		props, _ := body["properties"].(map[string]any)
 		for _, name := range required(body) {
 			ps := resolve(doc, props[name])
+			f.Body = append(f.Body, name)
+			if hasField(f.Fields, snake(name)) {
+				continue // a path parameter or another spelling already sets it
+			}
 			v, g := propValue(doc, name, ps)
 			f.Fields = append(f.Fields, &Field{Name: snake(name), Value: v, Guess: g})
-			f.Body = append(f.Body, name)
+		}
+		if k := fieldsGenWord(f.Fields); k != "" {
+			skips = append(skips, Skip{Store: service + " " + where, Why: "a property named " + k + " has a generator's name, so write this factory by hand with fn:"})
+			n.taken[f.Name] = false
+			continue
 		}
 		if len(f.Body) == 0 {
 			skips = append(skips, Skip{Store: service + " " + where, Why: "the request body has no required properties to draft"})
@@ -641,7 +666,8 @@ func propValue(doc map[string]any, name string, s map[string]any) (any, string) 
 		if ml, ok := num(s["maxLength"]); ok && float64(long) > ml {
 			return strings.Repeat("x", int(ml)), "a fixed value that fits maxLength " + strconv.Itoa(int(ml))
 		}
-		if ml, ok := num(s["minLength"]); ok && ml > 8 {
+		sv, isString := v.(string)
+		if ml, ok := num(s["minLength"]); ok && (ml > 8 || isString && len(strings.ReplaceAll(sv, "${seq}", "1")) < int(ml)) {
 			return strings.Repeat("x", int(ml)), "a fixed value as long as minLength " + strconv.Itoa(int(ml))
 		}
 		return v, ""
@@ -655,6 +681,8 @@ func propValue(doc map[string]any, name string, s map[string]any) (any, string) 
 		if e, ok := num(s["exclusiveMinimum"]); ok {
 			lo = int64(math.Floor(e)) + 1
 			hasMin = true
+		} else if s["exclusiveMinimum"] == true && hasMin { // OpenAPI 3.0
+			lo = int64(math.Floor(mn)) + 1
 		}
 		if hasMax {
 			hi = int64(math.Floor(mx))
@@ -662,12 +690,20 @@ func propValue(doc map[string]any, name string, s map[string]any) (any, string) 
 		if e, ok := num(s["exclusiveMaximum"]); ok {
 			hi = int64(math.Ceil(e)) - 1
 			hasMax = true
+		} else if s["exclusiveMaximum"] == true && hasMax { // OpenAPI 3.0
+			hi = int64(math.Ceil(mx)) - 1
 		}
 		if hasMin && !hasMax {
 			hi = lo + 999
 		}
 		if hasMax && !hasMin {
 			lo = min(int64(1), hi)
+		}
+		if lo > hi {
+			if hasMin {
+				return mn, "no whole number fits its bounds; set a value it allows"
+			}
+			return mx, "no whole number fits its bounds; set a value it allows"
 		}
 		return gen("int", []any{lo, hi}), ""
 	case "boolean":
@@ -822,3 +858,73 @@ func singular(s string) string {
 	}
 	return s
 }
+
+func hasField(fs []*Field, name string) bool {
+	for _, f := range fs {
+		if f.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// genWord finds a key in a literal map the draft holds, at any depth, that
+// a factory would read as a generator (uuid, ref, …). Values infer made
+// with gen() are single-key maps and are generators, not literals.
+func genWord(v any) string {
+	switch x := v.(type) {
+	case map[string]any:
+		for _, k := range sortedKeys(x) {
+			if isGenName(k) {
+				return k
+			}
+			if !isGen(x[k]) {
+				if w := genWord(x[k]); w != "" {
+					return w
+				}
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if !isGen(e) {
+				if w := genWord(e); w != "" {
+					return w
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func fieldsGenWord(fs []*Field) string {
+	for _, f := range fs {
+		if !isGen(f.Value) {
+			if w := genWord(f.Value); w != "" {
+				return w
+			}
+		}
+	}
+	return ""
+}
+
+func isGen(v any) bool {
+	m, ok := v.(map[string]any)
+	if !ok || len(m) != 1 {
+		return false
+	}
+	for k := range m {
+		return isGenName(k)
+	}
+	return false
+}
+
+func isGenName(k string) bool {
+	for _, g := range genNames {
+		if k == g {
+			return true
+		}
+	}
+	return false
+}
+
+var genNames = []string{"uuid", "now", "today", "one_of", "fake", "int", "ref", "fn"}

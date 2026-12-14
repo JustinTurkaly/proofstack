@@ -253,7 +253,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "envstack data infer --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '{kept: .files[0].kept, written: .files[0].written}' && envstack data infer --force --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '{forced: .files[0].written}'"
+              "sum=$(cat examples/envstack-infer/stack/envstack/factories/*.yaml | cksum) && envstack data infer --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '{again: (.files | length)}' && test \"$(cat examples/envstack-infer/stack/envstack/factories/*.yaml | cksum)\" = \"$sum\" && echo unchanged && envstack data infer --force --json --file examples/envstack-infer/stack/envstack.yaml | jq -c '{forced: .files[0].written}'"
             ]
           },
           "expect": [
@@ -265,12 +265,12 @@
             {
               "subject": "stdout",
               "op": "contains",
-              "value": "\"written\":false"
+              "value": "{\"again\":0}"
             },
             {
               "subject": "stdout",
               "op": "contains",
-              "value": "pass --force"
+              "value": "unchanged"
             },
             {
               "subject": "stdout",

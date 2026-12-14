@@ -239,7 +239,7 @@ func (lib Library) resolve() []Problem {
 			return false
 		}
 		p := lib[f.Extends] // now merged with its own parents
-		merged := &Factory{Name: f.Name, File: f.File, Description: f.Description, Store: p.Store, Key: p.Key,
+		merged := &Factory{Name: f.Name, File: f.File, Extends: f.Extends, Description: f.Description, Store: p.Store, Key: p.Key,
 			Fields: map[string]any{}, Traits: map[string]*Trait{}, Via: p.Via, Request: p.Request, Capture: p.Capture}
 		for k, v := range p.Fields {
 			merged.Fields[k] = v

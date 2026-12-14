@@ -29,7 +29,7 @@ Covers: REQ-1, REQ-2, REQ-3, REQ-4, REQ-5
 - When I read the drafted API factory
 - Then it posts the OpenAPI body's required fields, refs the advertiser in the path and captures the new id
 - When I run infer again
-- Then it keeps the files that exist, and writes them again only with --force
+- Then it drafts nothing new, leaves the files as they were, and writes them again only with --force
 
 ### SC-2 Every drafted factory makes a valid record without edits
 

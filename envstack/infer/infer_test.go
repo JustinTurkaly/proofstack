@@ -315,3 +315,60 @@ old:
 		t.Errorf("%d problems:\n%s", len(got), all)
 	}
 }
+
+func TestDraftEdges(t *testing.T) {
+	// OpenAPI 3.0 boolean exclusive bounds.
+	v, _ := propValue(nil, "count", map[string]any{"type": "integer", "minimum": 0, "exclusiveMinimum": true, "maximum": 10, "exclusiveMaximum": true})
+	if !reflect.DeepEqual(v, gen("int", []any{int64(1), int64(9)})) {
+		t.Fatalf("exclusive bounds: %v", v)
+	}
+	// Bounds no whole number fits.
+	if v, g := propValue(nil, "rate", map[string]any{"type": "number", "minimum": 0.1, "maximum": 0.9}); g == "" || v != 0.1 {
+		t.Fatalf("fractional bounds: %v %q", v, g)
+	}
+	// A short minLength the name heuristic would miss.
+	if v, _ := propValue(nil, "pin", map[string]any{"type": "string", "minLength": 6}); v != "xxxxxx" {
+		t.Fatalf("minLength: %v", v)
+	}
+	// Literal maps whose keys read as generators.
+	if w := genWord(map[string]any{"id": gen("uuid", true), "ref": "x"}); w != "ref" {
+		t.Fatalf("genWord: %q", w)
+	}
+	if w := genWord(map[string]any{"id": gen("uuid", true), "n": gen("int", []any{1, 2})}); w != "" {
+		t.Fatalf("genWord on generators: %q", w)
+	}
+	if OpKey("console", "post", "/v1/a/${advertiser_id}/c") != OpKey("console", "POST", "/v1/a/{id}/c") {
+		t.Fatal("OpKey should match whatever the path parameters are called")
+	}
+	// A body property that a path parameter already sets, and an operation
+	// an existing factory already calls.
+	doc := map[string]any{"paths": map[string]any{
+		"/v1/advertisers/{id}/campaigns": map[string]any{"post": map[string]any{"operationId": "createCampaign",
+			"requestBody": map[string]any{"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{
+				"required":   []any{"advertiser_id", "name"},
+				"properties": map[string]any{"advertiser_id": map[string]any{"type": "string"}, "name": map[string]any{"type": "string"}}}}}}}},
+		"/v1/users": map[string]any{"post": map[string]any{"operationId": "createUser",
+			"requestBody": map[string]any{"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{
+				"required": []any{"email"}, "properties": map[string]any{"email": map[string]any{"type": "string"}}}}}}}},
+	}}
+	ex := &Existing{ByStore: map[string]string{}, Files: map[string]string{}, Keys: map[string]string{}, Names: map[string]bool{"create_user": true},
+		Ops: map[string]string{OpKey("console", "POST", "/v1/users"): "create_user"}}
+	d, skips := OpenAPI("console", "openapi.yaml", doc, map[string]string{}, ex, map[string]bool{"create_user": true})
+	if len(d.Factories) != 1 || len(skips) != 1 || !strings.Contains(skips[0].Why, "create_user") {
+		t.Fatalf("factories %d, skips %+v", len(d.Factories), skips)
+	}
+	seen := map[string]bool{}
+	for _, f := range d.Factories[0].Fields {
+		if seen[f.Name] {
+			t.Fatalf("field %s twice", f.Name)
+		}
+		seen[f.Name] = true
+	}
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "envstack/factories"), 0o755)
+	os.WriteFile(filepath.Join(dir, d.File), Render(d), 0o644)
+	os.WriteFile(filepath.Join(dir, "envstack/factories/users.yaml"), []byte("create_user:\n  via: api\n  store: console\n  request: {method: POST, path: /v1/users, body: {email: x}}\n"), 0o644)
+	if _, err := factory.Load(dir); err != nil {
+		t.Fatalf("render doesn't load: %v\n%s", err, Render(d))
+	}
+}
