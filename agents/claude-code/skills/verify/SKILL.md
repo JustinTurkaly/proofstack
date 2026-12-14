@@ -39,3 +39,5 @@ allowed-tools: Bash(proofstack:*), Read, Write, Edit
    ```
 
    Post the evidence link on the PR and the ticket if you have tools for them, with the one-line result (for example "All 7 steps passed, every requirement covered"). If any requirement isn't covered, say which.
+
+   If you open the PR, end its description with an `## Agent usage` section of what you actually saw: the model you ran as, how many separate review passes it had, and the time from your first commit to marking it ready. Leave out tokens and cost unless a tool showed you real numbers, and never estimate them. CI adds the PR's Actions minutes to its Proofstack comment beside this section.
