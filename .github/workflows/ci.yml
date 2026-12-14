@@ -10,9 +10,11 @@ on:
 permissions:
   contents: read
 
-# A new push cancels the run still going for the same PR or branch.
+# A new push cancels the run still going for the same PR or branch. Draft
+# and ready runs are kept apart: pushing and then marking a PR ready sends two
+# events close together, and a draft run must not cancel the full one.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event.pull_request.draft }}
   cancel-in-progress: true
 
 jobs:

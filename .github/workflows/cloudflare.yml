@@ -47,8 +47,9 @@ defaults:
 
 concurrency:
   # One deploy of production at a time; a new push to a PR replaces its
-  # preview deploy that is still running.
-  group: cloudflare-pages-${{ github.event.pull_request.number || 'main' }}
+  # preview deploy that is still running. A draft PR deploys nothing, and
+  # its runs are kept apart so they can't cancel the ready PR's deploy.
+  group: cloudflare-pages-${{ github.event.pull_request.number || 'main' }}-${{ github.event.pull_request.draft }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
