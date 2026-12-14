@@ -31,7 +31,7 @@ proofstack run --replay console=127.0.0.1:2345 --replay-module github.com/Justin
 
 1. **The service runs under Delve.** It is built with `go build -gcflags=all="-N -l"` (no inlining or optimisation, so every line and value is there) and started with `dlv exec --headless --listen=127.0.0.1:2345 --api-version=2 --accept-multiclient --continue ./console`. Envstack will do this for a service marked `replay: true` (follow-up); until then a script or compose override does it. In a container the service needs `cap_add: [SYS_PTRACE]`, Delve listens on `0.0.0.0` inside it, and the port must be published on the host's loopback only (`127.0.0.1:2345:2345`). Don't build with `-trimpath` either way: Proofstack makes file names module-relative itself and expects the full paths Delve reports.
 2. **Proofstack connects before the tests start.** It speaks Delve's JSON-RPC API itself (a small client in `core/replay/dlv`), so Proofstack takes no dependency on Delve's Go packages. It puts a breakpoint on `net/http.serverHandler.ServeHTTP`, which every request to a `net/http` server passes through (HTTP/1 and HTTP/2), and a disabled breakpoint on every function in the module. Services that serve HTTP some other way, such as fasthttp, aren't covered in phase 1.
-3. **Each request is followed on its own goroutine.** When `ServeHTTP` stops on goroutine G, Proofstack reads the request's method and path, skips health checks (`/healthz`, `/readyz`, `/livez`, `/metrics` by default) by continuing at once, and otherwise starts following G. In the module's code it steps into each line; in library code (net/http, pgx, the Pulsar client) it steps out. The module-function breakpoints catch code the library calls back, such as the function passed to `pgx.BeginFunc`. The request ends when `ServeHTTP` returns.
+3. **Each request is followed on its own goroutine.** When `ServeHTTP` stops on goroutine G, Proofstack reads the request's method and path, skips health checks (`/health`, `/healthz`, `/ready`, `/readyz`, `/livez`, `/metrics` by default) by continuing at once, and otherwise starts following G. In the module's code it steps into each line; in library code (net/http, pgx, the Pulsar client) it steps out. The module-function breakpoints catch code the library calls back, such as the function passed to `pgx.BeginFunc`. The request ends when `ServeHTTP` returns.
 4. **When the tests finish**, Proofstack clears its breakpoints and closes its connection without calling Detach, because Detach would end the headless Delve server and the next run would have nothing to connect to. The service keeps running. Proofstack then matches each recorded request to the plan step that sent it, writes the replay beside the run and links it from the Run IR.
 
 ### Other goroutines
@@ -72,7 +72,7 @@ Defaults, each with a flag: 2,000 steps per request, 20 seconds of stepping per 
     ],
     "truncated": false
   }],
-  "sources": {"internal/console/api/advertisers.go": {"first": 30, "lines": ["..."]}},
+  "sources": {"internal/console/api/advertisers.go": {"first": 30, "lines": ["..."]}}
 }
 ```
 
