@@ -29,6 +29,9 @@ func Shell(ctx context.Context, dir, script string) ([]byte, error) {
 // Proc is a started host process.
 type Proc struct {
 	Pid int
+	// Ident tells this process apart from a later one given the same pid
+	// (its start time); saved with the pid, checked before any signal.
+	Ident string
 	// Exited is closed when the process ends; ExitErr then says how.
 	Exited  chan struct{}
 	ExitErr error
@@ -54,7 +57,7 @@ func Start(dir string, argv []string, env map[string]string, logPath string) (*P
 		f.Close()
 		return nil, err
 	}
-	p := &Proc{Pid: cmd.Process.Pid, Exited: make(chan struct{})}
+	p := &Proc{Pid: cmd.Process.Pid, Ident: Identity(cmd.Process.Pid), Exited: make(chan struct{})}
 	go func() {
 		p.ExitErr = cmd.Wait()
 		f.Close()
@@ -79,11 +82,21 @@ func (p *Proc) ExitCode() int {
 	return -1
 }
 
-// Stop ends the process group led by pid: SIGTERM, then SIGKILL after
-// grace. It reports whether anything was running. A pid that no longer
-// leads its own group belongs to something else now, so it is left alone.
-func Stop(pid int, grace time.Duration) bool {
+// Running reports whether pid is still the process Envstack started:
+// alive, leading its own group, and with the same Ident. A pid reused
+// after a reboot or a long time belongs to something else.
+func Running(pid int, ident string) bool {
 	if !Alive(pid) {
+		return false
+	}
+	return ident == "" || Identity(pid) == ident
+}
+
+// Stop ends the process group led by pid: SIGTERM, then SIGKILL after
+// grace. It reports whether anything was running. A pid that is no
+// longer the process Envstack started (see Running) is left alone.
+func Stop(pid int, ident string, grace time.Duration) bool {
+	if !Running(pid, ident) {
 		return false
 	}
 	terminate(pid)

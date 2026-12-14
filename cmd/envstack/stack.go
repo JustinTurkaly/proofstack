@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -60,6 +61,11 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 		return lockError(err)
 	}
 	defer unlock()
+	// Values from an earlier up must not outlive it: vars.env comes back
+	// only when this up is healthy.
+	if err := s.inst.Remove("vars.env"); err != nil {
+		return err
+	}
 
 	s.report = &health.Report{Schema: health.SchemaID, Stack: f.Name, Instance: name,
 		Dependencies: []*health.Part{}, Services: []*health.Part{}, Surfaces: []*health.Surface{}, Warnings: []*health.Warning{}}
@@ -75,7 +81,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 	}
 	if old != nil {
 		for _, svc := range old.Services {
-			if proc.Stop(svc.Pid, 5*time.Second) {
+			if proc.Stop(svc.Pid, svc.Ident, 5*time.Second) {
 				a.progress("stopped %s (pid %d) from the last up, to start it again", svc.Name, svc.Pid)
 			}
 		}
@@ -98,6 +104,11 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 	}
 	s.state = &instance.State{Stack: f.Name, Instance: name, Project: draft.Project, Compose: f.Compose,
 		Started: s.start.UTC(), Deps: deps, Services: []*instance.ServiceState{}}
+	// Saved before anything starts, so down can clean up even if this up
+	// is interrupted part way.
+	if err := s.inst.SaveState(s.state); err != nil {
+		return err
+	}
 	s.project = &compose.Project{Name: draft.Project, Dir: f.Dir, Files: f.Compose}
 
 	// Docker and the dependencies.
@@ -123,7 +134,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration) err
 			for _, sv := range draft.Services {
 				s.report.Services = append(s.report.Services, &health.Part{Name: sv.Name, Mode: sv.Mode, State: health.NotStarted, URL: sv.URL, BlockedBy: blocker})
 			}
-			return s.finish(draft, nil)
+			return s.finish(ctx, draft, nil)
 		}
 	}
 
@@ -314,7 +325,7 @@ func (s *starter) buildOverride(deps []string) error {
 		if err != nil {
 			return err
 		}
-		if err := s.inst.WriteFile(filepath.Join("ca", "ca.crt"), b); err != nil {
+		if err := s.inst.WriteFile(filepath.Join("ca", "ca.crt"), b, 0o644); err != nil {
 			return err
 		}
 		caDir = s.inst.Rel("ca")
@@ -323,7 +334,7 @@ func (s *starter) buildOverride(deps []string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.inst.WriteFile("compose.override.yaml", b); err != nil {
+	if err := s.inst.WriteFile("compose.override.yaml", b, 0o644); err != nil {
 		return err
 	}
 	s.project.Override = s.inst.Rel("compose.override.yaml")
@@ -355,10 +366,10 @@ func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan
 		for _, p := range s.report.Services {
 			p.BlockedBy = blocker
 		}
-		return s.finish(shown, nil)
+		return s.finish(ctx, shown, nil)
 	}
 	if !s.build(ctx, real, parts) {
-		return s.finish(shown, nil)
+		return s.finish(ctx, shown, nil)
 	}
 	failed := ""
 	for _, sv := range real.Services {
@@ -371,7 +382,7 @@ func (s *starter) startServices(ctx context.Context, real, shown *stackfile.Plan
 			failed = sv.Name
 		}
 	}
-	return s.finish(shown, real)
+	return s.finish(ctx, shown, real)
 }
 
 // build runs each service's build_first step and go build, the Go builds
@@ -455,13 +466,25 @@ func (s *starter) blockRest(name string) {
 // run starts one service and waits for its ready check.
 func (s *starter) run(ctx context.Context, sv, shown *stackfile.PlannedService, p *health.Part) bool {
 	logRel := s.inst.Rel("logs", sv.Name+".log")
+	// Something else on the port would answer the ready check in the
+	// service's place, so a taken port stops it before it starts.
+	if sv.Port > 0 {
+		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", sv.Port))
+		if err != nil {
+			p.State, p.Check, p.Expected = health.Failed, fmt.Sprintf("port %d is free", sv.Port), "free"
+			p.Actual = "in use by another process"
+			p.Fix = fmt.Sprintf("stop what holds port %d (lsof -i :%d), run envstack down if it is an earlier up, or give %s another port", sv.Port, sv.Port, sv.Name)
+			return false
+		}
+		l.Close()
+	}
 	pr, err := proc.Start(filepath.Join(s.f.Dir, sv.Dir), sv.Command, sv.Env, filepath.Join(s.f.Dir, logRel))
 	if err != nil {
 		p.State, p.Check, p.Actual = health.Failed, "start "+shown.Command[0], err.Error()
 		p.Fix = "the command couldn't start; check that " + sv.Command[0] + " exists and is on PATH"
 		return false
 	}
-	s.state.Services = append(s.state.Services, &instance.ServiceState{Name: sv.Name, Pid: pr.Pid, Log: logRel, URL: shown.URL})
+	s.state.Services = append(s.state.Services, &instance.ServiceState{Name: sv.Name, Pid: pr.Pid, Ident: pr.Ident, Log: logRel, URL: shown.URL})
 	if err := s.inst.SaveState(s.state); err != nil {
 		s.warn(sv.Name, "couldn't save the instance state: "+err.Error(), "")
 	}
@@ -481,6 +504,9 @@ func (s *starter) run(ctx context.Context, sv, shown *stackfile.PlannedService, 
 	}
 	p.LogTail = docker.Tail(filepath.Join(s.f.Dir, logRel), logLines)
 	switch {
+	case ctx.Err() != nil:
+		p.Actual = "envstack up was interrupted"
+		p.Fix = "envstack up stopped before " + sv.Name + " was ready; run envstack down to stop what it started, then envstack up again"
 	case r.Exited:
 		p.ExitCode = intp(pr.ExitCode())
 		p.Actual = fmt.Sprintf("exited with code %d before it was ready", pr.ExitCode())
@@ -532,7 +558,7 @@ func (s *starter) firstFailed() string {
 
 // finish checks the surfaces when everything is up, writes the report
 // and the vars, and prints the report.
-func (s *starter) finish(shown, real *stackfile.Plan) error {
+func (s *starter) finish(ctx context.Context, shown, real *stackfile.Plan) error {
 	healthy := s.depsOK()
 	for _, p := range s.report.Services {
 		if p.State != health.Healthy {
@@ -541,7 +567,7 @@ func (s *starter) finish(shown, real *stackfile.Plan) error {
 	}
 	if shown != nil {
 		for _, sf := range shown.Surfaces {
-			if !healthy {
+			if !healthy || ctx.Err() != nil {
 				s.report.Surfaces = append(s.report.Surfaces, &health.Surface{Name: sf.Name, URL: sf.URL, State: "not_checked",
 					Fix: "checked once every part is healthy"})
 				continue
@@ -554,7 +580,7 @@ func (s *starter) finish(shown, real *stackfile.Plan) error {
 					}
 				}
 			}
-			r := health.CheckSurface(context.Background(), sf.Name, url, sf.Checks)
+			r := health.CheckSurface(ctx, sf.Name, url, sf.Checks)
 			r.URL = sf.URL
 			if r.State == health.Failed {
 				healthy = false
@@ -581,7 +607,7 @@ func (s *starter) finish(shown, real *stackfile.Plan) error {
 		}
 	}
 	if b, err := jsonBytes(s.report); err == nil {
-		_ = s.inst.WriteFile("report.json", b)
+		_ = s.inst.WriteFile("report.json", b, 0o644)
 	}
 	if real != nil && healthy {
 		if err := s.writeVars(real); err != nil {
@@ -610,11 +636,7 @@ func (s *starter) writeVars(real *stackfile.Plan) error {
 	for _, k := range keys {
 		fmt.Fprintf(&b, "%s=%s\n", k, real.Outputs[k])
 	}
-	path := s.inst.Path("vars.env")
-	if err := s.inst.WriteFile("vars.env", []byte(b.String())); err != nil {
-		return err
-	}
-	return os.Chmod(path, 0o600)
+	return s.inst.WriteFile("vars.env", []byte(b.String()), 0o600)
 }
 
 func (s *starter) warn(part, msg, fix string) {
@@ -722,7 +744,7 @@ func lockError(err error) error {
 	var le *instance.LockedError
 	if errors.As(err, &le) {
 		return &cliError{Code: exitBadInput, Message: err.Error(),
-			Fix: "wait for the other envstack command to finish; if none is running, delete .envstack/" + le.Instance + "/lock"}
+			Fix: "another envstack command is using instance " + le.Instance + "; wait for it to finish (lsof .envstack/" + le.Instance + "/lock shows which process holds it)"}
 	}
 	return err
 }

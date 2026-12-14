@@ -48,6 +48,18 @@ func TestWaitStopsWhenTheProcessExits(t *testing.T) {
 	}
 }
 
+// Something else answering on the port doesn't make a dead process ready.
+func TestWaitPrefersTheExit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	exited := make(chan struct{})
+	close(exited)
+	r := Wait(context.Background(), Probe{HTTP: srv.URL, Timeout: time.Second}, exited)
+	if r.Ready || !r.Exited {
+		t.Fatalf("got %+v", r)
+	}
+}
+
 func TestTryKinds(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

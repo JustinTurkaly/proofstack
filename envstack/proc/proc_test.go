@@ -32,7 +32,13 @@ func TestStartAndStop(t *testing.T) {
 	if child == 0 || !Alive(p.Pid) || p.ExitCode() != -1 {
 		t.Fatalf("child %d, alive %v", child, Alive(p.Pid))
 	}
-	if !Stop(p.Pid, 2*time.Second) {
+	if Stop(p.Pid, "start:not-this-one", time.Second) || !Alive(p.Pid) {
+		t.Fatal("a pid whose start time differs is someone else's and is left alone")
+	}
+	if p.Ident == "" || !Running(p.Pid, p.Ident) || Running(p.Pid, "start:0") {
+		t.Fatalf("ident %q", p.Ident)
+	}
+	if !Stop(p.Pid, p.Ident, 2*time.Second) {
 		t.Fatal("Stop should report it stopped something")
 	}
 	<-p.Exited
@@ -49,7 +55,7 @@ func TestStartAndStop(t *testing.T) {
 	if !strings.Contains(string(b), "hello from env") {
 		t.Fatalf("log: %q", b)
 	}
-	if Stop(p.Pid, time.Second) {
+	if Stop(p.Pid, p.Ident, time.Second) {
 		t.Fatal("stopping a stopped process should report nothing stopped")
 	}
 }

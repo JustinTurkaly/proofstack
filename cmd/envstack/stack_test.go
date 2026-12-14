@@ -3,6 +3,8 @@
 package main
 
 import (
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,6 +134,51 @@ func TestDownWhenNothingIsUp(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(f), ".envstack")); !os.IsNotExist(err) {
 		t.Fatal("down on a stack that isn't up should leave no folder")
+	}
+}
+
+// down without saved state leaves a Compose project of the same name alone.
+func TestDownWithoutStateLeavesCompose(t *testing.T) {
+	f := writeStack(t, "version: 1\nname: mine\ncompose: compose.yaml\ndependencies:\n  db: {}\nservices:\n  a:\n    command: [sleep, \"1\"]\n")
+	if err := os.WriteFile(filepath.Join(filepath.Dir(f), "compose.yaml"), []byte("services:\n  db:\n    image: postgres:16\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := run("down", "--json", "--file", f)
+	d := oneJSON(t, out)
+	if code != exitOK || d["compose"] != "skipped" || d["project"] != "mine-main" {
+		t.Fatalf("%d %v", code, d)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(f), ".envstack")); !os.IsNotExist(err) {
+		t.Fatal("down without state should leave no folder")
+	}
+}
+
+// A port someone else holds stops the service before it starts, rather
+// than letting the other process answer its ready check.
+func TestUpPortTaken(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"))
+			c.Close()
+		}
+	}()
+	port := l.Addr().(*net.TCPAddr).Port
+	f := writeStack(t, fmt.Sprintf("version: 1\nname: taken\nservices:\n  api:\n    port: %d\n    command: [sh, -c, \"sleep 60\"]\n    ready: { http: /healthz, timeout: 5s }\n", port))
+	defer run("down", "--file", f)
+	code, out, _ := run("up", "--json", "--file", f)
+	r := validReport(t, out)
+	api := r["services"].([]any)[0].(map[string]any)
+	if code != exitUnhealthy || api["state"] != "failed" || !strings.Contains(api["fix"].(string), fmt.Sprint(port)) {
+		t.Fatalf("%d %v", code, api)
 	}
 }
 

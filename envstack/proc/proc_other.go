@@ -25,3 +25,6 @@ func kill(pid int) {
 		_ = p.Kill()
 	}
 }
+
+// Identity can't tell processes apart here.
+func Identity(pid int) string { return "" }

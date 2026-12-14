@@ -94,21 +94,26 @@ func (a *app) down(args []string) error {
 		KeptData bool     `json:"kept_data"`
 	}{Instance: *name, Stopped: []string{}, KeptData: *keep, Compose: "skipped"}
 	p := t.project()
-	if t.state == nil && p == nil {
-		// Nothing was started here: leave no folder behind either.
-		return a.result(doc, func(w io.Writer) { fmt.Fprintf(w, "Instance %s isn't up; nothing to stop.\n", *name) })
+	if t.state == nil {
+		// Nothing was started here, as far as Envstack knows. A Compose
+		// project of the same name may be someone's own, so it is left
+		// alone (down would remove its volumes), and no folder is made.
+		hint := ""
+		if p != nil {
+			doc.Project = p.Name
+			hint = " If containers from Compose project " + p.Name + " are left over, docker compose -p " + p.Name + " down removes them."
+		}
+		return a.result(doc, func(w io.Writer) { fmt.Fprintf(w, "Instance %s isn't up; nothing to stop.%s\n", *name, hint) })
 	}
 	unlock, err := t.inst.Lock(2 * time.Minute)
 	if err != nil {
 		return lockError(err)
 	}
 	defer unlock()
-	if t.state != nil {
-		for _, s := range t.state.Services {
-			if proc.Stop(s.Pid, 5*time.Second) {
-				doc.Stopped = append(doc.Stopped, s.Name)
-				a.progress("stopped %s (pid %d)", s.Name, s.Pid)
-			}
+	for _, s := range t.state.Services {
+		if proc.Stop(s.Pid, s.Ident, 5*time.Second) {
+			doc.Stopped = append(doc.Stopped, s.Name)
+			a.progress("stopped %s (pid %d)", s.Name, s.Pid)
 		}
 	}
 	if p != nil {
@@ -126,6 +131,9 @@ func (a *app) down(args []string) error {
 		}
 	}
 	if err := t.inst.ClearState(); err != nil {
+		return err
+	}
+	if err := t.inst.Remove("vars.env"); err != nil {
 		return err
 	}
 	return a.result(doc, func(w io.Writer) {
@@ -208,7 +216,7 @@ func (a *app) status(args []string) error {
 	}
 	for _, s := range st.Services {
 		p := &health.Part{Name: s.Name, URL: s.URL, State: health.Stopped}
-		if proc.Alive(s.Pid) {
+		if proc.Running(s.Pid, s.Ident) {
 			p.State = health.Running
 		} else {
 			all = false

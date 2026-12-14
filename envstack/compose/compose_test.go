@@ -98,6 +98,10 @@ func TestCommands(t *testing.T) {
 		t.Fatal("up with nothing to start should run nothing")
 	}
 
+	// Compose reads 0 as no limit, so part of a second rounds up.
+	if err := p.Up(ctx, []string{"postgres"}, 500*time.Millisecond); err != nil || !strings.Contains(strings.Join(r.calls[len(r.calls)-1], " "), "--wait-timeout 1 ") {
+		t.Fatalf("short wait: %v %v", err, r.calls[len(r.calls)-1])
+	}
 	r.fail = "up"
 	err = p.Up(ctx, []string{"postgres"}, time.Second)
 	var ue *UpError

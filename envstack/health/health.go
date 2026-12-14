@@ -137,18 +137,33 @@ func Wait(ctx context.Context, p Probe, exited <-chan struct{}) Result {
 	start := time.Now()
 	deadline := start.Add(p.Timeout)
 	var last string
+	gone := func() bool {
+		select {
+		case <-exited:
+			return true
+		default:
+			return false
+		}
+	}
 	for {
 		ok, actual := Try(ctx, p)
+		if !ok {
+			last = actual
+		}
+		// A probe can pass against something else on the same port while
+		// the process itself has already died, so its exit comes first.
+		if gone() {
+			return Result{Took: time.Since(start), Actual: last, Exited: true}
+		}
 		if ok {
 			return Result{Ready: true, Took: time.Since(start), Actual: actual}
 		}
-		last = actual
 		wait := p.Interval
 		if left := time.Until(deadline); left < wait {
 			wait = left
 		}
 		if wait <= 0 {
-			return Result{Took: time.Since(start), Actual: last}
+			return Result{Took: time.Since(start), Actual: last, Exited: gone()}
 		}
 		select {
 		case <-exited:

@@ -35,6 +35,18 @@ func TestPrepareAndState(t *testing.T) {
 	if err != nil || got.Project != "demo-main" || got.Service("api").Pid != 42 || got.Service("web") != nil {
 		t.Fatalf("got %+v %v", got, err)
 	}
+	if err := i.WriteFile("vars.env", []byte("token=x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(i.Path("vars.env")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("vars.env: %v %v", fi.Mode(), err)
+	}
+	if err := i.Remove("vars.env"); err != nil {
+		t.Fatal(err)
+	}
+	if err := i.Remove("vars.env"); err != nil {
+		t.Fatal("removing a missing file is fine")
+	}
 	if err := i.ClearState(); err != nil {
 		t.Fatal(err)
 	}

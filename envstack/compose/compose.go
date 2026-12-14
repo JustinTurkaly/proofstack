@@ -72,7 +72,12 @@ func (p *Project) Up(ctx context.Context, services []string, timeout time.Durati
 	if len(services) == 0 {
 		return nil
 	}
-	args := []string{"up", "--detach", "--wait", "--wait-timeout", strconv.Itoa(int(timeout.Seconds())), "--remove-orphans"}
+	// Compose takes whole seconds and reads 0 as no limit: round up.
+	secs := int((timeout + time.Second - 1) / time.Second)
+	if secs < 1 {
+		secs = 1
+	}
+	args := []string{"up", "--detach", "--wait", "--wait-timeout", strconv.Itoa(secs), "--remove-orphans"}
 	args = append(args, services...)
 	out, errb, err := p.run(ctx, args...)
 	if err != nil {
