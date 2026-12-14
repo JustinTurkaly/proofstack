@@ -53,7 +53,7 @@
             "body": {
               "json": {
                 "advertiser_id": "{{advertiser_id}}",
-                "partner": "pinterest",
+                "partner": "acme-ads",
                 "campaign": {
                   "name": "Holiday Promo",
                   "daily_budget_cents": 50000,
@@ -213,7 +213,7 @@
             "body": {
               "json": {
                 "advertiser_id": "{{advertiser_id}}",
-                "partner": "pinterest",
+                "partner": "acme-ads",
                 "campaign": {
                   "name": "Bad Budget",
                   "daily_budget_cents": -100

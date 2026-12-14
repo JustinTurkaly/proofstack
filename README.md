@@ -27,7 +27,7 @@ go install github.com/JustinTurkaly/proofstack/cmd/proofstack@latest
 go install github.com/JustinTurkaly/proofstack/cmd/envstack@latest
 ```
 
-While the repo is private, `go install` needs `GOPRIVATE=github.com/JustinTurkaly` and git access. Hurl tests need [Hurl](https://hurl.dev); curl tests need bash, curl and jq.
+Hurl tests need [Hurl](https://hurl.dev); curl tests need bash, curl and jq.
 
 Then, from the repo root (everything lands in `out/`, which git ignores):
 
