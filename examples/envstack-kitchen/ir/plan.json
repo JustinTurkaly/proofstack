@@ -1,0 +1,597 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack's kitchen-sink stack and store conformance",
+  "ticket": "HONEY-197",
+  "spec": "examples/envstack-kitchen/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "One of every store, up and healthy",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Start the kitchen-sink stack",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--file",
+              "examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.dependencies",
+              "value": 5
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.services",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].name",
+              "value": "shop"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "List the stores",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "stores",
+              "--json",
+              "--file",
+              "examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"kind\": \"postgres\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"kind\": \"redis\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"kind\": \"pulsar\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"kind\": \"aerospike\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"kind\": \"wiremock\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"kind\": \"http\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"name\": \"bus.orders\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"name\": \"kv.test.orders\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Every built-in store inserts, reads back, describes itself and clears",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Postgres: insert",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "insert",
+              "db.shop.orders",
+              "{\"id\":1,\"item\":\"pen\"}",
+              "--json",
+              "--file",
+              "examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.item",
+              "value": "pen"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.record.placed_at"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Postgres: clear",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data clear db.shop.orders --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack data insert db.shop.orders '{\"id\":1,\"item\":\"pen\"}' --json --file examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.id",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Redis: insert and describe",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data insert cache '{\"key\":\"conf:1\",\"value\":\"on\"}' --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack data schema 'cache.conf:*' --json --file examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[0].type",
+              "value": "string"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.4",
+          "kind": "cli",
+          "name": "Redis: clear",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data clear 'cache.conf:*' --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack data schema 'cache.conf:*' --json --file examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "SC-2.5",
+          "kind": "cli",
+          "name": "Aerospike: insert",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "insert",
+              "kv.test.conf",
+              "{\"key\":\"u1\",\"bins\":{\"name\":\"Ada\",\"age\":36,\"tags\":[\"a\",\"b\"],\"prefs\":{\"dark\":true}},\"ttl_s\":3600}",
+              "--json",
+              "--file",
+              "examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.bins.name",
+              "value": "Ada"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.bins.age",
+              "value": 36
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.bins.tags[1]",
+              "value": "b"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.bins.prefs.dark",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "at_most",
+              "path": "$.record.ttl_s",
+              "value": 3600
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.record.generation",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "SC-2.6",
+          "kind": "cli",
+          "name": "Aerospike: describe",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "data",
+              "schema",
+              "kv.test.conf",
+              "--json",
+              "--file",
+              "examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields",
+              "value": 4
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[0].name",
+              "value": "age"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[0].type",
+              "value": "integer"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[2].type",
+              "value": "map"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[3].type",
+              "value": "list"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.7",
+          "kind": "cli",
+          "name": "Aerospike: clear",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data clear kv.test.conf --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack data schema kv.test.conf --json --file examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.note",
+              "value": "0 sampled records"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.8",
+          "kind": "cli",
+          "name": "Pulsar: insert and describe",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data insert bus.audit '{\"value\":\"first\"}' --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack exec --file examples/envstack-kitchen/stack/envstack.yaml -- sh -c 'curl -fsS -X PUT \"$PROOFSTACK_VAR_bus_admin/admin/v2/persistent/public/default/audit/subscription/checker\"' && envstack data insert bus.audit '{\"value\":{\"step\":2},\"key\":\"k2\",\"properties\":{\"src\":\"plan\"}}' --json --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack data insert bus.audit '{\"value\":\"third\"}' --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack data schema bus.audit --json --file examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kind",
+              "value": "pulsar"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[0].type",
+              "value": "string"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.note",
+              "value": "checker 2"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.9",
+          "kind": "cli",
+          "name": "Pulsar: clear",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data clear bus.audit --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack data schema bus.audit --json --file examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.note",
+              "value": "checker 0"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.10",
+          "kind": "cli",
+          "name": "WireMock: insert and clear",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data insert rates '{\"request\":{\"method\":\"GET\",\"url\":\"/tax\"},\"response\":{\"status\":200}}' --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack data clear rates --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack data schema rates --json --file examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.fields",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fields[0].name",
+              "value": "GET /rate"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.11",
+          "kind": "cli",
+          "name": "Service API: insert",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack data insert writer '{\"path\":\"/orders?id=5&item=pen\"}' --file examples/envstack-kitchen/stack/envstack.yaml >/dev/null && envstack exec --file examples/envstack-kitchen/stack/envstack.yaml -- sh -c 'curl -fsS \"$PROOFSTACK_VAR_reader_url/orders/5\"'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"stores_agree\":true"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Reset, and a store that is down",
+      "covers": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Reset the stack",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "reset",
+              "--json",
+              "--file",
+              "examples/envstack-kitchen/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.reset.action",
+              "value": "restored"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.surfaces[0].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Read a store that is down",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "docker compose -p kitchen-main stop kv >/dev/null 2>&1; envstack data schema kv.test.conf --json --file examples/envstack-kitchen/stack/envstack.yaml; c=$?; docker compose -p kitchen-main start kv >/dev/null 2>&1; exit $c"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "store kv can't be reached"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "envstack health"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

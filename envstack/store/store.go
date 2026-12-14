@@ -5,7 +5,8 @@
 //
 // A store is named after the stack file's component and a path inside it:
 // db.app.campaigns is table campaigns in database app of dependency db,
-// cache or cache.session:* is a Redis key pattern, a mock's name is its
+// cache or cache.session:* is a Redis key pattern, bus.orders is a Pulsar
+// topic, kv.test.users an Aerospike set, a mock's name is its
 // WireMock stubs, and a real service's name is its HTTP API.
 package store
 
@@ -66,6 +67,8 @@ type Component struct {
 	Mode string // real or mock
 	Dep  bool   // a dependency, not a host service
 	URL  string
+	// Ports maps the container's ports to the host's, for a dependency.
+	Ports map[string]int
 }
 
 // kind says which store a component's address makes.
@@ -82,6 +85,10 @@ func (c Component) kind() string {
 		return "postgres"
 	case "redis":
 		return "redis"
+	case "pulsar":
+		return "pulsar"
+	case "aerospike":
+		return "aerospike"
 	case "http", "https":
 		if !c.Dep {
 			return "http"
@@ -145,6 +152,20 @@ func List(ctx context.Context, comps []Component) ([]*Info, error) {
 			for _, t := range tables {
 				out = append(out, &Info{Name: c.Name + "." + t, Kind: k, Component: c.Name})
 			}
+		case "pulsar", "aerospike":
+			var names []string
+			var err error
+			if k == "pulsar" {
+				names, err = pulsarTopics(ctx, c)
+			} else {
+				names, err = aeroSets(c)
+			}
+			if err != nil {
+				return nil, &UnreachableError{Store: c.Name, Err: err}
+			}
+			for _, n := range names {
+				out = append(out, &Info{Name: c.Name + "." + n, Kind: k, Component: c.Name})
+			}
 		case "":
 		default:
 			out = append(out, &Info{Name: c.Name, Kind: k, Component: c.Name})
@@ -166,6 +187,10 @@ func Open(ctx context.Context, comps []Component, name string) (Store, error) {
 			return openPostgres(ctx, c, name, path)
 		case "redis":
 			return &redisStore{name: name, url: c.URL, pattern: path}, nil
+		case "pulsar":
+			return openPulsar(c, name, path)
+		case "aerospike":
+			return openAerospike(c, name, path)
 		case "wiremock":
 			if path != "" {
 				return nil, &NotFoundError{Name: name, Why: "a mock's store is its name alone: " + head}

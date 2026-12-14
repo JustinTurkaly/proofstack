@@ -780,3 +780,10 @@ Settled while building store adapters, part 1 (HONEY-205):
 - A host service's store is its HTTP API: a record is `{method, path, body, headers}`, a status of 400 or more is a refusal, and it has nothing to clear.
 - Exit codes: a refused record or a store that doesn't exist exits 2; a store on a part that isn't healthy exits 1 and points to `envstack health`.
 - Aerospike and Pulsar come in part 2, with a stack that has every kind (HONEY-197).
+
+Settled while building store adapters, part 2 (HONEY-205, HONEY-197):
+
+- An Aerospike store is one set, named `<dependency>.<namespace>.<set>`. A record is `{key, bins, ttl_s}`; the key is sent with the record, and the record is read back so its bins, time to live and generation show. Lists and maps go in as Aerospike lists and maps. The schema is the bins seen in up to 100 sampled records. Clear truncates the set. The Go client is pinned at v8.2.0.
+- A Pulsar store is one topic, named `<dependency>.<topic>` (`public/default`) or `<dependency>.<tenant>/<namespace>/<topic>`. It goes through the admin REST port, so no Pulsar client library is needed. A record is `{value, key, properties}`; insert makes the topic if it's missing and returns the message id. Clear skips every subscription's backlog, then truncates the topic. The schema comes from the topic's registered schema, with each subscription's backlog in the note.
+- Reset points don't snapshot Aerospike or Pulsar yet; `envstack reset` reports them as `not_reset` until datasets (HONEY-207) can load them again.
+- The kitchen-sink example runs one of every store with two Go services, and its surface check writes an order through one service and reads it back from every store through the other. CI takes it down after the plan, and on a failure shows and uploads its report and log tails.

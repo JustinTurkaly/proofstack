@@ -421,6 +421,43 @@ jobs:
           test "$(jq -r .status out/run-envstack-stores.json)" = passed
           proofstack plan -o out/plan-envstack-stores.html "$d/curl"
 
+      # One of every store envstack writes to. The plan leaves the stack
+      # up so a failure can show its report and log tails; it comes down after.
+      - name: Envstack runs one of every store and each passes the same checks, tested by Proofstack (HONEY-197)
+        run: |
+          d=examples/envstack-kitchen
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-kitchen "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-kitchen
+          proofstack run -o out/run-envstack-kitchen.json --html out/evidence-envstack-kitchen.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-kitchen.json
+          test "$(jq -r .status out/run-envstack-kitchen.json)" = passed
+          proofstack plan -o out/plan-envstack-kitchen.html "$d/curl"
+
+      - name: Show the kitchen-sink stack's report and log tails
+        if: failure()
+        run: |
+          s=examples/envstack-kitchen/stack
+          mkdir -p out/kitchen-debug
+          cp "$s/.envstack/main/report.json" out/kitchen-debug/ 2>/dev/null || true
+          for f in "$s"/.envstack/main/logs/*.log; do [ -f "$f" ] && tail -n 200 "$f" > "out/kitchen-debug/$(basename "$f")"; done
+          docker compose -p kitchen-main logs --no-color --tail 200 > out/kitchen-debug/compose.log 2>&1 || true
+          for f in out/kitchen-debug/*; do echo "== $f"; tail -n 40 "$f"; done
+
+      - name: Upload the kitchen-sink stack's report and log tails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kitchen-debug
+          path: out/kitchen-debug
+          if-no-files-found: ignore
+
+      - name: Take the kitchen-sink stack down
+        if: always()
+        run: envstack down --file examples/envstack-kitchen/stack/envstack.yaml || true
+
       # The Hurl installed above is moved aside, so the plan runs on a
       # machine with no Hurl and exec has to bring the pinned one.
       - name: Envstack hands a healthy stack to Proofstack with pinned Hurl, tested by Proofstack (HONEY-200)

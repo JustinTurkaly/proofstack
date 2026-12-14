@@ -1,0 +1,52 @@
+# The kitchen-sink stack: Postgres, Redis, Pulsar, Aerospike and a
+# WireMock mock, with two services that use them all. The writer takes an
+# order and keeps it in every store; the reader reads it back from them.
+version: 1
+name: kitchen
+compose: compose.yaml
+
+dependencies:
+  db:
+    url: postgres://shop:shop@${host}:${port.5432}/shop?sslmode=disable
+  cache:
+    url: redis://${host}:${port.6379}
+  bus:
+    url: pulsar://${host}:${port.6650}
+  kv:
+    url: aerospike://${host}:${port.3000}
+  rates:
+    mock: { wiremock: mocks/rates }
+
+services:
+  writer:
+    go: ./cmd/kitchen
+    needs: [db, cache, bus, kv, rates]
+    env: &env
+      ADDR: "127.0.0.1:${port}"
+      DATABASE_URL: ${db.url}
+      REDIS_URL: ${cache.url}
+      PULSAR_HTTP: "http://${host}:${bus.port.8080}"
+      AEROSPIKE_URL: ${kv.url}
+      RATES_URL: ${rates.url}
+    ready: { http: /healthz }
+  reader:
+    go: ./cmd/kitchen
+    needs: [db, cache, kv, writer]
+    env:
+      <<: *env
+      WRITER_URL: ${writer.url}
+    ready: { http: /healthz }
+
+surfaces:
+  # Writes an order through the writer and reads it back from every store
+  # through the reader.
+  shop:
+    url: ${reader.url}
+    checks:
+      - http: GET /roundtrip
+        expect: { status: 200, body_contains: '"stores_agree":true' }
+
+outputs:
+  writer_url: ${writer.url}
+  reader_url: ${reader.url}
+  bus_admin: "http://${host}:${bus.port.8080}"

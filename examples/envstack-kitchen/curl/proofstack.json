@@ -1,0 +1,5 @@
+{
+  "title": "Envstack's kitchen-sink stack and store conformance",
+  "ticket": "HONEY-197",
+  "spec": "examples/envstack-kitchen/spec.md"
+}
