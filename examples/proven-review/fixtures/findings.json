@@ -1,0 +1,36 @@
+{
+  "schema": "proofstack.findings/v1",
+  "pr": "example#1",
+  "intent": "The price tool prints the price less the discount (REQ-1).",
+  "findings": [
+    {
+      "id": "F1", "reviewer": "reviewer-1", "title": "A 10 discount on 100 prints 110",
+      "root_cause": "price.sh adds the discount instead of subtracting it",
+      "command": "sh app/price.sh 100 10", "want": {"exit_code": 0, "output_contains": ["total: 90"]},
+      "printed": "total: 110"
+    },
+    {
+      "id": "F2", "reviewer": "reviewer-2", "title": "A full discount doesn't make it free",
+      "root_cause": "price.sh adds the discount instead of  subtracting it",
+      "command": "sh app/price.sh 50 50", "want": {"output_contains": ["total: 0"]},
+      "printed": "total: 100"
+    },
+    {
+      "id": "F3", "reviewer": "reviewer-2", "title": "The variable names are short and could break later"
+    },
+    {
+      "id": "F4", "reviewer": "reviewer-1", "title": "A zero price prints garbage",
+      "command": "sh app/price.sh 0 0", "want": {"output_contains": ["total: 0"]},
+      "printed": "total: ?"
+    },
+    {
+      "id": "F5", "reviewer": "reviewer-1", "kind": "missing-requirement",
+      "title": "Nothing says what a discount bigger than the price does",
+      "command": "grep -q 'more than the price' app/spec.md", "want": {"exit_code": 0},
+      "ears": "If the discount is more than the price, then the price tool shall print total: 0.",
+      "plan_step": {"id": "SC-2.1", "kind": "cli", "name": "Take 20 off 10",
+        "cli": {"command": "sh", "args": ["app/price.sh", "10", "20"]},
+        "expect": [{"subject": "stdout", "op": "contains", "value": "total: 0"}]}
+    }
+  ]
+}

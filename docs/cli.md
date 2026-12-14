@@ -142,7 +142,7 @@ Three commands exist for agents in particular:
 - `proofstack lint DIR` checks a test folder before review: ids that are missing or repeated, scenarios that cover no requirement or one the spec lacks, secret values in `proofstack.json` or `vars.env` and credential headers written into a test, and steps the chosen format can't run (`--to curl` checks another format too). Every finding comes with a fix, and errors exit 1.
 - `proofstack mcp` serves the CLI as MCP tools over stdio. Each tool takes the command's flags as arguments and answers with the same JSON as `--json`.
 
-The repo is also a Claude Code plugin marketplace. The plugin adds four skills, scope, plan, verify and features, which call only proofstack commands, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:
+The repo is also a Claude Code plugin marketplace. The plugin adds five skills, scope, plan, verify, features and review, which call only proofstack commands, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:
 
 ```sh
 /plugin marketplace add JustinTurkaly/proofstack
@@ -246,6 +246,16 @@ A `features/` folder lists the app's user-facing features: a `README.md` that li
 ```
 
 Plans are test folders or Plan IR files, relative to the folder that holds `features/`. `proofstack coverage --features features` reports each feature, covered when it names a requirement and a plan and its plans test every requirement it names. It also reports a file the README doesn't list, a link to a missing file and a missing section, and exits 1 on any of these. Given a test folder too, it prints the requirement coverage first and the features after it. The features skill drafts the top features when a repo is onboarded; `examples/feature-map` shows a map with one uncovered feature.
+
+### Proven-only review
+
+The review skill starts two or more reviewers on a PR, each in its own git worktree, and has them try to break it against the PR's intent (its description and linked tickets). A reviewer writes each finding with the command that shows it and the output the intent requires (`want`), into a `proofstack.findings/v1` file. `proofstack findings FINDINGS.json` reruns every command:
+
+- a finding whose rerun still breaks `want` is kept, and findings with the same `root_cause` are merged into one;
+- a finding with no command (a style, naming or "could break later" remark) is left out, and so is one that doesn't reproduce; one that doesn't finish in time is kept, since the hang is the failure;
+- a `missing-requirement` finding must bring the EARS line and the Plan IR step that would add it, and both are checked.
+
+It exits 1 while any finding is kept, which blocks the merge, 0 when none is, and 2 when the file has problems. `--markdown FILE` writes the PR comment, with each kept finding's repro and the dropped ones folded away. `examples/proven-review` shows a review with two findings kept (one merged from two reviewers) and two left out.
 
 ### Sharing the pages
 

@@ -96,7 +96,7 @@ Coming next: seed-data factories and datasets, `envstack ensure` for plans that 
 
 Every command of both tools takes `--json` and prints one JSON document: the answer, or an error with a `fix` hint. Exit codes are 0 ok, 1 tests failed (or the stack is unhealthy), 2 bad input and 3 a tool is missing. `proofstack --json status DIR` says where the loop stands and the next command to run, so an agent that lost its context picks up from one call.
 
-`proofstack guide` and `envstack guide` print the loop and its rules, `proofstack lint` checks a test folder before review, and `proofstack mcp` serves the CLI as MCP tools. The repo is also a Claude Code plugin with scope, plan, verify and features skills:
+`proofstack guide` and `envstack guide` print the loop and its rules, `proofstack lint` checks a test folder before review, and `proofstack mcp` serves the CLI as MCP tools. The repo is also a Claude Code plugin with scope, plan, verify, features and review skills:
 
 ```sh
 /plugin marketplace add JustinTurkaly/proofstack
@@ -138,7 +138,7 @@ adapters/playwright/     Playwright back end (TypeScript plugin): browser steps
 examples/campaign-sync/  sample spec (spec.md, and spec.feature as Gherkin) and plan: 3 scenarios, 7 steps, as Hurl and in curl/
 examples/sync-errors/    a feature taken through the skills end to end: spec, Plan IR, Hurl, approved
 examples/mockapi/        fake API the sample plan runs against
-agents/claude-code/      Claude Code plugin: scope, plan, verify and features skills, and the MCP server config
+agents/claude-code/      Claude Code plugin: scope, plan, verify, features and review skills, and the MCP server config
 .claude-plugin/          plugin marketplace entry
 examples/plugins/pyhttp/ example plugin in Python: HTTP checks as Python scripts
 examples/order-form/     browser plan for a made-up shop page, as Plan IR and as Playwright tests
