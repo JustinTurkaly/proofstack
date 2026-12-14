@@ -80,6 +80,9 @@ Tests:
                                         a format can't run; for a Plan IR file, its shape and setup blocks,
                                         by line; exits 1 on errors
   formats                               list spec and test formats, built in and plugins on PATH
+  findings [--dir DIR] [--markdown FILE] FINDINGS.json
+                                        rerun a review's findings: keep the ones that still fail, merge shared
+                                        root causes, drop remarks; exits 1 while any finding is kept
   conformance --format NAME [--keep DIR]
                                         hold a test format to the kitchen-sink suite; exits 1 on a problem
 
@@ -173,6 +176,8 @@ func (a *app) dispatch(args []string) error {
 		return a.mcp(args)
 	case "lint":
 		return a.lint(args)
+	case "findings":
+		return a.findingsCmd(args)
 	case "publish":
 		return a.publish(args)
 	case "validate":

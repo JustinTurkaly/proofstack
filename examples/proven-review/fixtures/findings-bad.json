@@ -1,0 +1,9 @@
+{
+  "schema": "proofstack.findings/v1",
+  "findings": [
+    {"id": "F1", "title": "A 10 discount on 100 prints 110", "command": "sh app/price.sh 100 10"},
+    {"id": "F2", "kind": "missing-requirement", "title": "Nothing covers big discounts",
+     "command": "grep -q 'more than' app/spec.md", "want": {"exit_code": 0},
+     "ears": "Big discounts should be handled."}
+  ]
+}

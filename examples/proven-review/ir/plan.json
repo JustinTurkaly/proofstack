@@ -1,0 +1,387 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Proven-only review",
+  "ticket": "HONEY-226",
+  "spec": "examples/proven-review/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Findings that still break are kept and shared root causes merge",
+      "covers": [
+        "REQ-3",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Rerun the five findings, which exits 1 for the kept ones",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json findings --dir examples/proven-review/fixtures examples/proven-review/fixtures/findings.json; echo $? >&2"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.summary",
+              "value": {
+                "findings": 5,
+                "kept": 2,
+                "merged": 1,
+                "dropped": 2
+              }
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept[0].ids",
+              "value": [
+                "F1",
+                "F2"
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept[0].reviewers",
+              "value": [
+                "reviewer-1",
+                "reviewer-2"
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept[0].repros[0].output",
+              "value": "total: 110\n"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept[0].repros[0].broken",
+              "value": [
+                "output lacks \"total: 90\""
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept[1].id",
+              "value": "F5"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.blocking",
+              "value": true
+            },
+            {
+              "subject": "stderr",
+              "op": "equals",
+              "value": "1\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Remarks and findings that don't reproduce are left out",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Rerun the five findings and read what was left out",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json findings --dir examples/proven-review/fixtures examples/proven-review/fixtures/findings.json; echo $? >&2"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dropped[0].id",
+              "value": "F3"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dropped[0].reason",
+              "value": "no command shows it, so it is a remark, not a finding"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dropped[1].id",
+              "value": "F4"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dropped[1].reason",
+              "value": "the rerun gave the output the intent requires, so it didn't reproduce"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A gap in the spec comes with an EARS line and a plan step",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Rerun the findings and read the gap's proposal",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json findings --dir examples/proven-review/fixtures examples/proven-review/fixtures/findings.json; echo $? >&2"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept[1].kind",
+              "value": "missing-requirement"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept[1].ears",
+              "value": "If the discount is more than the price, then the price tool shall print total: 0."
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept[1].plan_step.id",
+              "value": "SC-2.1"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept[1].plan_step.kind",
+              "value": "cli"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "The PR comment says the merge waits",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Write the PR comment for the five findings",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "t=$(mktemp); proofstack findings --dir examples/proven-review/fixtures --markdown \"$t\" examples/proven-review/fixtures/findings.json >/dev/null; echo $? >&2; cat \"$t\"; rm -f \"$t\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "<!-- proofstack-review -->"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "2 findings reproduce, so this PR doesn't merge until they're fixed."
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Proposed requirement:"
+            },
+            {
+              "subject": "stderr",
+              "op": "equals",
+              "value": "1\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "No kept finding is a passing review",
+      "covers": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Rerun a clean review",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json findings --dir examples/proven-review/fixtures examples/proven-review/fixtures/findings-clean.json; echo $? >&2"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.kept",
+              "value": []
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.summary.dropped",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.blocking",
+              "value": false
+            },
+            {
+              "subject": "stderr",
+              "op": "equals",
+              "value": "0\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-6",
+      "title": "A finding without its proof is refused",
+      "covers": [
+        "REQ-2",
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-6.1",
+          "kind": "cli",
+          "name": "Rerun a findings file with mistakes",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json findings --dir examples/proven-review/fixtures examples/proven-review/fixtures/findings-bad.json; echo $? >&2"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.problems[0].path",
+              "value": "$.findings[0].want"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.problems[1].path",
+              "value": "$.findings[1].ears"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.problems[2].path",
+              "value": "$.findings[1].plan_step"
+            },
+            {
+              "subject": "stderr",
+              "op": "equals",
+              "value": "2\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-7",
+      "title": "The skill runs separate reviewers and blocks the merge",
+      "covers": [
+        "REQ-1",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-7.1",
+          "kind": "cli",
+          "name": "Read the review skill",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -c 'git worktree add' agents/claude-code/skills/review/SKILL.md; grep -o 'two or more reviewers' agents/claude-code/skills/review/SKILL.md | head -1; grep -o 'Block the merge while any kept finding is open' agents/claude-code/skills/review/SKILL.md; grep -c 'intent' agents/claude-code/skills/review/SKILL.md | awk '$1>0{print \"intent\"}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "2\ntwo or more reviewers\nBlock the merge while any kept finding is open\nintent\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

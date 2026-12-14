@@ -1,0 +1,8 @@
+{
+  "schema": "proofstack.findings/v1",
+  "findings": [
+    {"id": "F1", "reviewer": "reviewer-1", "title": "A zero price prints garbage",
+     "command": "sh app/price.sh 0 0", "want": {"output_contains": ["total: 0"]}},
+    {"id": "F2", "reviewer": "reviewer-2", "title": "Rename price.sh to pricing.sh"}
+  ]
+}

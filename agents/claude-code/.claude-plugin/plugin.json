@@ -1,7 +1,7 @@
 {
   "name": "proofstack",
   "version": "0.1.0",
-  "description": "Scope, plan, verify and features skills that drive the proofstack loop: requirements, a test plan to review, then a run and its evidence.",
+  "description": "Scope, plan, verify, features and review skills that drive the proofstack loop: requirements, a test plan to review, then a run and its evidence.",
   "author": { "name": "Justin Turkaly" },
   "repository": "https://github.com/JustinTurkaly/proofstack",
   "keywords": ["testing", "requirements", "ears", "hurl", "evidence"]
