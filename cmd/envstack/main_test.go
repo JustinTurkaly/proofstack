@@ -73,7 +73,7 @@ func TestErrors(t *testing.T) {
 	}{
 		{[]string{"nope"}, exitBadInput, `unknown command "nope"`, "envstack help"},
 		{nil, exitBadInput, "no command given", "envstack help"},
-		{[]string{"down"}, exitBadInput, "comes in M1", "milestones"},
+		{[]string{"health"}, exitBadInput, "comes in M2", "milestones"},
 		{[]string{"ensure"}, exitBadInput, "comes in M6", "milestones"},
 		{[]string{"version", "--bogus"}, exitBadInput, "flag provided but not defined", "flags"},
 		{[]string{"schema", "factory"}, exitBadInput, `unknown schema "factory"`, "use one of: report, stack"},
@@ -262,7 +262,7 @@ func TestUpErrors(t *testing.T) {
 	}{
 		{[]string{"up", "--dry-run", "--file", filepath.Join(dir, "none.yaml")}, "no stack file at"},
 		{[]string{"up", "--dry-run", "--instance", "Bad_Name"}, "isn't a usable name"},
-		{[]string{"up"}, "only check and plan for now"},
+		{[]string{"up", "--wait", "0s"}, "isn't a usable time"},
 		{[]string{"up", "extra"}, "doesn't take"},
 	}
 	for _, c := range cases {

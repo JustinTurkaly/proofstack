@@ -24,6 +24,7 @@ type ComposeService struct {
 	// the stack uses the service.
 	PortProblems []Problem
 	OneShot      bool // restart: "no" with no ports, likely an init container
+	Build        bool // Compose builds its image, so a proxy certificate may matter
 }
 
 // ContainerPorts lists the published container ports, smallest first.
@@ -124,6 +125,9 @@ func readCompose(file string, b []byte, dotenv map[string]string, into map[strin
 		}
 		if r, ok := m["restart"].(string); ok && r == "no" {
 			cs.OneShot = true
+		}
+		if _, ok := m["build"]; ok {
+			cs.Build = true
 		}
 		ports, _ := m["ports"].([]any)
 		for i, p := range ports {

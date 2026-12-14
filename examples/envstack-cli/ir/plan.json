@@ -93,7 +93,7 @@
           "cli": {
             "command": "envstack",
             "args": [
-              "down",
+              "health",
               "--json"
             ]
           },
@@ -112,7 +112,7 @@
             {
               "subject": "json",
               "op": "contains",
-              "value": "comes in M1",
+              "value": "comes in M2",
               "path": "$.error.message"
             },
             {

@@ -1,0 +1,17 @@
+# The dependencies of the envstack up example: a Redis with a healthcheck,
+# and a one-shot container that seeds it, like an init container.
+services:
+  redis:
+    image: redis:7-alpine
+    ports: ["6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  seed:
+    image: redis:7-alpine
+    restart: "no"
+    depends_on:
+      redis: { condition: service_healthy }
+    command: ["redis-cli", "-h", "redis", "set", "greeting", "hello from redis"]

@@ -1,0 +1,33 @@
+# The envstack up example: Redis and a seed step in Compose, and one Go
+# service on the host that reads what the seed step wrote.
+version: 1
+name: hello
+compose: compose.yaml
+
+dependencies:
+  redis:
+    url: redis://${host}:${port.6379}
+  seed:
+    wait: completed
+
+services:
+  hello:
+    go: ./cmd/hello
+    needs: [redis, seed]
+    env:
+      ADDR: "127.0.0.1:${port}"
+      REDIS_ADDR: "${host}:${redis.port.6379}"
+    ready: { http: /healthz, timeout: 30s }
+
+surfaces:
+  api:
+    url: ${hello.url}
+    checks:
+      - http: GET /healthz
+        expect: { status: 200 }
+      - http: GET /greeting
+        expect: { status: 200, body_contains: hello from redis }
+
+outputs:
+  base_url: ${hello.url}
+  redis_url: ${redis.url}

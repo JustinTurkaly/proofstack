@@ -1,0 +1,5 @@
+services:
+  seed:
+    image: redis:7-alpine
+    restart: "no"
+    command: ["sh", "-c", "echo seeding; echo no route to the database >&2; exit 4"]

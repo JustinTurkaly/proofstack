@@ -46,7 +46,7 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
 1. **Read** `envstack.yaml` and the compose file it points at, or write that compose file from the stack file when the repo has none (see The stack file), and check both against Envstack's schema.
 2. **Plan** which parts run and in which mode (from a Proofstack plan, a profile, or the whole stack), the start order, give each instance its own Compose project name and ports, and resolve every `${...}` reference.
 3. **Make sure Docker answers.** If the daemon is installed but not running, start it. If the sandbox has a proxy with its own certificate, make it available where a build or a container needs it.
-4. **Start dependencies** with `docker compose up --wait` for the services the stack file lists, so Compose's own healthchecks decide when each is ready.
+4. **Start dependencies** with `docker compose up --wait` for the services the stack file lists, so Compose's own healthchecks decide when each is ready. One-shot dependencies (`wait: completed`) are started apart with `up --detach` and watched until they exit, because `up --wait` reports any exited container as a failure, even one that exited 0.
 5. **Set up**: run setup steps once their dependency is ready (migrations, topics, namespaces). Most repos already do this in an init container, which Envstack simply waits for.
 6. **Start the repo's services** on the host: build each Go service once, write its config file for this instance, run it with its resolved environment, and wait for its readiness check before starting what needs it.
 7. **Check surfaces**: run the surface checks, the system-level proof that the parts work together.
@@ -61,7 +61,7 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
 | The repo's own Go services | Host processes, supervised by Envstack | Builds use the host's Go and module cache, take seconds, avoid the proxy certificate problem inside image builds, and restart in about a second after a code change. |
 | The UI | Built once on the host, served by its Go service | Matches how Ad Tracer ships it. A dev server with hot reload can come later. |
 
-**Docker bootstrap.** `envstack up` checks whether the daemon answers. If not and `dockerd` is installed and Envstack may start it (root, or a rootless setup), it starts it, waits for it, and logs where. If Docker is missing, it stops with exit code 3 and the install command for that machine: Docker Engine on Linux, Docker Desktop, OrbStack or Colima on a Mac.
+**Docker bootstrap.** `envstack up` checks whether the daemon answers. If not and `dockerd` is installed and Envstack may start it (as root on Linux), it starts it, waits for it, and logs where. A `dockerd` that is still starting or shutting down holds its pid file, so Envstack waits for it to answer or exit before starting a new one. If Docker is missing, it stops with exit code 3 and the install command for that machine: Docker Engine on Linux, Docker Desktop, OrbStack or Colima on a Mac.
 
 **Proxy certificate.** Pulls work through the sandbox proxy, but builds inside containers don't trust its certificate. Envstack avoids image builds for the repo's own services, and where a compose service must be built, it passes the proxy settings and the certificate bundle into the build. The report names this as the cause when a build fails with an unknown-authority error.
 
