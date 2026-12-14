@@ -103,6 +103,7 @@ type LoadConfig struct {
 const (
 	KindBool          = 1
 	KindInt           = 2
+	KindUint8         = 8
 	KindUint64        = 11
 	KindUintptr       = 12
 	KindFloat32       = 13

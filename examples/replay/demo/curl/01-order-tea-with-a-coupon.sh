@@ -49,7 +49,17 @@ step_4() {
 	ps_expect status '' equals '200'
 }
 
+# step: SC-1.5 Look up an order by a wrong id that holds the token
+# plan: {"id":"SC-1.5","kind":"http","name":"Look up an order by a wrong id that holds the token","request":{"method":"GET","url":"{{base_url}}/orders/{{api_token}}","headers":[{"name":"Authorization","value":"Bearer {{api_token}}"}]},"expect":[{"subject":"status","op":"equals","value":404}]}
+step_5() {
+	ps_request 'GET' '{{base_url}}/orders/{{api_token}}' \
+		--header 'Authorization: Bearer {{api_token}}'
+	[ "${1:-}" != request ] || return 0
+	ps_expect status '' equals '404'
+}
+
 ps_run step_1 'SC-1.1' 0 0 || exit 1
 ps_run step_2 'SC-1.2' 0 0 || exit 1
 ps_run step_3 'SC-1.3' 0 0 || exit 1
 ps_run step_4 'SC-1.4' 0 0 || exit 1
+ps_run step_5 'SC-1.5' 0 0 || exit 1

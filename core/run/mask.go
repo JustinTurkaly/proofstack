@@ -91,6 +91,15 @@ func (m *Masker) numbersIn(s string) string {
 
 func isWordByte(c byte) bool { return c >= '0' && c <= '9' }
 
+// Values returns the secret values the masker hides, including any added
+// at run time, so other records of the run can be masked the same way.
+func (m *Masker) Values() []string {
+	if m == nil {
+		return nil
+	}
+	return append([]string(nil), m.values...)
+}
+
 // Text masks secrets anywhere in s.
 func (m *Masker) Text(s string) string {
 	for _, v := range m.values {

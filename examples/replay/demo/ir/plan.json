@@ -141,6 +141,28 @@
               "value": 200
             }
           ]
+        },
+        {
+          "id": "SC-1.5",
+          "kind": "http",
+          "name": "Look up an order by a wrong id that holds the token",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/{{api_token}}",
+            "headers": [
+              {
+                "name": "Authorization",
+                "value": "Bearer {{api_token}}"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 404
+            }
+          ]
         }
       ]
     }

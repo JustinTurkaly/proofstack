@@ -40,7 +40,7 @@ Every breakpoint hit stops the whole process, and a step that another goroutine 
 
 - The `ServeHTTP` breakpoint is disabled, and every module-function breakpoint is enabled with the condition `runtime.curg.goid == G`. Delve checks the condition itself and lets other goroutines run on, so health checks, a Pulsar consumer or a ticker never interrupt the step.
 - When the request ends, the module breakpoints are disabled again and `ServeHTTP` is enabled for the next request.
-- If a stop still lands on another goroutine (for example a pending step finishing late), Proofstack continues and keeps waiting for G, up to the per-request time limit.
+- If a stop still lands on another goroutine (for example a pending step finishing late), Proofstack ends that request's recording there with a note, keeping the steps it has. Waiting on for G risks stepping a goroutine that isn't the request's; the Ad Tracer and demo runs never hit this.
 
 So only one request is followed at a time. Plan steps run one after another, so that is normally the request that matters; a request that arrives meanwhile runs normally and isn't recorded. Goroutines the handler starts itself (an errgroup, a `go func`) aren't followed in phase 1: the replay shows the line that started them.
 
@@ -79,7 +79,8 @@ On the first line of each call the frame isn't set up yet, so that stop keeps on
 ```
 
 - Function and file names are relative to the module, so a replay reads the same on any machine.
-- `sources` keeps only the lines around the stops, read from the service's source files, so the page can show the code without the repo.
+- Secret values a test captures during the run (a token from a login step) are masked in the saved replay too, after the run ends.
+- `sources` keeps only the lines around the stops (6 each side), read from the service's source files, so the page can show the code without the repo. Lines far from every stop are empty strings, and source lines are masked for secret values and URL passwords.
 - A `vars` entry lists the step's arguments and locals that are in scope. Values are rendered by Proofstack from Delve's value tree, so masking applies to every field and map key, not to a finished string.
 
 Each Run IR step that has a replay gets a link, so the run stays small. `schema/run.v1.json` gets this optional property on a step (the step object doesn't allow unknown properties today):
@@ -93,10 +94,10 @@ Each Run IR step that has a replay gets a link, so the run stays small. `schema/
 - **Off by default.** Nothing is recorded without `--replay`.
 - **Names:** a variable, field or map key whose name passes `run.SecretName` (token, secret, password, api key, auth, credential, session, cookie, private key), or a replay-only extension of it (`dsn`, `hash`, `signature`, `salt`, and `url` or `uri` when the value has a password in it), has its value replaced with `••••`, the same mask the run uses.
 - **Values:** every rendered value then goes through the run's own masker: the secret vars the run masks (the vars file's secret-named entries and secret-named `PROOFSTACK_VAR_*`), bearer and basic tokens, and secret-named JSON fields. A value cut for length goes through `Masker.Cut`, so the start of a secret left at the cut is hidden too. Passwords inside URLs (`postgres://user:pass@...`) are masked wherever they appear.
-- **Bytes aren't shown.** A `[]byte` value (a raw body, a key) shows only its length.
+- **Bytes aren't shown.** A `[]byte` value (a raw body, a key), or any named type made of bytes such as `json.RawMessage`, shows only its length.
 - **What is read from the request:** only `Method`, `URL.Path` and two headers by name, `Proofstack-Step` and, in phase 2, `traceparent`. Nothing else in the request is loaded.
-- **What is loaded of other values:** pointers aren't followed, so the receiver (`*API`), a database pool or a client's config show as their type only. Structs, maps and interfaces held by value load one level deep (12 fields or entries at most), with every field name and map key put through the name check above; an interface shows its concrete type and value under the same rules.
-- **Loopback only.** Delve's API can run any code in the process, so Proofstack refuses a `--replay` address that isn't on 127.0.0.1 or ::1. That doesn't prove where Delve itself listens, so the docs say to bind it, or publish its container port, on loopback only, and never to run a production service under Delve.
+- **What is loaded of other values:** a pointer to one of the module's own types (an argument or local, not the receiver) is followed one level, so `o *Order` shows its fields; every other pointer isn't, so the receiver (`*API`), a database pool or a client's config show as their type only. Names ending in `key` (`signingKey`, `hmacKey`) are masked too, on top of the name check above. Structs, maps and interfaces held by value load one level deep (12 fields or entries at most), with every field name and map key put through the name check above; an interface shows its concrete type and value under the same rules.
+- **Loopback only.** Delve's API can run any code in the process, so Proofstack refuses a `--replay` address that isn't on 127.0.0.1 or ::1 (or `localhost`, when every address it resolves to here is loopback). That doesn't prove where Delve itself listens, so the docs say to bind it, or publish its container port, on loopback only, and never to run a production service under Delve.
 
 ## The evidence page
 

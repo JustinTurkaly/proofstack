@@ -78,6 +78,16 @@ func CheckAddr(addr string) error {
 		return fmt.Errorf("%q is not host:port", addr)
 	}
 	if host == "localhost" {
+		// Only if every address the name has here is loopback.
+		addrs, err := net.LookupHost(host)
+		if err != nil || len(addrs) == 0 {
+			return fmt.Errorf("could not look up localhost; use 127.0.0.1")
+		}
+		for _, a := range addrs {
+			if ip := net.ParseIP(a); ip == nil || !ip.IsLoopback() {
+				return fmt.Errorf("localhost resolves to %s here, which is not loopback; use 127.0.0.1", a)
+			}
+		}
 		return nil
 	}
 	ip := net.ParseIP(host)
@@ -100,6 +110,9 @@ type Recorder struct {
 	mu      sync.Mutex
 	out     *Replay
 	loopErr error
+	// errAfterStop is set when loopErr came after Stop was asked for, as
+	// the halt and close that end a run make calls fail.
+	errAfterStop bool
 }
 
 // Start connects to Delve, sets the breakpoints and lets the service run.
@@ -188,7 +201,7 @@ func (r *Recorder) loop() {
 	for !r.stop.Load() {
 		st, err := r.c.Continue()
 		if err != nil {
-			r.loopErr = err
+			r.loopErr, r.errAfterStop = err, r.stop.Load()
 			return
 		}
 		if r.stop.Load() {
@@ -222,6 +235,9 @@ func (r *Recorder) request(g int64) {
 			return
 		}
 	}
+	// A path can carry a secret (/orders/{{token}}). A masked segment still
+	// matches the plan's {{var}} segment, so mask it before it is kept.
+	path = MaskText(r.opts.Mask, path)
 	r.mu.Lock()
 	n := len(r.out.Requests)
 	r.mu.Unlock()
@@ -403,18 +419,23 @@ func (r *Recorder) Stop() (*Replay, error) {
 	_, _ = r.c.Halt()
 	select {
 	case <-r.done:
+		r.release()
 	case <-time.After(r.opts.MaxDuration + 10*time.Second):
-		r.out.Note = strings.TrimSpace(r.out.Note + " recording did not stop cleanly")
+		// Delve is stuck on a command and holds its lock, so any call made
+		// now would hang the run too. Close the connection, which ends the
+		// stuck call, and wait for the loop so nothing writes r.out after.
+		_ = r.c.Close()
+		select {
+		case <-r.done:
+		case <-time.After(5 * time.Second):
+		}
+		r.out.Note = strings.TrimSpace(r.out.Note + " recording did not stop cleanly; the service may still be paused under Delve and its breakpoints are cleared on the next --replay run")
 	}
-	r.release()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.finish()
-	if r.loopErr != nil && !r.stop.Load() {
+	if r.loopErr != nil && !r.errAfterStop {
 		return r.out, r.loopErr
-	}
-	if r.loopErr != nil && r.out.Note == "" && !strings.Contains(r.loopErr.Error(), "connection") {
-		r.out.Note = r.loopErr.Error()
 	}
 	return r.out, nil
 }
@@ -441,10 +462,11 @@ func (r *Recorder) release() {
 	_ = r.c.Close()
 }
 
-// finish makes names module-relative and keeps the source around each stop.
+// finish makes names module-relative and keeps the source lines near each
+// stop. Lines further than sourceContext from every stop are left empty.
 func (r *Recorder) finish() {
 	root := r.moduleRoot()
-	lines := map[string][2]int{} // rel file -> first, last line wanted
+	near := map[string]map[int]bool{} // rel file -> lines to keep
 	abs := map[string]string{}
 	for i := range r.out.Requests {
 		req := &r.out.Requests[i]
@@ -454,23 +476,19 @@ func (r *Recorder) finish() {
 			rel := relFile(s.File, root)
 			abs[rel] = s.File
 			s.File = rel
-			w, ok := lines[rel]
-			lo, hi := s.Line-sourceContext, s.Line+sourceContext
-			if lo < 1 {
-				lo = 1
+			if near[rel] == nil {
+				near[rel] = map[int]bool{}
 			}
-			if !ok || lo < w[0] {
-				w[0] = lo
+			for l := s.Line - sourceContext; l <= s.Line+sourceContext; l++ {
+				if l >= 1 {
+					near[rel][l] = true
+				}
 			}
-			if hi > w[1] {
-				w[1] = hi
-			}
-			lines[rel] = w
 		}
 	}
 	r.out.Sources = map[string]*Source{}
-	files := make([]string, 0, len(lines))
-	for f := range lines {
+	files := make([]string, 0, len(near))
+	for f := range near {
 		files = append(files, f)
 	}
 	sort.Strings(files)
@@ -482,26 +500,42 @@ func (r *Recorder) finish() {
 		if err != nil {
 			continue
 		}
-		all := strings.Split(string(b), "\n")
-		w := lines[rel]
-		if w[1] > len(all) {
-			w[1] = len(all)
+		if src := window(strings.Split(string(b), "\n"), near[rel], r.opts.Mask); src != nil {
+			r.out.Sources[rel] = src
 		}
-		if w[0] > w[1] {
-			continue
-		}
-		src := &Source{First: w[0], Lines: make([]string, 0, w[1]-w[0]+1)}
-		for _, l := range all[w[0]-1 : w[1]] {
-			if r.opts.Mask != nil {
-				l = r.opts.Mask.Exact(l)
-			}
-			src.Lines = append(src.Lines, l)
-		}
-		r.out.Sources[rel] = src
 	}
 	if len(r.out.Sources) == 0 {
 		r.out.Sources = nil
 	}
+}
+
+// window keeps the wanted lines of a file, masked, from the first wanted to
+// the last; lines between that aren't wanted are empty strings.
+func window(all []string, want map[int]bool, m *run.Masker) *Source {
+	lo, hi := 0, 0
+	for l := range want {
+		if l > len(all) {
+			continue
+		}
+		if lo == 0 || l < lo {
+			lo = l
+		}
+		if l > hi {
+			hi = l
+		}
+	}
+	if lo == 0 {
+		return nil
+	}
+	src := &Source{First: lo, Lines: make([]string, 0, hi-lo+1)}
+	for l := lo; l <= hi; l++ {
+		line := ""
+		if want[l] {
+			line = maskSource(m, all[l-1])
+		}
+		src.Lines = append(src.Lines, line)
+	}
+	return src
 }
 
 // moduleRoot works out where the module's files are from any stop in a

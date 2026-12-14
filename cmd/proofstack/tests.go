@@ -321,10 +321,11 @@ func (a *app) run(args []string) error {
 		res, err = runFolder(dir, *vars, *commit, shotsDir)
 		var rp *run.Report
 		var pl *plan.Plan
+		var secrets []string
 		if res != nil {
-			rp, pl = res.report, res.plan
+			rp, pl, secrets = res.report, res.plan, res.secrets
 		}
-		replayFiles, replayNotes = finishReplays(sessions, dir, rp, pl)
+		replayFiles, replayNotes = finishReplays(sessions, dir, rp, pl, secrets)
 		if err != nil {
 			return err
 		}

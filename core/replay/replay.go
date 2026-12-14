@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/schema"
 )
 
@@ -135,4 +137,33 @@ func Check(r *Replay) []schema.Error {
 		}
 	}
 	return errs
+}
+
+// Remask hides secret values the recorder didn't know when it ran, such as
+// a token a test captured, in the paths, values and source lines.
+func Remask(r *Replay, m *run.Masker) {
+	if r == nil || m == nil {
+		return
+	}
+	for i := range r.Requests {
+		req := &r.Requests[i]
+		req.Path = m.Text(req.Path)
+		for j := range req.Stops {
+			for k := range req.Stops[j].Vars {
+				v := &req.Stops[j].Vars[k]
+				masked := m.Text(v.Value)
+				if cut, ok := strings.CutSuffix(masked, "…"); ok {
+					masked = m.Cut(cut) + "…" // the cut may have split a secret
+				}
+				if masked != v.Value {
+					v.Value, v.Masked = masked, true
+				}
+			}
+		}
+	}
+	for _, src := range r.Sources {
+		for i, l := range src.Lines {
+			src.Lines[i] = m.Exact(l)
+		}
+	}
 }

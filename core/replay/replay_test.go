@@ -31,6 +31,11 @@ func TestRenderMasks(t *testing.T) {
 		// bytes show only their length
 		{dlv.Variable{Name: "sum", Type: "[32]uint8", Kind: dlv.KindArray, Len: 32}, "[]byte (len 32)"},
 		{dlv.Variable{Name: "body", Type: "[]uint8", Kind: dlv.KindSlice, Len: 5, Base: 1}, "[]byte (len 5)"},
+		// a named byte slice, told by its items
+		{dlv.Variable{Name: "raw", Type: "encoding/json.RawMessage", Kind: dlv.KindSlice, Len: 3, Base: 1,
+			Children: []dlv.Variable{{Kind: dlv.KindUint8, Value: "115"}, {Kind: dlv.KindUint8, Value: "51"}, {Kind: dlv.KindUint8, Value: "99"}}}, "json.RawMessage (len 3)"},
+		// a field named like a key
+		{str("signingKey", "k-123456"), run.Masked},
 		// a nil interface and a nil slice
 		{dlv.Variable{Name: "err", Type: "error", Kind: dlv.KindInterface, Children: []dlv.Variable{{Kind: 0, Type: "void"}}}, "nil"},
 		{dlv.Variable{Name: "xs", Type: "[]int", Kind: dlv.KindSlice}, "nil"},
@@ -140,5 +145,58 @@ func TestWriteReadCheck(t *testing.T) {
 	out.Requests = append(out.Requests, Request{Seq: 1, Stops: []Stop{{N: 1}}})
 	if errs := Check(out); len(errs) != 2 {
 		t.Fatalf("want a repeated seq and a stop out of order, got %v", errs)
+	}
+}
+
+func TestRemaskCapturedSecret(t *testing.T) {
+	r := &Replay{
+		Requests: []Request{{Path: "/orders/cap-tok-9999", Stops: []Stop{{Vars: []Var{
+			{Name: "t", Value: `"cap-tok-9999"`},
+			{Name: "long", Value: `"` + strings.Repeat("a", 100) + "cap-tok…"},
+		}}}}},
+		Sources: map[string]*Source{"main.go": {First: 1, Lines: []string{`const t = "cap-tok-9999"`}}},
+	}
+	Remask(r, run.NewMasker([]string{"cap-tok-9999"}))
+	req := r.Requests[0]
+	if req.Path != "/orders/"+run.Masked {
+		t.Errorf("path = %q", req.Path)
+	}
+	for _, v := range req.Stops[0].Vars {
+		if strings.Contains(v.Value, "cap-tok") || !v.Masked {
+			t.Errorf("%s = %q masked=%v", v.Name, v.Value, v.Masked)
+		}
+	}
+	if l := r.Sources["main.go"].Lines[0]; strings.Contains(l, "cap-tok") {
+		t.Errorf("source line kept the secret: %q", l)
+	}
+}
+
+func TestWindowKeepsLinesNearStops(t *testing.T) {
+	all := make([]string, 900)
+	for i := range all {
+		all[i] = "line"
+	}
+	all[9] = `db := "postgres://app:hunter2@db/x"`
+	want := map[int]bool{}
+	for _, at := range []int{10, 900} {
+		for l := at - sourceContext; l <= at+sourceContext; l++ {
+			want[l] = true
+		}
+	}
+	src := window(all, want, run.NewMasker(nil))
+	if src.First != 10-sourceContext || len(src.Lines) != 900-src.First+1 {
+		t.Fatalf("window %d+%d", src.First, len(src.Lines))
+	}
+	if got := src.Lines[500-src.First]; got != "" {
+		t.Errorf("line 500 is far from every stop but kept: %q", got)
+	}
+	if got := src.Lines[10-src.First]; strings.Contains(got, "hunter2") {
+		t.Errorf("URL password kept in source: %q", got)
+	}
+}
+
+func TestCheckAddrLocalhost(t *testing.T) {
+	if err := CheckAddr("localhost:2345"); err != nil {
+		t.Skipf("localhost is not loopback on this machine: %v", err)
 	}
 }

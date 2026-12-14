@@ -8,7 +8,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-4.1 Look for the replay in the evidence page
-# plan: {"id":"SC-4.1","kind":"cli","name":"Look for the replay in the evidence page","cli":{"command":"sh","args":["-c","grep -c 'class=\"pane rp\" data-step=' /tmp/replay-demo/evidence.html && grep -q 'data-step=\"SC-1.1\"' /tmp/replay-demo/evidence.html && grep -q 'id=\"ps-replays\"' /tmp/replay-demo/evidence.html && echo has-replay"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"has-replay"},{"subject":"stdout","op":"starts_with","value":"3"}]}
+# plan: {"id":"SC-4.1","kind":"cli","name":"Look for the replay in the evidence page","cli":{"command":"sh","args":["-c","grep -c 'class=\"pane rp\" data-step=' /tmp/replay-demo/evidence.html && grep -q 'data-step=\"SC-1.1\"' /tmp/replay-demo/evidence.html && grep -q 'id=\"ps-replays\"' /tmp/replay-demo/evidence.html && echo has-replay"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"has-replay"},{"subject":"stdout","op":"starts_with","value":"4"}]}
 step_1() {
 	ps_cli 'sh' \
 		--arg '-c' \
@@ -16,7 +16,7 @@ step_1() {
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' contains '"has-replay"'
-	ps_expect stdout '' starts_with '"3"'
+	ps_expect stdout '' starts_with '"4"'
 }
 
 ps_run step_1 'SC-4.1' 0 0 || exit 1

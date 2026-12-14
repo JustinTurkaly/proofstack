@@ -34,14 +34,14 @@ step_2() {
 }
 
 # step: SC-1.3 Count the steps linked to a recording
-# plan: {"id":"SC-1.3","kind":"cli","name":"Count the steps linked to a recording","cli":{"command":"sh","args":["-c","jq -c '{linked: [.scenarios[].steps[] | select(.replay)] | length, health: ([.scenarios[].steps[] | select(.id == \"SC-1.4\") | has(\"replay\")] | .[0]), order_stops: ([.scenarios[].steps[] | select(.id == \"SC-1.1\") | .replay.stops] | .[0])}' /tmp/replay-demo/.proofstack/run.json"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.linked","op":"equals","value":3},{"subject":"json","path":"$.health","op":"equals","value":false},{"subject":"json","path":"$.order_stops","op":"greater_than","value":10}]}
+# plan: {"id":"SC-1.3","kind":"cli","name":"Count the steps linked to a recording","cli":{"command":"sh","args":["-c","jq -c '{linked: [.scenarios[].steps[] | select(.replay)] | length, health: ([.scenarios[].steps[] | select(.id == \"SC-1.4\") | has(\"replay\")] | .[0]), order_stops: ([.scenarios[].steps[] | select(.id == \"SC-1.1\") | .replay.stops] | .[0])}' /tmp/replay-demo/.proofstack/run.json"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.linked","op":"equals","value":4},{"subject":"json","path":"$.health","op":"equals","value":false},{"subject":"json","path":"$.order_stops","op":"greater_than","value":10}]}
 step_3() {
 	ps_cli 'sh' \
 		--arg '-c' \
 		--arg 'jq -c '\''{linked: [.scenarios[].steps[] | select(.replay)] | length, health: ([.scenarios[].steps[] | select(.id == "SC-1.4") | has("replay")] | .[0]), order_stops: ([.scenarios[].steps[] | select(.id == "SC-1.1") | .replay.stops] | .[0])}'\'' /tmp/replay-demo/.proofstack/run.json'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
-	ps_expect json '.linked' equals '3'
+	ps_expect json '.linked' equals '4'
 	ps_expect json '.health' equals 'false'
 	ps_expect json '.order_stops' greater_than '10'
 }

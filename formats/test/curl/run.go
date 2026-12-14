@@ -40,6 +40,9 @@ type FolderRun struct {
 	// Captures holds the raw value of every capture, for the steps a
 	// later run hands them to. It never goes in a report.
 	Captures map[string]string
+	// Secrets are the secret values the run hid, including ones the
+	// tests captured, so a replay of the run can hide them too.
+	Secrets []string
 }
 
 // line is what the runtime prints for each step.
@@ -177,6 +180,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 	}
 	r.DurationMs = time.Since(r.StartedAt).Milliseconds()
 	res.Stderr = mask.Text(stderr.String())
+	res.Secrets = mask.Values()
 	for i, sc := range p.Scenarios {
 		r.Scenarios = append(r.Scenarios, convert(sc, outs[i], times[i], exits[i], mask.Text(errs[i]), mask))
 	}

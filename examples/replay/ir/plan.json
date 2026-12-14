@@ -111,7 +111,7 @@
               "subject": "json",
               "op": "equals",
               "path": "$.linked",
-              "value": 3
+              "value": 4
             },
             {
               "subject": "json",
@@ -325,6 +325,34 @@
               "value": "token=••••"
             }
           ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "See the token masked in a request path",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "--json",
+              "replay",
+              "show",
+              "/tmp/replay-demo",
+              "SC-1.5"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.request.path",
+              "value": "/orders/••••"
+            }
+          ]
         }
       ]
     },
@@ -360,7 +388,7 @@
             {
               "subject": "stdout",
               "op": "starts_with",
-              "value": "3"
+              "value": "4"
             }
           ]
         }

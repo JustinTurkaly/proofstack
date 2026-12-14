@@ -28,10 +28,31 @@ var loadConfig = dlv.LoadConfig{
 }
 
 // Names the replay masks beyond run.SecretName.
-var reReplaySecret = regexp.MustCompile(`(?i)(^|[^a-z])(dsn|hash|signature|salt)([^a-z]|$)|passwd|pwd$`)
+// A name ending in key (signingKey, hmacKey, jwt_key) is masked too: a
+// cache key shown as •••• costs little, a leaked signing key costs a lot.
+var reReplaySecret = regexp.MustCompile(`(?i)(^|[^a-z])(dsn|hash|signature|salt)([^a-z]|$)|passwd|pwd$|key$`)
 
 // reURLPassword finds a password in a URL (scheme://user:pass@host).
 var reURLPassword = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@"]*:)[^@/\s"]+@`)
+
+// MaskText hides URL passwords and, when m is set, everything m hides.
+func MaskText(m *run.Masker, s string) string {
+	s = reURLPassword.ReplaceAllString(s, "${1}"+run.Masked+"@")
+	if m != nil {
+		s = m.Text(s)
+	}
+	return s
+}
+
+// maskSource hides URL passwords and secret values in a line of code, but
+// not the patterns Text hides, since "token string" in code is no secret.
+func maskSource(m *run.Masker, s string) string {
+	s = reURLPassword.ReplaceAllString(s, "${1}"+run.Masked+"@")
+	if m != nil {
+		s = m.Exact(s)
+	}
+	return s
+}
 
 // SecretName reports whether a variable, field or map key holds a secret.
 func SecretName(name string) bool {
@@ -58,10 +79,7 @@ func (r Renderer) Var(v dlv.Variable, arg bool) Var {
 // finish masks a rendered value and cuts it to MaxValueLen, hiding a
 // secret the cut split.
 func (r Renderer) finish(s string) string {
-	s = reURLPassword.ReplaceAllString(s, "${1}"+run.Masked+"@")
-	if r.Mask != nil {
-		s = r.Mask.Text(s)
-	}
+	s = MaskText(r.Mask, s)
 	if len(s) <= MaxValueLen {
 		return s
 	}
@@ -102,8 +120,8 @@ func (r Renderer) value(v dlv.Variable, depth int) string {
 		}
 		return r.composite(v, depth, mapEntries)
 	case dlv.KindSlice, dlv.KindArray:
-		if t := shortType(v.Type); reBytes.MatchString(t) {
-			return fmt.Sprintf("[]byte (len %d)", v.Len)
+		if isBytes(v) {
+			return fmt.Sprintf("%s (len %d)", byteLabel(v), v.Len)
 		}
 		if v.Kind == dlv.KindSlice && v.Base == 0 && v.Len == 0 {
 			return "nil"
@@ -204,6 +222,28 @@ func shortType(t string) string {
 }
 
 var reBytes = regexp.MustCompile(`^\[\d*\](uint8|byte)$`)
+
+// isBytes reports whether a slice or array holds bytes, by its type or, for
+// a named type such as json.RawMessage, by its items: raw bytes are shown
+// by length only, since the masker can't find a secret in decimal numbers.
+func isBytes(v dlv.Variable) bool {
+	if reBytes.MatchString(shortType(v.Type)) {
+		return true
+	}
+	for _, c := range v.Children {
+		if c.Kind == dlv.KindUint8 {
+			return true
+		}
+	}
+	return false
+}
+
+func byteLabel(v dlv.Variable) string {
+	if t := shortType(v.Type); !reBytes.MatchString(t) && t != "" {
+		return t
+	}
+	return "[]byte"
+}
 
 var reQualified = regexp.MustCompile(`[A-Za-z0-9_.~-]+(\.[A-Za-z0-9_-]+)*/`)
 

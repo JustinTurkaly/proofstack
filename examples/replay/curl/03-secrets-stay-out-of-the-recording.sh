@@ -33,5 +33,20 @@ step_2() {
 	ps_expect stdout '' contains '"token=••••"'
 }
 
+# step: SC-3.3 See the token masked in a request path
+# plan: {"id":"SC-3.3","kind":"cli","name":"See the token masked in a request path","cli":{"command":"proofstack","args":["--json","replay","show","/tmp/replay-demo","SC-1.5"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.request.path","op":"equals","value":"/orders/••••"}]}
+step_3() {
+	ps_cli 'proofstack' \
+		--arg '--json' \
+		--arg 'replay' \
+		--arg 'show' \
+		--arg '/tmp/replay-demo' \
+		--arg 'SC-1.5'
+	[ "${1:-}" != request ] || return 0
+	ps_expect exit_code '' equals '0'
+	ps_expect json '.request.path' equals '"/orders/••••"'
+}
+
 ps_run step_1 'SC-3.1' 0 0 || exit 1
 ps_run step_2 'SC-3.2' 0 0 || exit 1
+ps_run step_3 'SC-3.3' 0 0 || exit 1

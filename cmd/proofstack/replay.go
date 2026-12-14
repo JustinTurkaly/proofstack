@@ -132,7 +132,10 @@ func replayFile(dir, service string) string {
 // finishReplays stops recording, saves each service's replay beside the run
 // and links it from the run's steps. Problems come back as notes: a replay
 // that went wrong never changes the run's result.
-func finishReplays(sessions []replaySession, dir string, rep *run.Report, p *plan.Plan) (files []string, notes []string) {
+func finishReplays(sessions []replaySession, dir string, rep *run.Report, p *plan.Plan, secrets []string) (files []string, notes []string) {
+	// The run's secrets include values the tests captured, which the
+	// recorder didn't know while it recorded.
+	mask := run.NewMasker(secrets)
 	for _, s := range sessions {
 		r, err := s.rec.Stop()
 		if err != nil {
@@ -143,6 +146,7 @@ func finishReplays(sessions []replaySession, dir string, rep *run.Report, p *pla
 		}
 		path := replayFile(dir, s.service)
 		rel := filepath.ToSlash(filepath.Join(".proofstack", "replay", s.service+".json"))
+		replay.Remask(r, mask)
 		refs := replay.Match(r, p, rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			notes = append(notes, fmt.Sprintf("replay %s: %v", s.service, err))
