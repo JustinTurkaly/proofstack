@@ -65,6 +65,7 @@ Every command takes `--json` and prints one JSON document: the answer, or an err
 - [docs/plugins.md](docs/plugins.md): adding a test format
 - [docs/publishing.md](docs/publishing.md): sharing the pages on GitHub Pages or Cloudflare Pages
 - [docs/releasing.md](docs/releasing.md): cutting a release
+- [docs/replay/design.md](docs/replay/design.md): execution replay, stepping through the Go code a plan step ran (phase 1 being built)
 - [docs/envstack/design.md](docs/envstack/design.md): Envstack, the planned companion command that brings a system up healthy, with the right data, for a plan to run against (design only, nothing built yet)
 
 ## Layout
