@@ -31,11 +31,11 @@ step_1() {
 }
 
 # step: SC-1.2 The health report keeps no password
-# plan: {"id":"SC-1.2","kind":"cli","name":"The health report keeps no password","covers":["REQ-1"],"cli":{"command":"sh","args":["-c","grep -c 'notes-pw-212' /tmp/envstack-evidence-two.json; test $? -eq 1"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"0"}]}
+# plan: {"id":"SC-1.2","kind":"cli","name":"The health report keeps no password","covers":["REQ-1"],"cli":{"command":"sh","args":["-c","grep -c 'notes-pw-[2]12' /tmp/envstack-evidence-two.json; test $? -eq 1"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"0"}]}
 step_2() {
 	ps_cli 'sh' \
 		--arg '-c' \
-		--arg 'grep -c '\''notes-pw-212'\'' /tmp/envstack-evidence-two.json; test $? -eq 1'
+		--arg 'grep -c '\''notes-pw-[2]12'\'' /tmp/envstack-evidence-two.json; test $? -eq 1'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' contains '"0"'

@@ -118,7 +118,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "grep -c 'notes-pw-212' /tmp/envstack-evidence-two.json; test $? -eq 1"
+              "grep -c 'notes-pw-[2]12' /tmp/envstack-evidence-two.json; test $? -eq 1"
             ]
           },
           "expect": [
