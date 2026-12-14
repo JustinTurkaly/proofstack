@@ -104,6 +104,14 @@ func Seed(ctx context.Context, bin string, st plan.Step, vars map[string]string,
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
+	if err != nil && cctx.Err() != nil {
+		why := "took longer than " + SeedTimeout.String()
+		if ctx.Err() != nil {
+			why = "was stopped: " + ctx.Err().Error()
+		}
+		out.Status, out.Error = run.Errored, mask.Text(shown+" "+why)
+		return out, nil
+	}
 	code := 0
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
