@@ -404,6 +404,11 @@ func (a *app) run(args []string) error {
 		for _, f := range failing {
 			fmt.Fprintf(w, "  %s %s %s\n", f.Status, f.ID, f.Name)
 			for _, e := range f.Expects {
+				if len(e.Expected) == 0 && e.Message != "" {
+					// a native check: the back end's own words say what failed
+					fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(e.Message, "\n", "\n      "))
+					continue
+				}
 				fmt.Fprintf(w, "    expected %s %s %s, got %s\n", subjectOf(e.Subject, e.Name, e.Path), e.Op, string(e.Expected), string(e.Actual))
 			}
 			if f.Error != "" {

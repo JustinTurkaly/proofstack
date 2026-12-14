@@ -240,6 +240,19 @@ jobs:
           if grep -q not-a-real-token-221 out/run-cli-steps.json out/evidence-cli-steps.html; then echo 'secret leaked'; exit 1; fi
           proofstack plan -o out/plan-cli-steps.html "$d/curl"
 
+      - name: Cookies in curl (HONEY-230) and Hurl failure messages (HONEY-215), tested by Proofstack
+        run: |
+          for d in curl-cookies hurl-failures; do
+            proofstack spec read --strict "examples/$d/spec.md"
+            proofstack validate "examples/$d/ir/plan.json"
+            proofstack lint "examples/$d/curl"
+            proofstack emit --to curl -o "/tmp/$d" "examples/$d/ir/plan.json"
+            diff -ru --exclude=.proofstack "examples/$d/curl" "/tmp/$d"
+            proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$GITHUB_SHA" "examples/$d/curl"
+            proofstack validate "out/run-$d.json"
+            test "$(jq -r .status "out/run-$d.json")" = passed
+          done
+
       - name: Database checks, with proofstack testing itself (HONEY-180)
         env:
           PROOFSTACK_VAR_db: ${{ env.PROOFSTACK_TEST_POSTGRES }}
@@ -569,6 +582,17 @@ jobs:
           proofstack formats | tee out/formats.txt
           proofstack conformance --json --format playwright > out/conformance-playwright.json || { jq . out/conformance-playwright.json; exit 1; }
           jq -r '"\(.format): \(.confirmed | length) claims confirmed"' out/conformance-playwright.json
+
+      - name: Lint passes Playwright steps that call shared helpers, tested by Proofstack (HONEY-229)
+        run: |
+          d=examples/lint-helpers
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/lint-helpers "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/lint-helpers
+          proofstack run -o out/run-lint-helpers.json --html out/evidence-lint-helpers.html --commit "$GITHUB_SHA" "$d/curl"
+          test "$(jq -r .status out/run-lint-helpers.json)" = passed
 
       - name: Write the example plan out and compare
         run: |

@@ -171,6 +171,14 @@ jobs:
           proofstack plan -o out/plan-cli-steps.html examples/cli-steps/curl
           PROOFSTACK_VAR_fixture_token=not-a-real-token-221 \
             proofstack run -o out/run-cli-steps.json --html out/evidence-cli-steps.html --commit "$COMMIT" examples/cli-steps/curl || code=$?
+          # small fixes, each tested by Proofstack: lint and shared helpers
+          # (HONEY-229), cookies in curl (HONEY-230), Hurl failure messages
+          # (HONEY-215); one publish each, for the ticket's own pages
+          for d in lint-helpers curl-cookies hurl-failures; do
+            proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
+            proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
+            proofstack --json publish --site _site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" | tee "out/published-$d.json"
+          done
           # envstack's command line, tested by Proofstack (HONEY-186)
           proofstack plan -o out/plan-envstack-cli.html examples/envstack-cli/curl
           proofstack run -o out/run-envstack-cli.json --html out/evidence-envstack-cli.html --commit "$COMMIT" examples/envstack-cli/curl || code=$?

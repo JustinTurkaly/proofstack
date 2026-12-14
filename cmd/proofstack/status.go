@@ -520,6 +520,10 @@ func (d showDoc) printResult(w io.Writer) {
 			if e.Status == run.Passed {
 				continue
 			}
+			if len(e.Expected) == 0 && e.Message != "" {
+				fmt.Fprintf(w, "  %s\n", strings.ReplaceAll(e.Message, "\n", "\n    "))
+				continue
+			}
 			fmt.Fprintf(w, "  %s: expected %s, got %s\n", expectLine(e.Subject, e.Name, e.Path, e.Op, nil), raw(e.Expected), raw(e.Actual))
 		}
 		if r.Error != "" {

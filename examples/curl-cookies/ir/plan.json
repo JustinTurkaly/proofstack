@@ -1,0 +1,122 @@
+{
+ "schema": "proofstack.plan/v1",
+ "title": "The curl back end keeps cookies within a scenario",
+ "ticket": "HONEY-230",
+ "spec": "examples/curl-cookies/spec.md",
+ "scenarios": [
+  {
+   "id": "SC-1",
+   "title": "The conformance suite holds curl and Hurl to cookies",
+   "covers": [
+    "REQ-1",
+    "REQ-3"
+   ],
+   "steps": [
+    {
+     "id": "SC-1.1",
+     "kind": "cli",
+     "name": "Run the conformance suite for curl",
+     "cli": {
+      "command": "sh",
+      "args": [
+       "-c",
+       "proofstack --json conformance --format curl | jq -c '{passed, cookie: [.scenarios[] | select(.id == \"KS-16\") | .status]}'"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.passed",
+       "value": true
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.cookie",
+       "value": [
+        "passed"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "SC-1.2",
+     "kind": "cli",
+     "name": "Run the conformance suite for Hurl",
+     "cli": {
+      "command": "sh",
+      "args": [
+       "-c",
+       "proofstack --json conformance --format hurl | jq -c '{passed, cookie: [.scenarios[] | select(.id == \"KS-16\") | .status]}'"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.passed",
+       "value": true
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.cookie",
+       "value": [
+        "passed"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-2",
+   "title": "Each scenario starts with an empty jar",
+   "covers": [
+    "REQ-1",
+    "REQ-2"
+   ],
+   "steps": [
+    {
+     "id": "SC-2.1",
+     "kind": "cli",
+     "name": "Run the curl back end's cookie test",
+     "cli": {
+      "command": "go",
+      "args": [
+       "test",
+       "-count=1",
+       "-run",
+       "^TestRunCookies$",
+       "-v",
+       "./formats/test/curl"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "--- PASS: TestRunCookies"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

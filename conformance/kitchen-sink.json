@@ -1339,6 +1339,51 @@
           ]
         }
       ]
+    },
+    {
+      "id": "KS-16",
+      "title": "Carry a cookie between steps",
+      "summary": "A cookie one step receives goes with the next request in the same scenario.",
+      "steps": [
+        {
+          "id": "KS-16.1",
+          "kind": "http",
+          "name": "Sign in",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/login"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            }
+          ]
+        },
+        {
+          "id": "KS-16.2",
+          "kind": "http",
+          "name": "Ask who is signed in, with the cookie only",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/me"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.user",
+              "op": "equals",
+              "value": "ada"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

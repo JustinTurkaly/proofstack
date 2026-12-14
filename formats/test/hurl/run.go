@@ -286,7 +286,9 @@ func (c converter) fill(s *run.Step, st plan.Step, lines []int, entries []hurlEn
 		for _, a := range got {
 			if !a.Success {
 				res.Status = run.Failed
-				res.Message = c.mask.Text(firstLine(a.Message, line))
+				// Hurl's own account: the assert as written, what it
+				// expected and what came back (HONEY-215).
+				res.Message = c.mask.Text(assertFailure(a.Message, line))
 				if act := actualFrom(a.Message); act != "" {
 					res.Actual = run.JSONValue(c.mask.Text(act))
 				}
@@ -313,18 +315,51 @@ func captureText(v any) string {
 // actualJSON keeps Hurl's actual value as JSON when it is JSON, and as a
 // string otherwise.
 
-// firstLine pulls the useful line out of Hurl's multi-line failure message.
-func firstLine(msg string, line int) string {
+// assertFailure is a failed assert as Hurl reported it: the assert line as
+// written, then Hurl's expected and actual lines and any note it added, such
+// as
+//
+//	jsonpath "$.users[0].email" includes "a@b.c"
+//	expected: includes string <a@b.c>
+//	actual: string <a@b.c>
+//	types between actual and expected are not consistent
+//
+// When the message isn't in that shape, it is Hurl's message unchanged.
+func assertFailure(msg string, line int) string {
+	var written string
+	var rest []string
+	prefix := fmt.Sprint(line) + " |"
 	for _, l := range strings.Split(msg, "\n") {
 		t := strings.TrimSpace(l)
-		if strings.HasPrefix(t, fmt.Sprint(line)+" |") || strings.HasPrefix(t, "|   actual") || strings.HasPrefix(t, "|   expected") {
-			continue
-		}
-		if t != "" && !strings.HasPrefix(t, "-->") && !strings.HasPrefix(t, "|") {
-			return t
+		switch {
+		case strings.HasPrefix(t, prefix):
+			written = strings.TrimSpace(strings.TrimPrefix(t, prefix))
+		case strings.HasPrefix(t, "|"):
+			body := strings.TrimSpace(strings.TrimPrefix(t, "|"))
+			for _, k := range []string{"expected:", "actual:"} {
+				if v, ok := strings.CutPrefix(body, k); ok {
+					rest = append(rest, k+" "+strings.TrimSpace(v))
+				}
+			}
+			if v, ok := strings.CutPrefix(body, ">>>"); ok {
+				rest = append(rest, strings.TrimSpace(v))
+			}
+			if strings.HasPrefix(body, "^") {
+				rest = append(rest, strings.TrimSpace(strings.TrimLeft(body, "^ ")))
+			}
 		}
 	}
-	return "check failed"
+	if written == "" || len(rest) == 0 {
+		return strings.TrimSpace(msg)
+	}
+	// Hurl writes actual first; expected reads better first.
+	for i := 0; i+1 < len(rest); i++ {
+		if strings.HasPrefix(rest[i], "actual:") && strings.HasPrefix(rest[i+1], "expected:") {
+			rest[i], rest[i+1] = rest[i+1], rest[i]
+			break
+		}
+	}
+	return written + "\n" + strings.Join(rest, "\n")
 }
 
 func (c converter) response(call hurlCall) *run.Response {

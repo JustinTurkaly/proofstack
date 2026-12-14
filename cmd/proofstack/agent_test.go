@@ -117,6 +117,28 @@ func TestLintCapsGap(t *testing.T) {
 	}
 }
 
+// A Playwright step that calls a shared helper reads back as native
+// Playwright code. Lint passes it where the format claims kind native, and
+// still reports what the format doesn't claim (HONEY-229).
+func TestLintCapsNativeHelperStep(t *testing.T) {
+	caps := plan.Caps{Kinds: []string{"ui", "native"}, Subjects: []string{"element", "native"}, Ops: []string{"native"}}
+	helper := plan.Step{ID: "SC-1.1", Kind: plan.KindNative, Native: &plan.Native{Format: "playwright", Code: "await openForm(page);"}}
+	p := &plan.Plan{Scenarios: []plan.Scenario{{ID: "SC-1", Steps: []plan.Step{helper}}}}
+	if fs := lintCaps("playwright", caps, p); len(fs) != 0 {
+		t.Fatalf("helper step: got %+v", fs)
+	}
+	p.Scenarios[0].Steps = append(p.Scenarios[0].Steps, plan.Step{ID: "SC-1.2", Kind: plan.KindHTTP, Request: &plan.Request{Method: "GET", URL: "/"}})
+	fs := lintCaps("playwright", caps, p)
+	if len(fs) != 1 || !strings.Contains(fs[0].Message, "needs kind http") || strings.Contains(fs[0].Message, "native") {
+		t.Fatalf("unclaimed kind: got %+v", fs)
+	}
+	// Native code from another format is still a gap.
+	p.Scenarios[0].Steps = []plan.Step{{ID: "SC-1.1", Kind: plan.KindNative, Native: &plan.Native{Format: "hurl", Code: "GET /"}}}
+	if fs := lintCaps("playwright", caps, p); len(fs) != 1 || !strings.Contains(fs[0].Message, "native hurl") {
+		t.Fatalf("hurl code in playwright: got %+v", fs)
+	}
+}
+
 func TestGuide(t *testing.T) {
 	code, out, _ := call("--json", "guide")
 	if code != 0 {

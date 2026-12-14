@@ -1,0 +1,5 @@
+{
+  "title": "The curl back end keeps cookies within a scenario",
+  "ticket": "HONEY-230",
+  "spec": "examples/curl-cookies/spec.md"
+}
