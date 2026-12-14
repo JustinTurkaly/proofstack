@@ -1,0 +1,54 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Campaigns",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Make a draft",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Make a draft",
+          "cli": {
+            "command": "true"
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Launch it",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Launch it",
+          "cli": {
+            "command": "true"
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

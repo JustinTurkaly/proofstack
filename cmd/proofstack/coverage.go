@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/coverage"
+	"github.com/JustinTurkaly/proofstack/core/features"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/spec"
@@ -20,9 +23,29 @@ func (a *app) coverage(args []string) error {
 	specPath := fs.String("spec", "", "requirements file (default: the spec named in DIR/proofstack.json, or DIR/spec.md)")
 	planDir := fs.String("plan", "", "test folder (or give it as DIR)")
 	runPath := fs.String("run", "", "a saved run, to add each requirement's result")
+	featuresDir := fs.String("features", "", "a features folder, to also report user-facing features with no requirement or plan")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
+	}
+	var fr *coverage.FeatureReport
+	if *featuresDir != "" {
+		if fr, err = featureCoverage(*featuresDir); err != nil {
+			return err
+		}
+		if *planDir == "" && len(pos) == 0 {
+			if *specPath != "" || *runPath != "" {
+				return badInput("give the test folder too, with --plan or as DIR", "--spec and --run need a test folder")
+			}
+			doc := map[string]any{"features": fr}
+			if err := a.result(doc, func(w io.Writer) { printFeatures(w, fr) }); err != nil {
+				return err
+			}
+			if !fr.Complete {
+				return done(1)
+			}
+			return nil
+		}
 	}
 	dir := *planDir
 	if dir == "" {
@@ -60,13 +83,97 @@ func (a *app) coverage(args []string) error {
 	if *runPath != "" {
 		doc["run"] = *runPath
 	}
-	if err := a.result(doc, func(w io.Writer) { printCoverage(w, c) }); err != nil {
+	if fr != nil {
+		doc["features"] = fr
+	}
+	print := func(w io.Writer) {
+		printCoverage(w, c)
+		if fr != nil {
+			fmt.Fprintln(w)
+			printFeatures(w, fr)
+		}
+	}
+	if err := a.result(doc, print); err != nil {
 		return err
 	}
-	if !c.Complete {
+	if !c.Complete || (fr != nil && !fr.Complete) {
 		return done(1)
 	}
 	return nil
+}
+
+// featureCoverage reads a features folder and every plan it names. Plan
+// paths are relative to the folder that holds the features folder.
+func featureCoverage(dir string) (*coverage.FeatureReport, error) {
+	m, err := features.Read(dir)
+	if err != nil {
+		return nil, badInput("give the features folder, with a README.md and one file per feature", "can't read %s: %v", dir, err)
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	root := filepath.Dir(abs)
+	plans := map[string]coverage.PlanSource{}
+	for _, f := range m.Features {
+		for _, path := range f.Plans {
+			if _, ok := plans[path]; ok {
+				continue
+			}
+			full := path
+			if !filepath.IsAbs(full) {
+				full = filepath.Join(root, path)
+			}
+			p, err := readFeaturePlan(full)
+			plans[path] = coverage.PlanSource{Plan: p, Err: err}
+		}
+	}
+	return coverage.BuildFeatures(m, plans), nil
+}
+
+// readFeaturePlan reads a test folder, or a Plan IR file.
+func readFeaturePlan(path string) (*plan.Plan, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errors.New("there is no such file or folder")
+	} else if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return readTestPlan(path, "")
+	}
+	p := new(plan.Plan)
+	if err := readJSONFile(path, plan.Schema, p); err != nil {
+		return nil, err
+	}
+	// A scenario's setup blocks are steps too, as they are once emitted.
+	return plan.Expand(p)
+}
+
+func printFeatures(w io.Writer, fr *coverage.FeatureReport) {
+	fmt.Fprintf(w, "%d of %s covered\n", fr.Summary.Covered, plural(fr.Summary.Features, "feature"))
+	if len(fr.Gaps) > 0 {
+		fmt.Fprintln(w, "\nFeature gaps:")
+		for _, g := range fr.Gaps {
+			fmt.Fprintf(w, "  %s\n", g)
+		}
+	}
+	fmt.Fprintln(w, "\nFeatures:")
+	for _, f := range fr.Features {
+		state := "covered"
+		if !f.Covered {
+			state = "not covered"
+		}
+		var ids []string
+		for _, q := range f.Requirements {
+			ids = append(ids, q.ID)
+		}
+		reqs := strings.Join(ids, ", ")
+		if reqs == "" {
+			reqs = "none"
+		}
+		fmt.Fprintf(w, "  %-12s %s (%s)  requirements: %s\n", state, f.Title, f.File, reqs)
+	}
 }
 
 func printCoverage(w io.Writer, c *coverage.Report) {

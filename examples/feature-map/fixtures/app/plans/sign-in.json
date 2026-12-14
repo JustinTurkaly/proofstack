@@ -1,0 +1,54 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Sign-in",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Sign in",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Sign in",
+          "cli": {
+            "command": "true"
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "See allowed advertisers",
+      "covers": [
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "See allowed advertisers",
+          "cli": {
+            "command": "true"
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,250 @@
+{
+ "schema": "proofstack.plan/v1",
+ "title": "Feature map",
+ "ticket": "HONEY-225",
+ "spec": "examples/feature-map/spec.md",
+ "scenarios": [
+  {
+   "id": "SC-1",
+   "title": "One feature has no plan yet",
+   "covers": [
+    "REQ-1",
+    "REQ-2",
+    "REQ-3"
+   ],
+   "steps": [
+    {
+     "id": "SC-1.1",
+     "kind": "cli",
+     "name": "Check the app map's coverage, which exits 1 for the gap",
+     "cli": {
+      "command": "sh",
+      "args": [
+       "-c",
+       "proofstack --json coverage --features examples/feature-map/fixtures/app/features; echo $? >&2"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.features.summary.features",
+       "value": 3
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.features.summary.covered",
+       "value": 2
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.features.gaps",
+       "value": [
+        "Ad groups (ad-groups.md) names no plan"
+       ]
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.features.features[1].title",
+       "value": "Sign-in"
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.features.features[1].requirements[0].covered_by",
+       "value": [
+        "plans/sign-in.json#SC-1"
+       ]
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.features.features[1].requirements[1].covered_by",
+       "value": [
+        "plans/sign-in.json#SC-2"
+       ]
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.features.features[2].requirements[0].id",
+       "value": "REQ-3"
+      },
+      {
+       "subject": "stderr",
+       "op": "equals",
+       "value": "1\n"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-2",
+   "title": "Features come beside the folder's own coverage",
+   "covers": [
+    "REQ-3"
+   ],
+   "steps": [
+    {
+     "id": "SC-2.1",
+     "kind": "cli",
+     "name": "Check a test folder's coverage with the map",
+     "cli": {
+      "command": "sh",
+      "args": [
+       "-c",
+       "proofstack --json coverage --features examples/feature-map/fixtures/app/features examples/curl-cookies/curl | jq -c '{complete: .coverage.complete, covered: .coverage.summary.covered, features: .features.complete, gaps: .features.gaps}'"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.complete",
+       "value": true
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.covered",
+       "value": 3
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.features",
+       "value": false
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.gaps",
+       "value": [
+        "Ad groups (ad-groups.md) names no plan"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-3",
+   "title": "Mistakes in the map are reported by file and line",
+   "covers": [
+    "REQ-4"
+   ],
+   "steps": [
+    {
+     "id": "SC-3.1",
+     "kind": "cli",
+     "name": "Check the broken map's coverage",
+     "cli": {
+      "command": "sh",
+      "args": [
+       "-c",
+       "proofstack --json coverage --features examples/feature-map/fixtures/broken/features > /tmp/proofstack-features-broken.json; code=$?; jq -c --argjson code $code '{code: $code, gaps: (.features.gaps | join(\"\\n\"))}' /tmp/proofstack-features-broken.json"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.code",
+       "value": 1
+      },
+      {
+       "subject": "json",
+       "op": "contains",
+       "path": "$.gaps",
+       "value": "README.md:4: links billing.md, which isn't in the folder"
+      },
+      {
+       "subject": "json",
+       "op": "contains",
+       "path": "$.gaps",
+       "value": "exports.md: isn't listed in README.md"
+      },
+      {
+       "subject": "json",
+       "op": "contains",
+       "path": "$.gaps",
+       "value": "reports.md: has no \"## How to get to it\" section"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-4",
+   "title": "The skills draft a map and keep failing journeys honest",
+   "covers": [
+    "REQ-5",
+    "REQ-6"
+   ],
+   "steps": [
+    {
+     "id": "SC-4.1",
+     "kind": "cli",
+     "name": "Read the features and verify skills",
+     "cli": {
+      "command": "sh",
+      "args": [
+       "-c",
+       "f=agents/claude-code/skills/features/SKILL.md v=agents/claude-code/skills/verify/SKILL.md; jq -nc --argjson draft $(grep -c 'top 3 to 5 features' $f) --argjson from $(grep -c 'routes and handlers, CLI commands' $f) --argjson seed $(grep -c \"write why in that feature's Gotchas\" $f) --argjson verify $(grep -c \"reason in that feature's Gotchas\" $v) '{draft: $draft, from: $from, seed: $seed, verify: $verify}'"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "json",
+       "op": "at_least",
+       "path": "$.draft",
+       "value": 1
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.from",
+       "value": 1
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.seed",
+       "value": 1
+      },
+      {
+       "subject": "json",
+       "op": "equals",
+       "path": "$.verify",
+       "value": 1
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
