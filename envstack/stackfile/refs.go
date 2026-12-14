@@ -19,7 +19,7 @@ import (
 //	${env.NAME}         a variable from the environment; ${env.NAME:-default}
 //
 // $${ writes a literal ${.
-var reRef = regexp.MustCompile(`\$\$|\$\{([^}]*)\}`)
+var reRef = regexp.MustCompile(`\$\$\{|\$\{([^}]*)\}`)
 
 // Ref is one parsed reference.
 type Ref struct {
@@ -42,7 +42,7 @@ type refContext struct {
 func parseRefs(s string) ([]Ref, error) {
 	var out []Ref
 	for _, m := range reRef.FindAllStringSubmatch(s, -1) {
-		if m[0] == "$$" {
+		if m[0] == "$${" {
 			continue
 		}
 		r, err := parseRef(m[1])
@@ -135,6 +135,12 @@ func (f *File) checkRefs(name string) []Problem {
 		for i, c := range s.Command {
 			check(refContext{self: n, path: fmt.Sprintf("%s.command[%d]", base, i)}, c)
 		}
+		if s.Ready != nil {
+			check(refContext{self: n, path: base + ".ready.http"}, s.Ready.HTTP)
+			for i, c := range s.Ready.Command {
+				check(refContext{self: n, path: fmt.Sprintf("%s.ready.command[%d]", base, i)}, c)
+			}
+		}
 		if len(s.Config) > 0 {
 			walkStrings(base+".config", jsonAny(s.Config), func(p, v string) { check(refContext{self: n, path: p}, v) })
 		}
@@ -205,7 +211,7 @@ func (f *File) checkRef(ctx refContext, r Ref) (string, string) {
 		}
 		switch r.Field {
 		case "url":
-			if d.URL == "" && !(d.Mock != nil && f.ComposeServices[r.Part] == nil) {
+			if d.URL == "" && !f.MockOnly(r.Part) {
 				return ref + ": " + r.Part + " has no url", "give " + r.Part + " a url in the stack file"
 			}
 			return "", ""
@@ -227,6 +233,24 @@ func (f *File) checkRef(ctx refContext, r Ref) (string, string) {
 	return ref + " names " + r.Part + ", which is neither a dependency nor a service", fixName(r.Part, f.partNames())
 }
 
+// MockOnly reports whether a dependency is an outside API that Envstack
+// always mocks: it has mock: and nothing else to run.
+func (f *File) MockOnly(dep string) bool {
+	d := f.Dependencies[dep]
+	return d != nil && d.Mock != nil && d.Stub == nil && d.Image == "" && d.Preset == "" && f.ComposeServices[dep] == nil
+}
+
+// FixedDepPort returns the host port a generated-mode dependency fixes for
+// a container port in its ports list, or 0.
+func (f *File) FixedDepPort(dep string, container int) int {
+	for _, p := range f.depPortSpecs(dep) {
+		if t, pub, err := composePort(p); err == nil && t == container {
+			return pub
+		}
+	}
+	return 0
+}
+
 // presetPorts are the container ports each preset publishes.
 var presetPorts = map[string][]int{
 	"postgres":  {5432},
@@ -245,7 +269,7 @@ func (f *File) DepPorts(dep string) []int {
 	if d == nil {
 		return nil
 	}
-	if d.Mock != nil && len(f.Compose) > 0 {
+	if f.MockOnly(dep) {
 		return []int{8080} // the WireMock Envstack adds
 	}
 	ports := append([]int{}, presetPorts[d.Preset]...)

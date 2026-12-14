@@ -214,10 +214,18 @@ func Load(path string) (*File, error) {
 	}
 
 	var ps []Problem
+	ps = append(ps, f.checkNames(name)...)
 	ps = append(ps, f.checkMode(name)...)
-	ps = append(ps, f.loadCompose(name)...)
+	composeOK := true
+	if cp := f.loadCompose(name); len(cp) > 0 {
+		ps, composeOK = append(ps, cp...), false
+	}
 	ps = append(ps, f.checkNeeds(name)...)
-	ps = append(ps, f.checkRefs(name)...)
+	if composeOK {
+		// References to published ports mean nothing until the compose
+		// files read cleanly.
+		ps = append(ps, f.checkRefs(name)...)
+	}
 	if len(ps) == 0 {
 		if _, cyc := f.order(); cyc != nil {
 			ps = append(ps, Problem{File: name, Line: f.lines.at("$.services." + cyc[0] + ".needs"), Path: "$.services." + cyc[0] + ".needs",
@@ -259,6 +267,35 @@ func (f *File) checkMode(name string) []Problem {
 			ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
 				Message: "has nothing to run: no image or preset, and the stack file names no compose file",
 				Fix:     "add preset: (postgres, pulsar, aerospike, redis or wiremock) or image:, or name the compose file that defines " + n + " with compose:"})
+		}
+	}
+	return ps
+}
+
+// reserved are names a component can't have, since references use them.
+var reserved = []string{"env", "host", "port"}
+
+// checkNames stops components named like reference keywords, and a name
+// used for both a dependency and a service.
+func (f *File) checkNames(name string) []Problem {
+	var ps []Problem
+	for _, kind := range []string{"dependencies", "services"} {
+		names := sortedKeys(f.Dependencies)
+		if kind == "services" {
+			names = sortedKeys(f.Services)
+		}
+		for _, n := range names {
+			p := "$." + kind + "." + n
+			if contains(reserved, n) {
+				ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
+					Message: fmt.Sprintf("is named %q, which references use for something else", n),
+					Fix:     "pick another name; env, host and port are taken"})
+			}
+			if kind == "services" && f.Dependencies[n] != nil {
+				ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
+					Message: fmt.Sprintf("%q is both a dependency and a service", n),
+					Fix:     "give the service or the dependency another name, so ${" + n + ".url} means one thing"})
+			}
 		}
 	}
 	return ps

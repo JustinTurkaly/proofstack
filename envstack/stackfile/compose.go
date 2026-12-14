@@ -20,7 +20,10 @@ type ComposeService struct {
 	// 0 means Compose picks the host port at start.
 	Ports       map[int]int
 	Healthcheck bool // the service has a healthcheck that isn't disabled
-	OneShot     bool // restart: "no" with no ports, likely an init container
+	// PortProblems are ports Envstack couldn't read. They only matter when
+	// the stack uses the service.
+	PortProblems []Problem
+	OneShot      bool // restart: "no" with no ports, likely an init container
 }
 
 // ContainerPorts lists the published container ports, smallest first.
@@ -72,7 +75,7 @@ func (f *File) loadCompose(name string) []Problem {
 		cs := f.ComposeServices[n]
 		p := "$.dependencies." + n
 		if cs == nil {
-			if d.Mock != nil && d.Stub == nil {
+			if f.MockOnly(n) {
 				continue // an outside API Envstack mocks: it isn't in compose
 			}
 			ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
@@ -80,6 +83,7 @@ func (f *File) loadCompose(name string) []Problem {
 				Fix:     fixName(n, known) + "; or, for an outside API with no compose service, give it only mock: { wiremock: DIR }"})
 			continue
 		}
+		ps = append(ps, cs.PortProblems...)
 		if d.Wait != "completed" && !cs.Healthcheck {
 			f.Warnings = append(f.Warnings, Problem{File: cs.File, Line: cs.Line, Path: p,
 				Message: n + " has no healthcheck in " + cs.File + ", so Envstack can only wait for it to start, not to be ready",
@@ -126,7 +130,7 @@ func readCompose(file string, b []byte, dotenv map[string]string, into map[strin
 			target, published, err := composePortEnv(p, dotenv)
 			if err != nil {
 				pp := fmt.Sprintf("%s.ports[%d]", path, i)
-				ps = append(ps, Problem{File: file, Line: l.at(pp), Message: fmt.Sprintf("service %s: port %v %s", n, p, err),
+				cs.PortProblems = append(cs.PortProblems, Problem{File: file, Line: l.at(pp), Message: fmt.Sprintf("service %s: port %v %s", n, p, err),
 					Fix: `use "HOST:CONTAINER", "CONTAINER", or { target: CONTAINER, published: HOST }`})
 				continue
 			}
@@ -135,6 +139,8 @@ func readCompose(file string, b []byte, dotenv map[string]string, into map[strin
 	}
 	return ps
 }
+
+var reInlineComment = regexp.MustCompile(`\s#`)
 
 var composeVar = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?-([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
 
@@ -169,7 +175,13 @@ func readDotEnv(path string) map[string]string {
 		if !ok || strings.HasPrefix(k, "#") {
 			continue
 		}
-		out[strings.TrimSpace(k)] = strings.Trim(strings.TrimSpace(v), `"'`)
+		v = strings.TrimSpace(v)
+		if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
+			v = v[1 : len(v)-1]
+		} else if i := reInlineComment.FindStringIndex(v); i != nil {
+			v = strings.TrimSpace(v[:i[0]])
+		}
+		out[strings.TrimSpace(k)] = v
 	}
 	return out
 }

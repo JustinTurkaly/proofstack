@@ -68,6 +68,13 @@ func freePorts(f *stackfile.File) func() (int, error) {
 			taken[h] = true
 		}
 	}
+	for n := range f.Dependencies {
+		for _, c := range f.DepPorts(n) {
+			if h := f.FixedDepPort(n, c); h != 0 {
+				taken[h] = true
+			}
+		}
+	}
 	return func() (int, error) {
 		for i := 0; i < 50; i++ {
 			l, err := net.Listen("tcp", "127.0.0.1:0")

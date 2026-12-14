@@ -125,7 +125,7 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 		if cs := f.ComposeServices[n]; cs != nil && pd.Wait == "healthy" && !cs.Healthcheck {
 			pd.Wait = "started"
 		}
-		if f.ComposeServices[n] == nil && d.Mock != nil && len(f.Compose) > 0 {
+		if f.MockOnly(n) {
 			pd.Mode = "mock"
 		}
 		for _, c := range f.DepPorts(n) {
@@ -181,7 +181,7 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 			if err != nil {
 				return nil, err
 			}
-			ps.Command = append(ps.Command, v)
+			ps.Command = append(ps.Command, r.mask("", v))
 		}
 		for _, k := range sortedKeys(s.Env) {
 			v, err := r.resolve(n, false, fmt.Sprint(s.Env[k]))
@@ -190,7 +190,9 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 			}
 			ps.Env[k] = r.mask(k, v)
 		}
-		ps.Ready = r.ready(s, ps)
+		if ps.Ready, err = r.ready(n, s, ps); err != nil {
+			return nil, err
+		}
 		if len(s.Config) > 0 {
 			if ps.Config, err = r.config(n, s.Config); err != nil {
 				return nil, err
@@ -205,7 +207,7 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 		if err != nil {
 			return nil, err
 		}
-		p.Surfaces = append(p.Surfaces, &PlannedSurface{Name: n, URL: u, Checks: s.Checks})
+		p.Surfaces = append(p.Surfaces, &PlannedSurface{Name: n, URL: r.mask("", u), Checks: s.Checks})
 	}
 	for _, n := range sortedKeys(f.Outputs) {
 		v, err := r.resolve("", false, f.Outputs[n])
@@ -265,6 +267,9 @@ func (r *resolver) depPort(dep string, container int, mode string) (int, error) 
 	if cs := r.f.ComposeServices[dep]; cs != nil {
 		return cs.Ports[container], nil // 0: Compose picks it at start
 	}
+	if p := r.f.FixedDepPort(dep, container); p != 0 {
+		return p, nil
+	}
 	if mode == "mock" || r.f.Generated() {
 		return r.o.FreePort() // Envstack writes these into the Compose file it makes
 	}
@@ -282,8 +287,8 @@ func (r *resolver) mockURL(pd *PlannedDep) string {
 func (r *resolver) resolve(self string, selfIsDep bool, s string) (string, error) {
 	var firstErr error
 	out := reRef.ReplaceAllStringFunc(s, func(m string) string {
-		if m == "$$" {
-			return "$"
+		if m == "$${" {
+			return "${"
 		}
 		ref, err := parseRef(m[2 : len(m)-1])
 		if err != nil {
@@ -354,7 +359,7 @@ func (r *resolver) mask(name, v string) string {
 	if r.o.Reveal {
 		return v
 	}
-	if run.SecretName(name) {
+	if name != "" && run.SecretName(name) {
 		return run.Masked
 	}
 	return maskURLPasswords(v)
@@ -379,7 +384,7 @@ func maskURLPasswords(s string) string {
 	return s[:i+3] + cred + "@" + maskURLPasswords(rest[at+1:])
 }
 
-func (r *resolver) ready(s *Service, ps *PlannedService) Check {
+func (r *resolver) ready(self string, s *Service, ps *PlannedService) (Check, error) {
 	c := Check{TCP: true, Interval: "500ms", Timeout: "60s"}
 	if s.Ready != nil {
 		c = *s.Ready
@@ -390,10 +395,26 @@ func (r *resolver) ready(s *Service, ps *PlannedService) Check {
 			c.Timeout = "60s"
 		}
 	}
+	var err error
+	if c.HTTP, err = r.resolve(self, false, c.HTTP); err != nil {
+		return c, err
+	}
 	if strings.HasPrefix(c.HTTP, "/") {
 		c.HTTP = ps.URL + c.HTTP
 	}
-	return c
+	c.HTTP = r.mask("", c.HTTP)
+	cmd := make(StrList, 0, len(c.Command))
+	for _, a := range c.Command {
+		v, err := r.resolve(self, false, a)
+		if err != nil {
+			return c, err
+		}
+		cmd = append(cmd, r.mask("", v))
+	}
+	if len(cmd) > 0 {
+		c.Command = cmd
+	}
+	return c, nil
 }
 
 func (r *resolver) config(self string, raw json.RawMessage) (*PlannedConfig, error) {

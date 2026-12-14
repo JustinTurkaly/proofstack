@@ -50,11 +50,11 @@ func fixedPorts() PlanOptions {
 }
 
 func TestLayeredExample(t *testing.T) {
+	t.Setenv("PULSAR_ADMIN_PORT", "")
 	f, err := Load("testdata/layered/envstack.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PULSAR_ADMIN_PORT", "")
 	p, err := f.Plan(fixedPorts())
 	if err != nil {
 		t.Fatal(err)
@@ -190,8 +190,16 @@ func TestProblems(t *testing.T) {
 			[]string{"line 6: needs form a cycle: a → b → c → a"}},
 		{"self need", "version: 1\nname: demo\nservices:\n  a:\n    go: ./a\n    needs: [a]\n", "",
 			[]string{"needs form a cycle: a → a"}},
-		{"bad compose port", "version: 1\nname: demo\ncompose: compose.yaml\n", "services:\n  db:\n    image: x\n    ports: [\"8000-8010:8000-8010\"]\n",
+		{"bad compose port", "version: 1\nname: demo\ncompose: compose.yaml\ndependencies:\n  db: {}\n", "services:\n  db:\n    image: x\n    ports: [\"8000-8010:8000-8010\"]\n    healthcheck: { test: [CMD, \"true\"] }\n",
 			[]string{"line 4: service db: port 8000-8010:8000-8010 is a port range"}},
+		{"no false port problems when compose is missing", "version: 1\nname: demo\ncompose: nope.yaml\ndependencies:\n  db:\n    url: x:${port.5432}\n", "",
+			[]string{"names \"nope.yaml\", which can't be read"}},
+		{"reserved name", "version: 1\nname: demo\nservices:\n  env:\n    go: ./e\n", "",
+			[]string{"line 4: is named \"env\""}},
+		{"same name twice", "version: 1\nname: demo\ncompose: compose.yaml\ndependencies:\n  db: {}\nservices:\n  db:\n    go: ./d\n", goodCompose,
+			[]string{"line 7: \"db\" is both a dependency and a service"}},
+		{"reference in a ready check", "version: 1\nname: demo\nservices:\n  api:\n    go: ./a\n    ready: { http: \"http://${nope.host}/h\" }\n", "",
+			[]string{"line 6: ${nope.host} names nope"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -317,6 +325,105 @@ func TestDotEnv(t *testing.T) {
 	if p.Dependencies[0].URL != "x:15432" {
 		t.Errorf("url = %q, want the port from .env", p.Dependencies[0].URL)
 	}
+}
+
+func TestReviewFixes(t *testing.T) {
+	// A port Envstack can't read is fine on a service the stack doesn't use.
+	compose := goodCompose + "  ftp:\n    image: x\n    ports: [\"21000-21010:21000-21010\"]\n"
+	if _, err := Load(write(t, "version: 1\nname: demo\ncompose: compose.yaml\ndependencies:\n  db: {}\n", compose)); err != nil {
+		t.Errorf("unused service's port range stopped the stack: %v", err)
+	}
+
+	// Commands, ready checks and surfaces are masked and resolved too.
+	stack := `version: 1
+name: demo
+compose: compose.yaml
+dependencies:
+  db:
+    url: postgres://u:secret@${host}:${port.5432}
+services:
+  api:
+    go: ./a
+    command: [--db, "${db.url}", "echo $$", "$${literal}"]
+    ready: { http: "http://${host}:${port}/h" }
+surfaces:
+  db-admin:
+    url: http://admin:secret@${host}:9000
+    checks: [{ http: GET / }]
+`
+	f, err := Load(write(t, stack, goodCompose))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.Plan(fixedPorts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(p)
+	if strings.Contains(string(b), "secret") {
+		t.Errorf("a password shows in the plan: %s", b)
+	}
+	api := p.Services[0]
+	if got := strings.Join(api.Command, " "); got != ".envstack/main/bin/api --db postgres://u:••••@127.0.0.1:5432 echo $$ ${literal}" {
+		t.Errorf("command = %q", got)
+	}
+	if api.Ready.HTTP != "http://127.0.0.1:40001/h" {
+		t.Errorf("ready = %q", api.Ready.HTTP)
+	}
+
+	// Generated mode: a mock-only dependency gets a WireMock URL, and a
+	// fixed host port is kept.
+	stack = `version: 1
+name: newapp
+dependencies:
+  db:
+    preset: postgres
+    ports: ["15432:5432"]
+    url: postgres://${host}:${port.5432}
+  billing:
+    mock: { wiremock: mocks/billing }
+services:
+  api:
+    go: ./a
+    needs: [db, billing]
+    env: { BILLING: "${billing.url}", DB: "${db.url}" }
+`
+	f, err = Load(write(t, stack, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err = f.Plan(fixedPorts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := p.Services[0].Env
+	if env["BILLING"] != "http://127.0.0.1:40001" || env["DB"] != "postgres://127.0.0.1:15432" {
+		t.Errorf("env = %v", env)
+	}
+	if p.Dependencies[0].Name != "billing" || p.Dependencies[0].Mode != "mock" {
+		t.Errorf("billing = %+v", p.Dependencies[0])
+	}
+}
+
+func TestDotEnvComments(t *testing.T) {
+	got := readDotEnvString("A=1 # one\nB=\"2 # two\"\nC='3'\n# D=4\nE=a#b\n")
+	want := map[string]string{"A": "1", "B": "2 # two", "C": "3", "E": "a#b"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+	if _, ok := got["# D"]; ok || len(got) != len(want) {
+		t.Errorf("got %v", got)
+	}
+}
+
+func readDotEnvString(s string) map[string]string {
+	dir, _ := os.MkdirTemp("", "dotenv")
+	defer os.RemoveAll(dir)
+	p := filepath.Join(dir, ".env")
+	_ = os.WriteFile(p, []byte(s), 0o644)
+	return readDotEnv(p)
 }
 
 func TestNotFound(t *testing.T) {
