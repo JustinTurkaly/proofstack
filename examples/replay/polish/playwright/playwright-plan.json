@@ -1,0 +1,15 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Read the polished replay on the evidence page",
+  "ticket": "HONEY-232",
+  "spec": "examples/replay/polish/spec.md",
+  "target": {
+    "base_url": "http://localhost:8098"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8098"
+    }
+  ]
+}

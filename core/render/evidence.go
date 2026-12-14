@@ -101,6 +101,7 @@ type evStep struct {
 	Checks                     []evCheck
 	Captures                   []run.Captured
 	Response                   *run.Response // body pretty-printed
+	BodyJSON, StdoutJSON       template.HTML // the body or stdout as highlighted JSON, when it is JSON
 	Shots                      []evShot      // screenshots, put into the page
 	Files                      []string      // other attachments, by name and path
 	Error                      string
@@ -242,6 +243,8 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 				resp.Body = prettyBody(resp.Body)
 				resp.Stdout = prettyBody(resp.Stdout)
 				s.Response = &resp
+				s.BodyJSON, _ = jsonView(resp.Body)
+				s.StdoutJSON, _ = jsonView(resp.Stdout)
 			}
 			es.Steps = append(es.Steps, s)
 		}

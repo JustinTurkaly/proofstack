@@ -79,6 +79,16 @@ details[open] .chev{transform:rotate(90deg)}
 .caps{padding:0 14px 12px;display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:#9AA3AF}
 .cap{padding:2px 8px;border-radius:5px;background:rgba(210,168,255,.12);color:#D2A8FF}
 pre{margin:0;padding:12px 14px;font-size:12px;line-height:1.6;color:#C9D1D9;white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto}
+.json{padding:10px 14px 12px;font-size:12px;line-height:1.6;color:#C9D1D9;max-height:420px;overflow:auto}
+.json .jl{white-space:pre-wrap;word-break:break-word;padding-left:14px;text-indent:-14px}
+.json .jin{padding-left:16px;border-left:1px solid #222832;margin-left:3px}
+.json details>summary{list-style:none;display:block;min-height:0;padding:0 0 0 14px;cursor:pointer;position:relative}
+.json details>summary::before{content:"\25BE";position:absolute;left:0;color:#6B7482;text-indent:0}
+.json details:not([open])>summary::before{content:"\25B8"}
+.json details>summary:hover{background:#161B22}
+.json details[open]>summary .jsum{display:none}
+.json .jsum{color:#6B7482}
+.jk{color:#79B0FF}.js{color:#A5D6A7}.jnum{color:#F2B880}.jb{color:#D2A8FF}.jp{color:#9AA3AF}
 .hdrs{padding:8px 14px 0;font-size:12px;color:#9AA3AF}
 .err{border-radius:10px;border:1px solid #5C2B2B;background:#1E1416;padding:12px 14px;font-size:12px;color:#FFB4AE;white-space:pre-wrap;grid-column:1/-1}
 .shot{margin:0;padding:12px 14px}
@@ -137,11 +147,38 @@ table.rows td.n{color:#6B7482;width:1%}
 .rppos{font-size:12px;color:#9AA3AF;min-width:90px;text-align:right}
 .rpcrumb{margin:10px 0 8px;font-size:12px;color:#9AA3AF;word-break:break-all}.rpcrumb b{color:#79B0FF;font-weight:600}
 .rpcode{border:1px solid #2A313C;border-radius:8px;background:#0B0D11;overflow:auto;font-size:12px;line-height:1.6}
-.rpfile{padding:6px 10px;color:#9AA3AF;border-bottom:1px solid #2A313C}
-.ln{display:flex;white-space:pre;padding-right:10px}.ln i{width:48px;text-align:right;padding-right:12px;color:#6B7482;font-style:normal;flex-shrink:0}
-.ln.cur{background:rgba(121,176,255,.16)}.ln.cur i{color:#79B0FF}
-.rpvars{margin-top:10px;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;font-size:12px}
-.rpvars .n{color:#D2A8FF}.rpvars .v{word-break:break-all;color:#C9D1D9}.rpvars .chg{color:#F0C674}
+.rphead{display:flex;align-items:center;gap:12px;padding:6px 10px;border-bottom:1px solid #2A313C;color:#9AA3AF}
+.rphead a{color:#9AA3AF;text-decoration:none}.rphead a:hover{color:#E6E8EB;text-decoration:underline}
+.rphead .rpfile{flex:1;min-width:0;word-break:break-all}.rphead a.rpfile{color:#C9D1D9}
+.rpgh{font-size:11px}
+.rpopenin{margin-left:auto;font-size:12px;color:#9AA3AF;display:flex;align-items:center;gap:6px}
+.rpeditor{background:#1F2630;border:1px solid #3A4350;color:#E6E8EB;border-radius:6px;padding:2px 6px;font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.ln{display:flex;white-space:pre;padding-right:10px}
+.ln .lnno{width:48px;text-align:right;padding-right:12px;color:#6B7482;flex-shrink:0;text-decoration:none;user-select:none}
+.ln a.lnno:hover{color:#E6E8EB;text-decoration:underline}
+.ln.cur{background:rgba(121,176,255,.16);box-shadow:inset 3px 0 0 #79B0FF}.ln.cur .lnno{color:#79B0FF}
+.gk{color:#FF7B72}.gs{color:#A5D6FF}.gn{color:#79C0FF}.gc{color:#8B949E;font-style:italic}.gt{color:#FFA657}.gf{color:#D2A8FF}
+.rpvarsbox{margin-top:10px}
+table.rpvars{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px;border:1px solid #2A313C;border-radius:8px}
+table.rpvars col.cn{width:24%}table.rpvars col.ct{width:20%}
+table.rpvars th{text-align:left;padding:5px 8px;background:#161B22;color:#6B7482;font:600 11px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.04em;text-transform:uppercase;border-bottom:1px solid #2A313C}
+table.rpvars td{padding:3px 8px;vertical-align:top;border-bottom:1px solid #1C2129;overflow:hidden}
+table.rpvars td.n{color:#D2A8FF;white-space:nowrap;text-overflow:ellipsis}
+table.rpvars td.t{color:#6B7482;white-space:nowrap;text-overflow:ellipsis}
+table.rpvars .vw{display:flex;gap:8px;align-items:baseline;min-width:0}
+table.rpvars .v{flex:1;min-width:0;color:#C9D1D9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.rpvars .v.full{white-space:pre-wrap;word-break:break-all}
+table.rpvars td.more .v{color:#6B7482;font-style:italic}
+table.rpvars td.none{color:#6B7482}
+table.rpvars .chg{color:#F0C674}
+table.rpvars .was{color:#6B7482;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%;text-decoration:line-through}
+table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
+@keyframes vflash{from{background:rgba(240,198,116,.22)}to{background:transparent}}
+.tog{display:inline-block;width:14px;margin-right:4px;background:none;border:0;padding:0;color:#6B7482;cursor:pointer;font-size:10px}
+.tog.sp{cursor:default}.tog:hover{color:#E6E8EB}
+.vmore{background:none;border:0;padding:0;color:#79B0FF;cursor:pointer;font:11px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.rpint{display:inline-flex;gap:6px;align-items:center;margin-top:8px;font-size:12px;color:#9AA3AF;cursor:pointer}
+@media (prefers-reduced-motion:reduce){table.rpvars tr.flash td{animation:none}}
 .foot{max-width:1180px;margin:14px auto 0;font-size:12px;color:#6B7482;text-align:center}
 </style>
 </head>
@@ -202,7 +239,7 @@ table.rows td.n{color:#6B7482;width:1%}
       {{end}}
       <div class="card">
         {{range .Steps}}
-        <details id="{{.ID}}"{{if .Open}} open{{end}}>
+        {{$st := .}}<details id="{{.ID}}"{{if .Open}} open{{end}}>
           <summary>
             <span class="mark m-{{.Status}}" aria-label="{{.Status}}">{{sym .Status}}</span>
             <span class="what"><b>{{.Name}}</b>
@@ -258,7 +295,7 @@ table.rows td.n{color:#6B7482;width:1%}
               <h3>Output{{with .Response}}{{with .ExitCode}} · exit {{.}}{{end}}{{end}}</h3>
               {{with .Response}}
               <div class="hdrs">stdout</div>
-              <pre>{{if .Stdout}}{{.Stdout}}{{else}}(empty){{end}}</pre>
+              {{if $st.StdoutJSON}}<div class="json mono">{{$st.StdoutJSON}}</div>{{else}}<pre>{{if .Stdout}}{{.Stdout}}{{else}}(empty){{end}}</pre>{{end}}
               <div class="hdrs">stderr</div>
               <pre>{{if .Stderr}}{{.Stderr}}{{else}}(empty){{end}}</pre>{{if .Truncated}}<div class="hdrs">Cut short for size.</div>{{end}}
               {{else}}<pre class="muted">No output recorded.</pre>{{end}}
@@ -268,7 +305,7 @@ table.rows td.n{color:#6B7482;width:1%}
               <h3>Response{{with .Response}}{{if .Status}} · {{.Status}}{{end}}{{end}}</h3>
               {{with .Response}}
               {{if .Headers}}<div class="hdrs mono">{{range .Headers}}{{.Name}}: {{.Value}}<br>{{end}}</div>{{end}}
-              <pre>{{.Body}}</pre>{{if .Truncated}}<div class="hdrs">Cut short for size.</div>{{end}}
+              {{if $st.BodyJSON}}<div class="json mono">{{$st.BodyJSON}}</div>{{else}}<pre>{{.Body}}</pre>{{end}}{{if .Truncated}}<div class="hdrs">Cut short for size.</div>{{end}}
               {{else}}<pre class="muted">No response recorded.</pre>{{end}}
             </div>
             {{end}}
@@ -303,6 +340,111 @@ table.rows td.n{color:#6B7482;width:1%}
   var data = JSON.parse(document.getElementById("ps-replays").textContent);
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function short(f){ var i = f.lastIndexOf("/"); return i < 0 ? f : f.slice(i + 1); }
+  var store = {get: function(k){ try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } },
+               set: function(k, v){ try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }};
+
+  // Go highlighting: one line at a time; inBlock carries a /* comment over.
+  var KW = {}, TY = {};
+  "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var".split(" ").forEach(function(w){ KW[w] = 1; });
+  "bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr any comparable true false nil iota append cap clear close copy delete len make max min new panic print println recover".split(" ").forEach(function(w){ TY[w] = 1; });
+  var TOK = new RegExp("(//.*)|(/\\*)|(\"(?:\\\\.|[^\"\\\\])*\"?|\\x60[^\\x60]*\\x60?|'(?:\\\\.|[^'\\\\])*'?)|(0[xX][0-9a-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)|([A-Za-z_][A-Za-z0-9_]*)", "g");
+  function goLine(text, st){
+    var out = document.createDocumentFragment(), pos = 0;
+    function put(s, cls){ if (s) out.append(cls ? el("span", cls, s) : s); }
+    if (st.inBlock) {
+      var e = text.indexOf("*/");
+      if (e < 0) { put(text, "gc"); return out; }
+      put(text.slice(0, e + 2), "gc"); pos = e + 2; st.inBlock = false;
+    }
+    TOK.lastIndex = pos;
+    var m;
+    while ((m = TOK.exec(text))) {
+      put(text.slice(pos, m.index));
+      if (m[1]) put(m[1], "gc");
+      else if (m[2]) {
+        var end = text.indexOf("*/", m.index + 2);
+        if (end < 0) { put(text.slice(m.index), "gc"); st.inBlock = true; return out; }
+        put(text.slice(m.index, end + 2), "gc"); TOK.lastIndex = end + 2;
+      }
+      else if (m[3]) put(m[3], "gs");
+      else if (m[4]) put(m[4], "gn");
+      else {
+        var w = m[5], nx = text.charAt(TOK.lastIndex);
+        put(w, KW[w] ? "gk" : TY[w] ? "gt" : nx === "(" ? "gf" : /^[A-Z]/.test(w) && text.charAt(m.index - 1) !== "." ? "gt" : "");
+      }
+      pos = TOK.lastIndex;
+    }
+    put(text.slice(pos));
+    return out;
+  }
+
+  // Editor links: VS Code by default; the reader can pick another editor,
+  // GitHub, or the folder their checkout is in. Kept in this browser.
+  var EDITORS = [["vscode", "VS Code"], ["cursor", "Cursor"], ["idea", "JetBrains"], ["github", "GitHub"]];
+  var gh = data.repo && data.commit ? data.repo : "";
+  function editorName(k){ for (var j = 0; j < EDITORS.length; j++) if (EDITORS[j][0] === k) return EDITORS[j][1]; return "VS Code"; }
+  function ghURL(r, p, l){ return gh ? gh + "/blob/" + data.commit + "/" + encodeURI((r.prefix || "") + p) + "#L" + l : ""; }
+  function openURL(r, p, l){
+    var ed = store.get("proofstack.editor") || "vscode", root = store.get("proofstack.root") || r.root || "";
+    if (ed === "github" || !root) return {href: ghURL(r, p, l), name: "GitHub"};
+    var abs = root.replace(/[\\/]+$/, "") + "/" + p;
+    if (abs.charAt(0) !== "/") abs = "/" + abs;
+    if (ed === "idea") return {href: "idea://open?file=" + encodeURIComponent(abs) + "&line=" + l, name: editorName(ed)};
+    return {href: (ed === "cursor" ? "cursor" : "vscode") + "://file" + encodeURI(abs) + ":" + l, name: editorName(ed)};
+  }
+  function link(text, u, cls){
+    if (!u.href) return el("span", cls, text);
+    var a = el("a", cls, text); a.href = u.href; a.title = "Open in " + u.name;
+    if (u.href.indexOf("https://") === 0) { a.target = "_blank"; a.rel = "noopener"; }
+    return a;
+  }
+
+  // Values: a Go value as written, split into its fields or items.
+  function closer(c){ return c === "{" ? "}" : c === "[" ? "]" : ")"; }
+  function parseVal(s){
+    var o = -1, d = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (c === "\"" || c === "'" || c === " " && d === 0 && s.charAt(i + 1) === "(") return null;
+      if (c === "[" && i === 0) { o = 0; break; }
+      if (c === "[") d++; else if (c === "]") d--;
+      else if (c === "{" && d === 0) { o = i; break; }
+    }
+    if (o < 0) return null;
+    var oc = s.charAt(o), stack = [], q = "", parts = [], from = o + 1;
+    for (i = o; i < s.length; i++) {
+      c = s.charAt(i);
+      if (q) { if (c === "\\") i++; else if (c === q) q = ""; continue; }
+      if (c === "\"" || c === "'") q = c;
+      else if (c === "{" || c === "[" || c === "(") stack.push(closer(c));
+      else if (c === "}" || c === "]" || c === ")") {
+        if (stack.pop() !== c) return null;
+        if (!stack.length && i !== s.length - 1) return null;
+      }
+      else if (c === "," && stack.length === 1 && s.charAt(i + 1) === " ") { parts.push(s.slice(from, i)); from = i + 2; }
+    }
+    if (stack.length || s.charAt(s.length - 1) !== closer(oc)) return null;
+    var inner = s.slice(o + 1, -1);
+    if (inner.charAt(0) === "…") return null;
+    if (inner) parts.push(s.slice(from, s.length - 1));
+    var kids = parts.map(function(p, n){
+      if (p.indexOf("… ") === 0) return {k: "", v: p, more: true};
+      if (oc === "[") return {k: "[" + n + "]", v: p};
+      var depth = 0, qq = "";
+      for (var j = 0; j < p.length; j++) {
+        var ch = p.charAt(j);
+        if (qq) { if (ch === "\\") j++; else if (ch === qq) qq = ""; continue; }
+        if (ch === "\"" || ch === "'") qq = ch;
+        else if ("{[(".indexOf(ch) >= 0) depth++; else if ("}])".indexOf(ch) >= 0) depth--;
+        else if (ch === ":" && depth === 0 && p.charAt(j + 1) === " ") return {k: p.slice(0, j), v: p.slice(j + 2)};
+      }
+      return {k: "", v: p};
+    });
+    return {head: s.slice(0, o), open: oc, kids: kids};
+  }
+  function internal(n){ return /^[~.&#]/.test(n) || n.indexOf("autotmp") >= 0; }
+  var showInternals = false;
+
   document.querySelectorAll(".rp[data-step]").forEach(function(pane){
     var r = data.steps[pane.getAttribute("data-step")], btn = pane.querySelector(".rpgo");
     if (!r || !r.stops || !r.stops.length || !btn) return;
@@ -312,14 +454,64 @@ table.rows td.n{color:#6B7482;width:1%}
   function open(view, r){
     var stops = r.stops, stacks = [], st = [];
     stops.forEach(function(s){ st = st.slice(0, s.d); st[s.d] = s.f; stacks.push(st.slice()); });
-    var ctl = el("div", "rpctl"), crumb = el("div", "rpcrumb mono"), code = el("div", "rpcode mono"), vars = el("div", "rpvars mono");
-    var back = el("button", "", "\u25C0 Back"), next = el("button", "", "Next \u25B6"), out = el("button", "", "Step out"), pos = el("span", "rppos"), slider = el("input", "rpslide");
+    var ctl = el("div", "rpctl"), crumb = el("div", "rpcrumb mono"), code = el("div", "rpcode mono"), vars = el("div", "rpvarsbox");
+    var back = el("button", "", "◀ Back"), next = el("button", "", "Next ▶"), out = el("button", "", "Step out"), pos = el("span", "rppos"), slider = el("input", "rpslide");
     [back, next, out].forEach(function(b){ b.type = "button"; });
     slider.type = "range"; slider.min = 0; slider.max = stops.length - 1; slider.value = 0; slider.setAttribute("aria-label", "Step");
-    ctl.append(back, next, out, slider, pos);
+    var pick = el("select", "rpeditor"), cur = store.get("proofstack.editor") || "vscode";
+    pick.setAttribute("aria-label", "Open code in");
+    EDITORS.forEach(function(e){ if (e[0] === "github" && !gh) return; var op = el("option", "", e[1]); op.value = e[0]; op.selected = e[0] === cur; pick.append(op); });
+    var setRoot = el("option", "", "Set code folder…"); setRoot.value = "root"; pick.append(setRoot);
+    pick.addEventListener("change", function(){
+      if (pick.value === "root") {
+        var f = window.prompt("The folder your checkout of this code is in (empty to use " + (r.root || "the recorded one") + "):", store.get("proofstack.root") || r.root || "");
+        if (f !== null) store.set("proofstack.root", f.trim());
+        pick.value = store.get("proofstack.editor") || "vscode";
+      } else store.set("proofstack.editor", pick.value);
+      show(i);
+    });
+    var openin = el("label", "rpopenin", "Open in "); openin.append(pick);
+    ctl.append(back, next, out, slider, pos, openin);
+    var inner = el("label", "rpint"), box = el("input"); box.type = "checkbox"; box.checked = showInternals;
+    box.addEventListener("change", function(){ showInternals = box.checked; show(i); });
+    inner.append(box, " Show Go internals");
     view.textContent = ""; view.append(ctl, crumb, code, vars); view.hidden = false;
     var i = 0;
     function outTarget(){ for (var j = i + 1; j < stops.length; j++) if (stops[j].d < stops[i].d) return j; return -1; }
+    function valueCell(td, text, chg){
+      var v = el("span", chg ? "v chg" : "v");
+      v.append(goLine(text, {}));
+      td.append(v);
+      return v;
+    }
+    function addRow(tb, name, type, text, level, opts){
+      var tr = el("tr", "rv l" + level), tn = el("td", opts.chg ? "n chg" : "n"), tt = el("td", "t"), tv = el("td", "vc");
+      tn.style.paddingLeft = (6 + level * 16) + "px";
+      var tree = parseVal(text), tog = null;
+      if (tree && tree.kids.length) { tog = el("button", "tog", "▸"); tog.type = "button"; tog.setAttribute("aria-label", "Show the parts of " + name); tn.append(tog); }
+      else tn.append(el("span", "tog sp", ""));
+      tn.append((opts.chg ? "● " : "") + name);
+      tt.textContent = type || (tree ? tree.head.replace(/^&/, "*") : "");
+      var wrap = el("div", "vw"); tv.append(wrap);
+      var v = valueCell(wrap, text, opts.chg);
+      if (opts.chg && opts.was != null) { var w = el("span", "was", "was " + opts.was); w.title = opts.was; wrap.append(w); }
+      if (opts.more) tv.className = "vc more";
+      tr.append(tn, tt, tv); tb.append(tr);
+      var kids = [];
+      if (tog) {
+        tree.kids.forEach(function(k){ kids.push(addRow(tb, k.k, "", k.v, level + 1, {more: k.more})); });
+        var shown = tree.kids.filter(function(k){ return !k.more; }).length, extra = tree.kids.length - shown, noun = tree.open === "[" ? "item" : tree.head.indexOf("map[") >= 0 ? "entr" : "field";
+        var count = shown + " " + (noun === "entr" ? (shown === 1 ? "entry" : "entries") : noun + (shown === 1 ? "" : "s")) + (extra ? " shown " : " ");
+        var setOpen = function(o){
+          tog.textContent = o ? "▾" : "▸"; tog.setAttribute("aria-expanded", o ? "true" : "false"); tr.classList.toggle("open", o);
+          v.textContent = ""; v.append(o ? goLine(tree.head + tree.open + " " + count + closer(tree.open), {}) : goLine(text, {}));
+          kids.forEach(function(k){ k.shown(o); if (!o) k.close(); });
+        };
+        tog.addEventListener("click", function(){ setOpen(tog.getAttribute("aria-expanded") !== "true"); });
+        tr.setOpen = setOpen;
+      }
+      return {parts: tree ? tree.kids.length : 0, shown: function(o){ tr.hidden = !o; }, close: function(){ if (tr.setOpen) tr.setOpen(false); }, row: tr, open: function(o){ if (tr.setOpen) tr.setOpen(o); }};
+    }
     function show(n){
       i = Math.max(0, Math.min(stops.length - 1, n));
       var s = stops[i];
@@ -328,18 +520,22 @@ table.rows td.n{color:#6B7482;width:1%}
       back.disabled = i === 0; next.disabled = i === stops.length - 1; out.disabled = outTarget() < 0;
       crumb.textContent = "";
       stacks[i].filter(Boolean).forEach(function(f, k, all){
-        if (k) crumb.append(" \u203A ");
+        if (k) crumb.append(" › ");
         crumb.append(k === all.length - 1 ? el("b", "", short(f)) : short(f));
       });
       code.textContent = "";
-      code.append(el("div", "rpfile", s.p + ":" + s.l));
-      var src = data.sources[r.service + ":" + s.p], cur = null;
+      var head = el("div", "rphead"), u = openURL(r, s.p, s.l);
+      head.append(link(s.p + ":" + s.l, u, "rpfile"));
+      if (gh && u.name !== "GitHub") { head.append(link("GitHub", {href: ghURL(r, s.p, s.l), name: "GitHub at commit " + data.commit.slice(0, 7)}, "rpgh")); }
+      code.append(head);
+      var src = data.sources[r.service + ":" + s.p], curRow = null, state = {inBlock: false};
       if (src) {
         var from = Math.max(src.first, s.l - 8), to = Math.min(src.first + src.lines.length - 1, s.l + 8);
-        for (var n = from; n <= to; n++) {
-          var row = el("div", n === s.l ? "ln cur" : "ln");
-          row.append(el("i", "", String(n)), src.lines[n - src.first]);
-          if (n === s.l) cur = row;
+        for (var n2 = from; n2 <= to; n2++) {
+          var row = el("div", n2 === s.l ? "ln cur" : "ln");
+          row.append(link(String(n2), openURL(r, s.p, n2), "lnno"), el("span", "lc"));
+          row.lastChild.append(goLine(src.lines[n2 - src.first], state));
+          if (n2 === s.l) curRow = row;
           code.append(row);
         }
       } else {
@@ -348,18 +544,35 @@ table.rows td.n{color:#6B7482;width:1%}
       vars.textContent = "";
       var prev = i > 0 && stops[i - 1].f === s.f && stops[i - 1].d === s.d ? stops[i - 1] : null, before = {};
       if (prev) (prev.v || []).forEach(function(p){ before[p[0]] = p[1]; });
-      (s.v || []).forEach(function(p){
-        var changed = prev && before[p[0]] !== p[1];
-        vars.append(el("span", changed ? "n chg" : "n", (changed ? "\u25CF " : "") + p[0]), el("span", changed ? "v chg" : "v", p[1]));
+      var all = s.v || [], hidden = all.filter(function(p){ return internal(p[0]); }).length;
+      var table = el("table", "rpvars mono"), tb = el("tbody");
+      var cg = el("colgroup"); ["cn", "ct", "cv"].forEach(function(c){ cg.append(el("col", c)); });
+      var th = el("thead"), hr = el("tr"); ["Name", "Type", "Value"].forEach(function(h){ hr.append(el("th", "", h)); }); th.append(hr);
+      table.append(cg, th, tb);
+      all.forEach(function(p){
+        if (internal(p[0]) && !showInternals) return;
+        var changed = !!prev && before[p[0]] !== p[1];
+        var rw = addRow(tb, p[0], p[2] || "", p[1], 0, {chg: changed, was: changed && p[0] in before ? before[p[0]] : null});
+        rw.open(rw.parts <= 8);
+        if (changed) rw.row.classList.add("flash");
       });
-      if (!(s.v || []).length) vars.append(el("span", "n", "no values in scope"), el("span", "v", ""));
+      if (!tb.children.length) { var none = el("tr"), td = el("td", "none", "no values in scope"); td.colSpan = 3; none.append(td); tb.append(none); }
+      vars.append(table);
+      if (hidden) { inner.lastChild.textContent = " Show Go internals (" + hidden + ")"; vars.append(inner); }
+      // A value too long for its cell is cut, with a way to see all of it.
+      table.querySelectorAll(".v").forEach(function(v){
+        if (v.scrollWidth <= v.clientWidth + 1) return;
+        var b = el("button", "vmore", "more"); b.type = "button";
+        b.addEventListener("click", function(){ var full = v.classList.toggle("full"); b.textContent = full ? "less" : "more"; });
+        v.parentNode.insertBefore(b, v.nextSibling);
+      });
     }
     back.addEventListener("click", function(){ show(i - 1); });
     next.addEventListener("click", function(){ show(i + 1); });
     out.addEventListener("click", function(){ var j = outTarget(); if (j >= 0) show(j); });
     slider.addEventListener("input", function(){ show(+slider.value); });
     view.addEventListener("keydown", function(e){
-      if (e.target === slider) return;
+      if (e.target === slider || e.target === pick) return;
       if (e.key === "ArrowRight" || e.key === "ArrowDown") { show(i + 1); e.preventDefault(); }
       else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { show(i - 1); e.preventDefault(); }
     });

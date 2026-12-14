@@ -88,3 +88,32 @@ func TestReplayShowErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeLoc(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "svc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "svc", "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	abs := filepath.ToSlash(filepath.Join(root, "svc", "main.go"))
+	if got := codeLoc("", "svc/main.go", 7, true); got != "svc/main.go:7" {
+		t.Errorf("no root: %q", got)
+	}
+	if got := codeLoc(root, "gone.go", 7, true); got != "gone.go:7" {
+		t.Errorf("missing file: %q", got)
+	}
+	if got := codeLoc(root, "svc/main.go", 7, false); got != abs+":7" {
+		t.Errorf("not a terminal: %q, want %q", got, abs+":7")
+	}
+	t.Setenv("PROOFSTACK_EDITOR", "")
+	want := "\x1b]8;;vscode://file" + abs + ":7\x1b\\" + abs + ":7\x1b]8;;\x1b\\"
+	if got := codeLoc(root, "svc/main.go", 7, true); got != want {
+		t.Errorf("terminal: %q, want %q", got, want)
+	}
+	t.Setenv("PROOFSTACK_EDITOR", "none")
+	if got := codeLoc(root, "svc/main.go", 7, true); got != abs+":7" {
+		t.Errorf("no editor: %q", got)
+	}
+}

@@ -23,9 +23,12 @@ const Schema = "proofstack.replay/v1"
 
 // Replay is one service's recording for one run.
 type Replay struct {
-	Schema   string             `json:"schema"`
-	Service  string             `json:"service"`
-	Module   string             `json:"module"`
+	Schema  string `json:"schema"`
+	Service string `json:"service"`
+	Module  string `json:"module"`
+	// Root is the absolute folder, on the machine that recorded, that
+	// stops' files are relative to. Pages use it to open a file in an editor.
+	Root     string             `json:"root,omitempty"`
 	Requests []Request          `json:"requests"`
 	Sources  map[string]*Source `json:"sources,omitempty"`
 	// Note says what went wrong with the recording as a whole, in words.
