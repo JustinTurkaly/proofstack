@@ -70,5 +70,5 @@ A review finding counts only when it comes with the command that shows it and th
 ```
 
 - `want` is the output the intent requires: `exit_code`, `output_contains` and `output_lacks` (stdout and stderr together). The finding reproduces when the rerun breaks any of them.
-- A command must finish within a minute (`--timeout` changes it); one that hangs is left out, so write a repro that ends.
+- A command must finish within a minute (`--timeout` changes it); one that hangs is kept as a failure, so a repro should end unless the hang is the bug.
 - The proposed EARS line and plan step of a missing requirement go in the comment for the PR's author to add to the spec and plan.

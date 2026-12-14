@@ -36,10 +36,12 @@ func Markdown(r *Report) string {
 			b.WriteString(strings.Join(facts, " ") + "\n\n")
 		}
 		for _, rp := range k.Repros {
-			fmt.Fprintf(&b, "```sh\n$ %s\n%s```\n", rp.Command, withNewline(rp.Output))
+			fence := fenceFor(rp.Command, rp.Output)
+			fmt.Fprintf(&b, "%ssh\n$ %s\n%s%s\n", fence, rp.Command, withNewline(rp.Output), fence)
 			fmt.Fprintf(&b, "Breaks: %s.\n\n", strings.Join(rp.Broken, "; "))
 		}
-		if k.Kind == KindMissingRequirement {
+		// A gap in the spec merged under a bug keeps its proposal too.
+		if k.EARS != "" {
 			fmt.Fprintf(&b, "Proposed requirement:\n\n> %s\n\n", k.EARS)
 			if len(k.PlanStep) > 0 {
 				var pretty bytes.Buffer
@@ -58,8 +60,30 @@ func Markdown(r *Report) string {
 	return b.String()
 }
 
+// fenceFor gives a code fence longer than any run of backticks in the
+// text, so a command or its output can't close the block early.
+func fenceFor(texts ...string) string {
+	longest := 0
+	for _, t := range texts {
+		run := 0
+		for _, c := range t {
+			if c == '`' {
+				run++
+				if run > longest {
+					longest = run
+				}
+			} else {
+				run = 0
+			}
+		}
+	}
+	if longest < 3 {
+		return "```"
+	}
+	return strings.Repeat("`", longest+1)
+}
+
 func withNewline(s string) string {
-	s = strings.ReplaceAll(s, "```", "'''")
 	if s != "" && !strings.HasSuffix(s, "\n") {
 		s += "\n"
 	}

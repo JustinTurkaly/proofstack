@@ -270,7 +270,9 @@ func rerun(fd Finding, o Options) (*Repro, error) {
 	var ee *exec.ExitError
 	switch {
 	case ctx.Err() != nil:
-		return nil, fmt.Errorf("the command didn't finish in %s; a finding needs a repro that ends", o.Timeout)
+		// A hang is a failure the rerun shows, so it is kept and blocks.
+		return &Repro{Finding: fd.ID, Command: fd.Command, ExitCode: -1, Output: clip(out.String()),
+			Broken: []string{fmt.Sprintf("the command didn't finish in %s", o.Timeout)}}, nil
 	case errors.As(err, &ee):
 		code = ee.ExitCode()
 	case err != nil:

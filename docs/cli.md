@@ -250,7 +250,7 @@ Plans are test folders or Plan IR files, relative to the folder that holds `feat
 The review skill starts two or more reviewers on a PR, each in its own git worktree, and has them try to break it against the PR's intent (its description and linked tickets). A reviewer writes each finding with the command that shows it and the output the intent requires (`want`), into a `proofstack.findings/v1` file. `proofstack findings FINDINGS.json` reruns every command:
 
 - a finding whose rerun still breaks `want` is kept, and findings with the same `root_cause` are merged into one;
-- a finding with no command (a style, naming or "could break later" remark) is left out, and so is one that doesn't reproduce or doesn't finish;
+- a finding with no command (a style, naming or "could break later" remark) is left out, and so is one that doesn't reproduce; one that doesn't finish in time is kept, since the hang is the failure;
 - a `missing-requirement` finding must bring the EARS line and the Plan IR step that would add it, and both are checked.
 
 It exits 1 while any finding is kept, which blocks the merge, 0 when none is, and 2 when the file has problems. `--markdown FILE` writes the PR comment, with each kept finding's repro and the dropped ones folded away. `examples/proven-review` shows a review with two findings kept (one merged from two reviewers) and two left out.

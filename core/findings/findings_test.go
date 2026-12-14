@@ -46,13 +46,37 @@ func TestRunKeepsMergesAndDrops(t *testing.T) {
 }
 
 func TestRunNothingKept(t *testing.T) {
-	f := &File{Schema: Schema, Findings: []Finding{{ID: "A", Title: "slow", Command: "sleep 5", Want: &Want{ExitCode: ptr(1)}}}}
-	r := Run(f, Options{Dir: ".", Timeout: 200e6})
-	if r.Blocking || len(r.Dropped) != 1 || !strings.Contains(r.Dropped[0].Reason, "didn't finish") {
+	f := &File{Schema: Schema, Findings: []Finding{{ID: "A", Title: "fine", Command: "echo ok", Want: &Want{OutputContains: []string{"ok"}}}}}
+	r := Run(f, Options{Dir: "."})
+	if r.Blocking || len(r.Dropped) != 1 {
 		t.Fatalf("%+v", r)
 	}
 	if md := Markdown(r); !strings.Contains(md, "No finding reproduced") {
 		t.Errorf("markdown: %s", md)
+	}
+}
+
+func TestRunKeepsAHang(t *testing.T) {
+	f := &File{Schema: Schema, Findings: []Finding{{ID: "A", Title: "hangs", Command: "sleep 5", Want: &Want{ExitCode: ptr(0)}}}}
+	r := Run(f, Options{Dir: ".", Timeout: 200e6})
+	if !r.Blocking || len(r.Kept) != 1 || !strings.Contains(r.Kept[0].Repros[0].Broken[0], "didn't finish") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestMarkdownFencesAndMergedGap(t *testing.T) {
+	step := json.RawMessage(`{"id":"SC-2.1","kind":"cli","name":"Run it","cli":{"command":"sh"}}`)
+	f := &File{Schema: Schema, Findings: []Finding{
+		{ID: "A", Title: "breaks out", Kind: KindBug, RootCause: "rc", Command: "echo '```'; echo pwned; false", Want: &Want{ExitCode: ptr(0)}},
+		{ID: "B", Title: "gap", Kind: KindMissingRequirement, RootCause: "RC", Command: "false", Want: &Want{ExitCode: ptr(0)},
+			EARS: "When the user runs it, the tool shall print ok.", PlanStep: step},
+	}}
+	md := Markdown(Run(f, Options{Dir: "."}))
+	if !strings.Contains(md, "````sh\n$ echo '```'; echo pwned; false\n```\npwned\n````\n") {
+		t.Errorf("backticks in the command broke the fence:\n%s", md)
+	}
+	if !strings.Contains(md, "Proposed requirement:") || !strings.Contains(md, `"id": "SC-2.1"`) {
+		t.Errorf("merged gap lost its proposal:\n%s", md)
 	}
 }
 
