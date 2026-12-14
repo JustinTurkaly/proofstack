@@ -325,8 +325,8 @@ func TestPluginSkills(t *testing.T) {
 		}
 	}
 	skills, _ := filepath.Glob(filepath.Join(root, "skills", "*", "SKILL.md"))
-	if len(skills) != 4 {
-		t.Fatalf("want the scope, plan, verify and features skills, got %v", skills)
+	if len(skills) != 5 {
+		t.Fatalf("want the scope, plan, verify, features and review skills, got %v", skills)
 	}
 	front := regexp.MustCompile(`(?s)\A---\nname: ([a-z-]+)\ndescription: ([^\n]+)\n(?:[a-z-]+: [^\n]+\n)*---\n`)
 	block := regexp.MustCompile("(?s)```sh\n(.*?)```")
