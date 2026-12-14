@@ -1,0 +1,5 @@
+{
+  "title": "Envstack command line skeleton",
+  "ticket": "HONEY-186",
+  "spec": "examples/envstack-cli/spec.md"
+}

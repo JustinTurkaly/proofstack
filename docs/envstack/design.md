@@ -371,6 +371,7 @@ A report, trimmed:
 
 ```json
 {
+  "schema": "envstack.report/v1",
   "stack": "adtracer", "instance": "main", "healthy": false, "took_ms": 21400,
   "docker": {"started_by_envstack": true, "version": "27.x"},
   "dependencies": [
@@ -413,7 +414,8 @@ Built for agents first, with the same rules as Proofstack: `--json` on every com
 | `envstack ensure --requires JSON` | What Proofstack calls: bring up what is missing, load the dataset, return the vars. |
 | `envstack init` | Draft an `envstack.yaml` from the compose files, config files, `cmd/` folders, Makefiles, Dockerfiles and `.env` examples; with no compose file, in the generated mode with presets. With `--json` it also returns what it found, each item with the file and line that suggested it. |
 | `envstack compose write` / `compose eject` | Write `compose.envstack.yaml` from the stack file; or hand it over to the repo and switch to the layered mode. |
-| `envstack lint` / `envstack schema` / `envstack guide` | Check the stack file, print its schema, print a short how-to for agents. |
+| `envstack lint` / `envstack schema [stack\|report]` / `envstack guide` | Check the stack file, print the stack file's or the report's JSON Schema (`schema/envstack/`), print a short how-to for agents. |
+| `envstack version` | The version, commit and schema versions (`envstack.stack/v1`, `envstack.report/v1`). |
 | `envstack mcp` | Serve the commands as MCP tools. |
 
 A typical agent session:
