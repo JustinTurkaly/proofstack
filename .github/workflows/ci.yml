@@ -525,6 +525,19 @@ jobs:
           test "$(jq -r .status out/run-replay-viewer.json)" = passed
           cp "$d/playwright/.proofstack/recordings/01-sc-6.gif" out/replay-walkthrough.gif
 
+      - name: Read the polished replay in Chromium (HONEY-232 to HONEY-235)
+        run: |
+          d=examples/replay/polish
+          proofstack emit --to playwright -o /tmp/replay-polish "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/playwright" /tmp/replay-polish
+          proofstack lint "$d/playwright"
+          curl -sf -o /dev/null http://localhost:8098/evidence.html || { python3 -m http.server 8098 -d /tmp/replay-demo > /tmp/replay-site.log 2>&1 & }
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:8098/evidence.html && break; sleep 1; done
+          proofstack run -o out/run-replay-polish.json --html out/evidence-replay-polish.html --record gif --commit "$GITHUB_SHA" "$d/playwright"
+          proofstack validate out/run-replay-polish.json
+          test "$(jq -r .status out/run-replay-polish.json)" = passed
+          cp "$d/playwright/.proofstack/recordings/01-sc-7.gif" out/replay-polish.gif
+
       - name: Conformance
         run: |
           proofstack formats | tee out/formats.txt

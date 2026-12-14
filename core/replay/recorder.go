@@ -468,6 +468,7 @@ func (r *Recorder) release() {
 // stop. Lines further than sourceContext from every stop are left empty.
 func (r *Recorder) finish() {
 	root := r.moduleRoot()
+	r.out.Root = root
 	near := map[string]map[int]bool{} // rel file -> lines to keep
 	abs := map[string]string{}
 	for i := range r.out.Requests {

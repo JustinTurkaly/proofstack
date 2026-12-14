@@ -35,7 +35,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "rm -rf /tmp/replay-demo && cp -r examples/replay/demo/curl /tmp/replay-demo && proofstack --json run --replay demo={{dlv_addr}} --replay-module github.com/JustinTurkaly/proofstack --html /tmp/replay-demo/evidence.html /tmp/replay-demo"
+              "rm -rf /tmp/replay-demo && cp -r examples/replay/demo/curl /tmp/replay-demo && proofstack --json run --replay demo={{dlv_addr}} --replay-module github.com/JustinTurkaly/proofstack --commit \"$(git rev-parse HEAD)\" --html /tmp/replay-demo/evidence.html /tmp/replay-demo"
             ],
             "env": [
               {

@@ -65,6 +65,7 @@ On the first line of each call the frame isn't set up yet, so that stop keeps on
   "schema": "proofstack.replay/v1",
   "service": "console",
   "module": "github.com/JustinTurkaly/ad-tracer",
+  "root": "/home/justin/ad-tracer",
   "requests": [{
     "seq": 1, "step": "SC-1.2", "matched_by": "path",
     "method": "POST", "path": "/v1/advertisers", "started_at": "2026-12-14T03:37:27Z", "duration_ms": 981,
@@ -78,7 +79,7 @@ On the first line of each call the frame isn't set up yet, so that stop keeps on
 }
 ```
 
-- Function and file names are relative to the module, so a replay reads the same on any machine.
+- Function and file names are relative to the module, so a replay reads the same on any machine. `root` is the module's folder on the machine that recorded it, used only to build links that open a file in an editor there. It is saved in the replay and in the evidence page, so a published page shows that folder's path.
 - Secret values a test captures during the run (a token from a login step) are masked in the saved replay too, after the run ends.
 - `sources` keeps only the lines around the stops (6 each side), read from the service's source files, so the page can show the code without the repo. Lines far from every stop are empty strings, and source lines are masked for secret values and URL passwords.
 - A `vars` entry lists the step's arguments and locals that are in scope. Values are rendered by Proofstack from Delve's value tree, so masking applies to every field and map key, not to a finished string.
@@ -103,10 +104,15 @@ Each Run IR step that has a replay gets a link, so the run stays small. `schema/
 
 A step with a replay gets a **Replay** button beside its request and response. It opens a step-through view:
 
-- the code, with the current line highlighted, scrolled to the stop;
+- the code, with Go syntax highlighting and the current line marked, scrolled to the stop (HONEY-232);
+- the file and line as a link that opens it in the reader's editor (HONEY-234): VS Code by default, or Cursor, a JetBrains IDE or GitHub, picked in an "Open code in" menu and kept in the browser. A run made with `--commit` also links the file on GitHub, when the service's module folder is a checkout of a GitHub repository at that commit. Editor links use the replay's `root`; "Set code folder…" points one service's links at the reader's own checkout;
 - the call stack as a breadcrumb (handler › validate › Problems.Err);
-- the values in scope, with the ones that changed since the last stop marked;
+- the values in scope as a table of name, type and value (HONEY-235). Structs, maps and slices open as trees, the ones that changed since the last stop are marked with what they were, and Go's own temporaries are hidden behind "Show Go internals";
 - Back, Next, Step out, and a slider over all stops; arrow keys move one stop.
+
+A JSON response body or command output shows indented and highlighted, with objects and arrays of four lines or more folded open in a `<details>` (HONEY-233). That view is built when the page is written, so a page with no replay still has no script.
+
+`proofstack replay show` prints each stop's file as a path from the current folder (absolute when it is outside), and on a terminal as a link to the line in the editor named by `PROOFSTACK_EDITOR`: `vscode` (the default), `cursor`, `idea` or `none`.
 
 The page stays one static file: the replay is embedded (capped at 2 MB per page; a bigger one shows the first stops and says the rest is in the JSON file).
 

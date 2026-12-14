@@ -239,6 +239,12 @@ jobs:
             [ -f examples/replay/viewer/playwright/.proofstack/recordings/01-sc-6.gif ] && viewer+=(examples/replay/viewer/playwright/.proofstack/recordings/01-sc-6.gif)
             proofstack --json publish --site _site --base-url "" out/plan-replay.html out/evidence-replay.html | tee out/published-replay.json
             [ -f out/replay-viewer/evidence.html ] && proofstack --json publish --site _site --base-url "" "${viewer[@]}" | tee out/published-replay-viewer.json
+            # Polish (HONEY-232 to HONEY-235): highlighted code and JSON, editor links, the values table
+            mkdir -p out/replay-polish
+            proofstack run -o out/replay-polish/run.json --html out/replay-polish/evidence.html --record gif --commit "$COMMIT" examples/replay/polish/playwright || code=$?
+            polish=(out/replay-polish/evidence.html)
+            [ -f examples/replay/polish/playwright/.proofstack/recordings/01-sc-7.gif ] && polish+=(examples/replay/polish/playwright/.proofstack/recordings/01-sc-7.gif)
+            [ -f out/replay-polish/evidence.html ] && proofstack --json publish --site _site --base-url "" "${polish[@]}" | tee out/published-replay-polish.json
             cp /tmp/replay-demo/evidence.html out/evidence-replay-demo.html
             proofstack --json publish --site _site --base-url "" out/evidence-replay-demo.html | tee out/published-replay-demo.json
           else

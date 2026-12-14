@@ -27,6 +27,8 @@ type evReplay struct {
 type pageReplays struct {
 	Steps   map[string]*pageReplay    `json:"steps"`
 	Sources map[string]*replay.Source `json:"sources"`
+	// Commit, when known, links a file to GitHub at the run's commit.
+	Commit string `json:"commit,omitempty"`
 }
 
 type pageReplay struct {
@@ -35,16 +37,22 @@ type pageReplay struct {
 	Path    string     `json:"path"`
 	Total   int        `json:"total"`
 	Stops   []pageStop `json:"stops"`
+	// Root is the folder the files are in on the machine that recorded, for
+	// editor links; Repo is the GitHub repository it is checked out from at
+	// the run's commit, and Prefix is where the folder sits in it.
+	Root   string `json:"root,omitempty"`
+	Repo   string `json:"repo,omitempty"`
+	Prefix string `json:"prefix,omitempty"`
 }
 
 // pageStop is a stop in short form: function, file, line, depth and the
-// values as [name, value] pairs.
+// values as [name, value, type] triples (type may be empty).
 type pageStop struct {
-	F string      `json:"f"`
-	P string      `json:"p"`
-	L int         `json:"l"`
-	D int         `json:"d"`
-	V [][2]string `json:"v,omitempty"`
+	F string     `json:"f"`
+	P string     `json:"p"`
+	L int        `json:"l"`
+	D int        `json:"d"`
+	V [][]string `json:"v,omitempty"`
 }
 
 // replays loads the replay of every step that has one. Files are read from
@@ -92,7 +100,7 @@ func replays(r *run.Report, dir string) (map[string]*evReplay, *pageReplays) {
 			if req.Truncated {
 				card.Note = "Recording was cut short: " + req.Note
 			}
-			pr := &pageReplay{Service: rp.Service, Method: req.Method, Path: req.Path, Total: len(req.Stops)}
+			pr := &pageReplay{Service: rp.Service, Method: req.Method, Path: req.Path, Total: len(req.Stops), Root: rp.Root}
 			for _, s := range req.Stops {
 				ps := pageStop{F: s.Func, P: s.File, L: s.Line, D: s.Depth}
 				for _, v := range s.Vars {
@@ -100,7 +108,7 @@ func replays(r *run.Report, dir string) (map[string]*evReplay, *pageReplays) {
 					if v.Masked && !strings.Contains(val, run.Masked) {
 						val = run.Masked
 					}
-					ps.V = append(ps.V, [2]string{v.Name, val})
+					ps.V = append(ps.V, []string{v.Name, val, v.Type})
 				}
 				b, _ := json.Marshal(ps)
 				if len(b) > budget {
@@ -128,6 +136,21 @@ func replays(r *run.Report, dir string) (map[string]*evReplay, *pageReplays) {
 	}
 	if len(cards) == 0 {
 		return nil, nil
+	}
+	if r.Commit != "" {
+		type link struct{ web, prefix string }
+		seen := map[string]link{}
+		for _, pr := range data.Steps {
+			l, ok := seen[pr.Root]
+			if !ok {
+				l.web, l.prefix = rootGitHub(pr.Root, r.Commit)
+				seen[pr.Root] = l
+			}
+			if l.web != "" {
+				pr.Repo, pr.Prefix = l.web, l.prefix
+				data.Commit = r.Commit
+			}
+		}
 	}
 	return cards, data
 }

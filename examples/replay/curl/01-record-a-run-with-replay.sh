@@ -8,11 +8,11 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-1.1 Run the demo plan with replay on
-# plan: {"id":"SC-1.1","kind":"cli","name":"Run the demo plan with replay on","cli":{"command":"sh","args":["-c","rm -rf /tmp/replay-demo && cp -r examples/replay/demo/curl /tmp/replay-demo && proofstack --json run --replay demo={{dlv_addr}} --replay-module github.com/JustinTurkaly/proofstack --html /tmp/replay-demo/evidence.html /tmp/replay-demo"],"env":[{"name":"PROOFSTACK_VAR_api_token","value":"{{demo_token}}"}]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.status","op":"equals","value":"passed"},{"subject":"json","path":"$.replays[0]","op":"ends_with","value":"/.proofstack/replay/demo.json"},{"subject":"duration","op":"less_than","value":60000}]}
+# plan: {"id":"SC-1.1","kind":"cli","name":"Run the demo plan with replay on","cli":{"command":"sh","args":["-c","rm -rf /tmp/replay-demo && cp -r examples/replay/demo/curl /tmp/replay-demo && proofstack --json run --replay demo={{dlv_addr}} --replay-module github.com/JustinTurkaly/proofstack --commit \"$(git rev-parse HEAD)\" --html /tmp/replay-demo/evidence.html /tmp/replay-demo"],"env":[{"name":"PROOFSTACK_VAR_api_token","value":"{{demo_token}}"}]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.status","op":"equals","value":"passed"},{"subject":"json","path":"$.replays[0]","op":"ends_with","value":"/.proofstack/replay/demo.json"},{"subject":"duration","op":"less_than","value":60000}]}
 step_1() {
 	ps_cli 'sh' \
 		--arg '-c' \
-		--arg 'rm -rf /tmp/replay-demo && cp -r examples/replay/demo/curl /tmp/replay-demo && proofstack --json run --replay demo={{dlv_addr}} --replay-module github.com/JustinTurkaly/proofstack --html /tmp/replay-demo/evidence.html /tmp/replay-demo' \
+		--arg 'rm -rf /tmp/replay-demo && cp -r examples/replay/demo/curl /tmp/replay-demo && proofstack --json run --replay demo={{dlv_addr}} --replay-module github.com/JustinTurkaly/proofstack --commit "$(git rev-parse HEAD)" --html /tmp/replay-demo/evidence.html /tmp/replay-demo' \
 		--env 'PROOFSTACK_VAR_api_token={{demo_token}}'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'

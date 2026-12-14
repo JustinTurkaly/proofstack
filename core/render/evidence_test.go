@@ -68,8 +68,8 @@ func TestEvidencePage(t *testing.T) {
 	if strings.Contains(s, "<script") || strings.Contains(s, "https://") {
 		t.Error("page is not self-contained")
 	}
-	if !strings.Contains(s, "&#34;state&#34;: &#34;COMPLETED&#34;,\n  &#34;b&#34;: 1") {
-		t.Error("response body is not pretty-printed in its own key order")
+	if !strings.Contains(s, `<span class="jk">&#34;state&#34;</span>: <span class="js">&#34;COMPLETED&#34;</span>,</div><div class="jl"><span class="jk">&#34;b&#34;</span>: <span class="jnum">1</span>`) {
+		t.Error("response body is not highlighted JSON in its own key order")
 	}
 	again, _ := EvidencePage(failingRun(), nil, nil, "")
 	if !bytes.Equal(out, again) {
@@ -263,7 +263,7 @@ func TestEvidenceCLIStep(t *testing.T) {
 	for _, want := range []string{
 		`<span class="meth">CLI</span> envstack version --json`,
 		"Output · exit 0", "Output · exit 2",
-		"{\n  &#34;version&#34;: &#34;dev&#34;\n}", // stdout JSON pretty-printed
+		`<div class="jl"><span class="jk">&#34;version&#34;</span>: <span class="js">&#34;dev&#34;</span></div>`, // stdout JSON highlighted
 		"unknown command",
 		`<span class="meth">CLI</span> sh -c &#39;echo &#34;it&#39;\&#39;&#39;s {{x}}&#34;&#39;`, // quoted as a shell takes it
 		"waited out", // a wait on a command shows its output

@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -249,12 +250,13 @@ func (a *app) replayCmd(args []string) error {
 			fmt.Fprintf(w, " (cut short: %s)", req.Note)
 		}
 		fmt.Fprintln(w)
+		tty := isTerminal(w)
 		for _, s := range stops {
 			code := ""
 			if src, ok := r.Sources[s.File]; ok && s.Line >= src.First && s.Line-src.First < len(src.Lines) {
 				code = strings.TrimSpace(src.Lines[s.Line-src.First])
 			}
-			fmt.Fprintf(w, "%4d %s%s %s:%d  %s\n", s.N, strings.Repeat("  ", s.Depth), s.Func, s.File, s.Line, code)
+			fmt.Fprintf(w, "%4d %s%s %s  %s\n", s.N, strings.Repeat("  ", s.Depth), s.Func, codeLoc(r.Root, s.File, s.Line, tty), code)
 			names := make([]string, 0, len(s.Vars))
 			for _, v := range s.Vars {
 				names = append(names, v.Name+"="+v.Value)
@@ -268,4 +270,58 @@ func (a *app) replayCmd(args []string) error {
 			fmt.Fprintf(w, "showing %d of %d steps; use --from and --limit for more\n", len(stops), len(req.Stops))
 		}
 	})
+}
+
+// codeLoc writes a stop's file and line so a terminal can open it: when the
+// file is on this machine, as a path from the current folder (or absolute,
+// outside it) that terminals make clickable, and on a terminal also as an
+// OSC 8 link that opens the line in an editor (PROOFSTACK_EDITOR: vscode,
+// the default, cursor, idea or none). Otherwise as recorded.
+func codeLoc(root, file string, line int, tty bool) string {
+	text := fmt.Sprintf("%s:%d", file, line)
+	if root == "" {
+		return text
+	}
+	abs := filepath.Join(filepath.FromSlash(root), filepath.FromSlash(file))
+	if st, err := os.Stat(abs); err != nil || st.IsDir() {
+		return text
+	}
+	shown := abs
+	if wd, err := os.Getwd(); err == nil {
+		if rel, err := filepath.Rel(wd, abs); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			shown = rel
+		}
+	}
+	text = fmt.Sprintf("%s:%d", filepath.ToSlash(shown), line)
+	if url := editorURL(os.Getenv("PROOFSTACK_EDITOR"), abs, line); tty && url != "" {
+		return "\x1b]8;;" + url + "\x1b\\" + text + "\x1b]8;;\x1b\\"
+	}
+	return text
+}
+
+// editorURL is the link that opens a file at a line in an editor.
+func editorURL(editor, abs string, line int) string {
+	p := filepath.ToSlash(abs)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	switch editor {
+	case "", "vscode", "cursor":
+		if editor == "" {
+			editor = "vscode"
+		}
+		return fmt.Sprintf("%s://file%s:%d", editor, (&url.URL{Path: p}).EscapedPath(), line)
+	case "idea":
+		return fmt.Sprintf("idea://open?file=%s&line=%d", url.QueryEscape(abs), line)
+	}
+	return ""
+}
+
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
