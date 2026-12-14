@@ -58,14 +58,25 @@ func copyDir(from, to string) error {
 			}
 			return os.MkdirAll(t, 0o755)
 		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(target, t)
+		}
 		if !d.Type().IsRegular() {
 			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(t, b, 0o600)
+		return os.WriteFile(t, b, info.Mode().Perm())
 	})
 }
 
@@ -129,4 +140,12 @@ func (a *app) configCmd(args []string) error {
 		}
 		fmt.Fprint(w, doc.Generated)
 	})
+}
+
+// readyDir is the folder a service's ready command runs in.
+func readyDir(sv *stackfile.PlannedService) string {
+	if sv.ReadyDir != "" {
+		return sv.ReadyDir
+	}
+	return sv.Dir
 }

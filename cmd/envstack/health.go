@@ -187,7 +187,7 @@ func (s *starter) serviceNow(ctx context.Context, sv, shown *stackfile.PlannedSe
 		p.Fix = sv.Name + " stopped; read its log tail, then envstack restart " + sv.Name + " --instance " + s.state.Instance + " builds and starts it again"
 		return p
 	}
-	probe := probeFor(sv, filepath.Join(s.f.Dir, sv.Dir))
+	probe := probeFor(sv, filepath.Join(s.f.Dir, readyDir(sv)))
 	if probe.Timeout > recheckTimeout {
 		probe.Timeout = recheckTimeout
 	}

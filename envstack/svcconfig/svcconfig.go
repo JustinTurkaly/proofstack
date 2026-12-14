@@ -100,21 +100,50 @@ func parse(src []byte) (*yaml.Node, error) {
 }
 
 // lookup finds the value for the longest run of parts that names a key in
-// m, so a key that itself holds dots still matches.
-func lookup(m *yaml.Node, parts []string) (val *yaml.Node, used int) {
+// m, so a key that itself holds dots still matches. With merges, keys
+// brought in by a merge key (<<: *base) count too.
+func lookup(m *yaml.Node, parts []string, merges bool) (val *yaml.Node, used int) {
 	for n := len(parts); n >= 1; n-- {
 		k := strings.Join(parts[:n], ".")
 		for i := 0; i+1 < len(m.Content); i += 2 {
-			if m.Content[i].Value == k {
+			if m.Content[i].Value == k && m.Content[i].Tag != "!!merge" {
 				return m.Content[i+1], n
+			}
+		}
+	}
+	if !merges {
+		return nil, 0
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Tag != "!!merge" {
+			continue
+		}
+		srcs := []*yaml.Node{m.Content[i+1]}
+		if srcs[0].Kind == yaml.SequenceNode {
+			srcs = srcs[0].Content
+		}
+		for _, src := range srcs {
+			if src = deref(src); src.Kind == yaml.MappingNode {
+				if v, n := lookup(src, parts, true); v != nil {
+					return v, n
+				}
 			}
 		}
 	}
 	return nil, 0
 }
 
+// deref follows an alias (*name) to the node it names.
+func deref(n *yaml.Node) *yaml.Node {
+	for n != nil && n.Kind == yaml.AliasNode {
+		n = n.Alias
+	}
+	return n
+}
+
 func find(m *yaml.Node, parts []string) *yaml.Node {
-	v, n := lookup(m, parts)
+	v, n := lookup(m, parts, true)
+	v = deref(v)
 	if v == nil || n == len(parts) {
 		return v
 	}
@@ -124,13 +153,16 @@ func find(m *yaml.Node, parts []string) *yaml.Node {
 	return find(v, parts[n:])
 }
 
+// setKey sets the dotted key. A path through an alias changes the
+// anchored value it names, as the file itself would read it; a key that
+// a merge key brings in is set in the mapping itself, which overrides it.
 func setKey(m *yaml.Node, parts []string, value any) error {
-	v, n := lookup(m, parts)
+	v, n := lookup(m, parts, false)
 	if v != nil && n < len(parts) {
-		if v.Kind != yaml.MappingNode {
-			return fmt.Errorf("%s holds a value, not a mapping", strings.Join(parts[:n], "."))
+		if d := deref(v); d.Kind == yaml.MappingNode {
+			return setKey(d, parts[n:], value)
 		}
-		return setKey(v, parts[n:], value)
+		return fmt.Errorf("%s holds a value, not a mapping", strings.Join(parts[:n], "."))
 	}
 	nv := &yaml.Node{}
 	if err := nv.Encode(value); err != nil {
@@ -149,16 +181,33 @@ func setKey(m *yaml.Node, parts []string, value any) error {
 		m.Content = append(m.Content, key, nv)
 		return nil
 	}
+	old := deref(v)
 	nv.HeadComment, nv.LineComment, nv.FootComment = v.HeadComment, v.LineComment, v.FootComment
-	if v.Kind == yaml.ScalarNode && nv.Kind == yaml.ScalarNode && nv.Tag == "!!str" &&
-		(v.Style == yaml.DoubleQuotedStyle || v.Style == yaml.SingleQuotedStyle) {
-		nv.Style = v.Style
+	nv.Anchor = v.Anchor // aliases elsewhere still name it
+	if old.Kind == yaml.ScalarNode && nv.Kind == yaml.ScalarNode && nv.Tag == "!!str" {
+		switch {
+		case old.Tag != "!!str" && old.Tag != "" && plainTag(nv.Value) == old.Tag:
+			// A port or a switch set from ${...} arrives as text; it keeps
+			// the committed value's type, so 8080 stays a number.
+			nv.Tag, nv.Style = old.Tag, 0
+		case old.Style == yaml.DoubleQuotedStyle || old.Style == yaml.SingleQuotedStyle:
+			nv.Style = old.Style
+		}
 	}
-	if v.Kind == nv.Kind && v.Kind == yaml.SequenceNode {
-		nv.Style = v.Style // keep [a, b] as flow
+	if old.Kind == nv.Kind && old.Kind == yaml.SequenceNode {
+		nv.Style = old.Style // keep [a, b] as flow
 	}
 	*v = *nv
 	return nil
+}
+
+// plainTag is the type YAML gives s written without quotes.
+func plainTag(s string) string {
+	var n yaml.Node
+	if yaml.Unmarshal([]byte(s), &n) != nil || len(n.Content) != 1 || n.Content[0].Kind != yaml.ScalarNode {
+		return ""
+	}
+	return n.Content[0].ShortTag()
 }
 
 var reIndent = regexp.MustCompile(`(?m)^( +)\S`)

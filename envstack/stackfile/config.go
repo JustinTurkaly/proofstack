@@ -2,6 +2,7 @@ package stackfile
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,6 +54,19 @@ func (f *File) checkConfigs(name string) []Problem {
 			continue
 		}
 		p := "$.services." + n + ".config.file"
+		if c.File == "" {
+			p = "$.services." + n + ".config"
+			ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
+				Message: "has no file:, so Envstack doesn't know which config file to write",
+				Fix:     "add file: with the path of the committed config file, from the stack file's folder"})
+			continue
+		}
+		if clean := filepath.ToSlash(filepath.Clean(c.File)); filepath.IsAbs(c.File) || clean == ".." || strings.HasPrefix(clean, "../") {
+			ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
+				Message: fmt.Sprintf("is %s, which is outside the stack file's folder", c.File),
+				Fix:     "keep the config file in the stack file's folder or below it, so each instance's copy stays in its own place"})
+			continue
+		}
 		if !svcconfig.Supported(c.File) {
 			ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
 				Message: fmt.Sprintf("is %s, and Envstack writes only %s config files in v0.1", c.File, strings.Join(svcconfig.Formats, " and ")),
@@ -71,19 +85,28 @@ func (f *File) checkConfigs(name string) []Problem {
 // placeConfig adds what a service's config needs to its plan: the stub
 // keys of the parts it needs, where the file goes and how the service
 // finds it. It warns about set keys the committed file doesn't have.
-func (f *File) placeConfig(n string, ps *PlannedService, o PlanOptions) []Problem {
+func (f *File) placeConfig(r *resolver, n string, ps *PlannedService, o PlanOptions) ([]Problem, error) {
 	pc := ps.Config
-	for _, m := range f.Services[n].Needs {
+	for _, m := range ps.Needs {
 		if c := o.Env.Part(m); c != nil && c.Mode == Stub {
 			set, _ := f.StubSpec(m)
 			// A key the stack file sets to a real address wins; a key left
 			// at its committed value because the part has no address takes
 			// the stub's value.
 			for _, k := range sortedKeys(set) {
-				if _, ok := pc.Set[k]; !ok {
-					pc.Set[k] = set[k]
-					pc.Kept = remove(pc.Kept, k)
+				if _, ok := pc.Set[k]; ok {
+					continue
 				}
+				v, err := r.resolveAny(n, k, set[k])
+				var na *noAddressError
+				if errors.As(err, &na) {
+					continue
+				}
+				if err != nil {
+					return nil, err
+				}
+				pc.Set[k] = v
+				pc.Kept = remove(pc.Kept, k)
 			}
 		}
 	}
@@ -91,13 +114,15 @@ func (f *File) placeConfig(n string, ps *PlannedService, o PlanOptions) []Proble
 	pc.Out = ConfigOut(o.Instance, n, pc.From, workdir)
 	pc.Header = fmt.Sprintf("Written by envstack for stack %s, instance %s (%s).\nThe source is %s; changes here are lost on the next up.",
 		f.Name, o.Instance, o.Env.Source, pc.From)
-	if env, ok := pc.Pass["env"].(string); ok && env != "" {
-		ps.Env[env] = pc.Out
-	}
-	if arg, ok := pc.Pass["arg"].(string); ok && arg != "" {
-		ps.Command = append(ps.Command, arg, pc.Out)
-	}
+	// The path the service is given: from the stack file's folder, or
+	// from its run folder when it runs from one.
+	given := pc.Out
 	if workdir {
+		given = filepath.ToSlash(filepath.Clean(pc.From))
+		// The ready command still runs where it would have.
+		if ps.ReadyDir == "" {
+			ps.ReadyDir = ps.Dir
+		}
 		ps.Dir = RunDir(o.Instance, n)
 		// A command given as a path from the stack file's folder still
 		// names the same program from the run folder.
@@ -107,15 +132,20 @@ func (f *File) placeConfig(n string, ps *PlannedService, o PlanOptions) []Proble
 			}
 		}
 	}
+	if env, ok := pc.Pass["env"].(string); ok && env != "" {
+		ps.Env[env] = given
+	}
+	if arg, ok := pc.Pass["arg"].(string); ok && arg != "" {
+		ps.Command = append(ps.Command, arg, given)
+	}
 	src, err := os.ReadFile(filepath.Join(f.Dir, pc.From))
 	if err != nil {
-		return nil // Load has already said so
+		return nil, nil // Load has already said so
 	}
 	spec := f.ConfigOf(n)
-	keys := sortedKeys(spec.Set)
-	missing, err := svcconfig.Missing(src, keys)
+	missing, err := svcconfig.Missing(src, sortedKeys(spec.Set))
 	if err != nil {
-		return []Problem{{File: pc.From, Message: err.Error(), Fix: "fix " + pc.From + " so it is a YAML mapping"}}
+		return []Problem{{File: pc.From, Message: err.Error(), Fix: "fix " + pc.From + " so it is a YAML mapping"}}, nil
 	}
 	var out []Problem
 	for _, k := range missing {
@@ -123,7 +153,7 @@ func (f *File) placeConfig(n string, ps *PlannedService, o PlanOptions) []Proble
 			Message: fmt.Sprintf("sets %s, which %s doesn't have; Envstack adds it, but %s may not read it", k, pc.From, n),
 			Fix:     "check the key's name in " + pc.From + "; a key renamed there needs renaming here too"})
 	}
-	return out
+	return out, nil
 }
 
 func remove(list []string, s string) []string {

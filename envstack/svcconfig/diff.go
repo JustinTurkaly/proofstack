@@ -50,6 +50,13 @@ func Diff(aName, bName string, a, b []byte) string {
 				bc++
 			}
 		}
+		// A side with no lines names the line before, as diff -u does.
+		if ac == 0 {
+			as--
+		}
+		if bc == 0 {
+			bs--
+		}
 		fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", as, ac, bs, bc)
 		for _, o := range ops[start:end] {
 			out.WriteByte(o.kind)

@@ -80,6 +80,12 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 
 	s.report = newReport(f, name)
 	s.report.Environment = env.Source
+	for _, w := range f.Warnings {
+		s.warn(w.Path, w.Message, w.Fix)
+	}
+	for _, w := range env.Warnings {
+		s.warn(w.Path, w.Message, w.Fix)
+	}
 	if err := saveEnv(s.inst, env); err != nil {
 		return err
 	}
@@ -103,9 +109,10 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 	if err != nil {
 		return err
 	}
-	// The plan's warnings hold the stack file's and the environment's,
-	// then its own (stub keys, config keys).
-	for _, w := range draft.Warnings {
+	// The plan's warnings start with the stack file's and the
+	// environment's, given above; the rest are its own (stub keys,
+	// config keys).
+	for _, w := range draft.Warnings[len(f.Warnings)+len(env.Warnings):] {
 		s.warn(w.Path, w.Message, w.Fix)
 	}
 	var deps []string // the real compose services up starts
@@ -570,7 +577,7 @@ func (s *starter) run(ctx context.Context, sv, shown *stackfile.PlannedService, 
 	if err := s.inst.SaveState(s.state); err != nil {
 		s.warn(sv.Name, "couldn't save the instance state: "+err.Error(), "")
 	}
-	probe := probeFor(sv, filepath.Join(s.f.Dir, sv.Dir))
+	probe := probeFor(sv, filepath.Join(s.f.Dir, readyDir(sv)))
 	shownProbe := probeFor(shown, "")
 	p.Check = shownProbe.Describe()
 	s.a.progress("started %s (pid %d), waiting for %s", sv.Name, pr.Pid, p.Check)
