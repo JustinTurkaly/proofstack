@@ -39,6 +39,7 @@ var shapes = []struct {
 	{plan.Schema, "param", plan.Param{}},
 	{plan.Schema, "use", plan.Use{}},
 	{plan.Schema, "group", plan.Group{}},
+	{plan.Schema, "requires", plan.Requires{}},
 	{plan.Schema, "request", plan.Request{}},
 	{plan.Schema, "body", plan.Body{}},
 	{plan.Schema, "ui", plan.UI{}},
@@ -153,6 +154,8 @@ func jsonType(t reflect.Type) string {
 		return "string"
 	}
 	switch t.Kind() {
+	case reflect.Interface:
+		return "" // any JSON value, like under_test's "all" or a list
 	case reflect.Pointer:
 		return jsonType(t.Elem())
 	case reflect.Struct, reflect.Map:

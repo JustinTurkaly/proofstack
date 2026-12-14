@@ -1,0 +1,448 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack brings up the environment a plan requires",
+  "ticket": "HONEY-211",
+  "spec": "examples/envstack-ensure/spec.md",
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  },
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "One command brings up what the plan requires",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "http",
+          "name": "Count the notes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 2
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2",
+            "REQ-3"
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "http",
+          "name": "Check the api's status",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/status"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "text",
+              "op": "contains",
+              "value": "db ok, prices mock"
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2",
+            "REQ-3"
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Ensure the same environment again",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack --json ensure --file examples/envstack-ensure/stack/envstack.yaml --requires '{\"stack\":\"notes\",\"under_test\":[\"api\"],\"dataset\":\"two\"}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.started",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.why",
+              "value": "already up in this shape"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.data",
+              "value": "reset"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dataset",
+              "value": "two"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.vars.api_url",
+              "value": "http://127.0.0.1:"
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2",
+            "REQ-3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A scenario that needs other data gets it loaded first",
+      "covers": [
+        "REQ-6"
+      ],
+      "requires": {
+        "dataset": "five"
+      },
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "http",
+          "name": "Count the notes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 5
+            }
+          ],
+          "covers": [
+            "REQ-6"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A scenario that runs prices for real gets its own environment",
+      "covers": [
+        "REQ-6"
+      ],
+      "requires": {
+        "modes": {
+          "prices": "real"
+        }
+      },
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "http",
+          "name": "Check the api's status",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/status"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "text",
+              "op": "contains",
+              "value": "db ok, prices real"
+            }
+          ],
+          "covers": [
+            "REQ-6"
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "http",
+          "name": "Count the notes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 2
+            }
+          ],
+          "covers": [
+            "REQ-6"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "Without envstack the run goes on as before",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Run a plan with no envstack on PATH",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "ps=$(command -v proofstack); es=$(dirname \"$(command -v envstack)\"); p=$(printf %s \"$PATH\" | tr : '\\n' | grep -vx \"$es\" | paste -sd: -); rm -rf /tmp/envstack-ensure-none && cp -r examples/envstack-ensure/fixtures/no-envstack /tmp/envstack-ensure-none && out=$(PATH=\"$p\" \"$ps\" --json run /tmp/envstack-ensure-none 2>/tmp/envstack-ensure-none.err); code=$?; n=$(grep -c 'on PATH, so the tests run against what is up now' /tmp/envstack-ensure-none.err); printf %s \"$out\" | jq --argjson code \"$code\" --argjson notes \"$n\" '{status, summary, code: $code, notes: $notes}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.summary.passed",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.code",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.notes",
+              "value": 1
+            }
+          ],
+          "covers": [
+            "REQ-4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "An environment that isn't healthy stops the run before its first step",
+      "covers": [
+        "REQ-5",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Run a plan whose prices mock is missing",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/envstack-ensure-bad /tmp/envstack-ensure-ran && cp -r examples/envstack-ensure/fixtures/unhealthy /tmp/envstack-ensure-bad && proofstack --json run --stack examples/envstack-ensure/stack/broken.yaml --instance broken /tmp/envstack-ensure-bad; code=$?; test -e /tmp/envstack-ensure-ran || echo no step ran >&2; exit $code"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "not_run"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.unhealthy[0]",
+              "value": "prices (failed)"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "isn't healthy"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "envstack health --instance broken"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.report.healthy",
+              "value": false
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "no step ran"
+            }
+          ],
+          "covers": [
+            "REQ-5",
+            "REQ-6"
+          ]
+        },
+        {
+          "id": "SC-5.2",
+          "kind": "cli",
+          "name": "Take the broken instance down",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack down --file examples/envstack-ensure/stack/broken.yaml --instance broken"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ],
+          "covers": [
+            "REQ-5",
+            "REQ-6"
+          ]
+        },
+        {
+          "id": "SC-5.3",
+          "kind": "cli",
+          "name": "Run three scenarios that need two environments",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/envstack-ensure-groups && cp -r examples/envstack-ensure/fixtures/groups /tmp/envstack-ensure-groups && proofstack --json run --stack examples/envstack-ensure/stack/envstack.yaml /tmp/envstack-ensure-groups && jq -r '[.scenarios[].id] | join(\" \")' /tmp/envstack-ensure-groups/.proofstack/run.json >&2"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.environment",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "count",
+              "path": "$.environment[0].scenarios",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[0].scenarios[1]",
+              "value": "G-3"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[1].scenarios[0]",
+              "value": "G-2"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.environment[1].data",
+              "value": "loaded"
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "G-1 G-2 G-3"
+            }
+          ],
+          "covers": [
+            "REQ-5",
+            "REQ-6"
+          ]
+        }
+      ]
+    }
+  ]
+}

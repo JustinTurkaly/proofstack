@@ -84,6 +84,7 @@ func readPlan(dir string) (*plan.Plan, assertLines, error) {
 		}
 		p.Scenarios = append(p.Scenarios, sc)
 	}
+	m.ApplyRequires(p)
 	return p, lines, nil
 }
 

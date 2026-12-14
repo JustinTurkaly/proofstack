@@ -1,0 +1,27 @@
+{
+  "title": "Envstack brings up the environment a plan requires",
+  "ticket": "HONEY-211",
+  "spec": "examples/envstack-ensure/spec.md",
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  },
+  "scenario_requires": {
+    "SC-2": {
+      "dataset": "five"
+    },
+    "SC-3": {
+      "modes": {
+        "prices": "real"
+      }
+    }
+  }
+}

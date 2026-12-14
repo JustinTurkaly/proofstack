@@ -27,6 +27,9 @@
         "$ref": "#/$defs/var"
       }
     },
+    "requires": {
+      "$ref": "#/$defs/requires"
+    },
     "blocks": {
       "type": "array",
       "description": "Named setup steps that scenarios share. Expanded into each scenario that uses one when the tests are written.",
@@ -139,6 +142,10 @@
           "items": {
             "$ref": "#/$defs/use"
           }
+        },
+        "requires": {
+          "$ref": "#/$defs/requires",
+          "description": "Changes to the plan's environment for this scenario: modes laid over the plan's, a dataset in place of the plan's."
         },
         "steps": {
           "type": "array",
@@ -944,6 +951,72 @@
         "title",
         "steps"
       ]
+    },
+    "requires": {
+      "type": "object",
+      "properties": {
+        "under_test": {
+          "anyOf": [
+            {
+              "const": "all"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]*$",
+                "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+              },
+              "minItems": 1
+            }
+          ],
+          "x-anyof-message": "is not all or a list of service names",
+          "x-anyof-fix": "use all, or a list like [console]"
+        },
+        "modes": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+          },
+          "additionalProperties": {
+            "enum": [
+              "real",
+              "mock",
+              "stub"
+            ]
+          }
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+        },
+        "surfaces": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "x-fix": "use lower case letters, digits, - and _, starting with a letter"
+          },
+          "minItems": 1,
+          "description": "The surfaces to check. By default, every surface whose url points only at parts that run real."
+        },
+        "stack": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The stack's name, as a check that a plan meets the stack it was written for."
+        },
+        "profile": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "x-fix": "use lower case letters, digits, - and _, starting with a letter",
+          "description": "A profile in the stack file to start from; the other fields here change it."
+        }
+      },
+      "additionalProperties": false,
+      "description": "The environment the plan runs in, for Envstack to bring up before the first step: the services under test, modes that differ from the stack's defaults, the dataset and the surfaces to check."
     }
   }
 }

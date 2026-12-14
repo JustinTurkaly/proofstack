@@ -1,0 +1,20 @@
+{
+  "title": "Three scenarios in two environments",
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  },
+  "scenario_requires": {
+    "G-2": {
+      "dataset": "five"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+# One note.
+note:
+  description: A note with a numbered title.
+  store: db.notes.notes
+  fields:
+    id: { uuid: true }
+    title: "note ${seq}"

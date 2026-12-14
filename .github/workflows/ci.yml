@@ -532,6 +532,32 @@ jobs:
         if: always()
         run: envstack down --file examples/envstack-infer/stack/envstack.yaml || true
 
+      # The plan names what it needs in a requires block, and proofstack
+      # run brings it up through envstack ensure: one command, from cold.
+      - name: Proofstack asks Envstack for the environment a plan requires, tested by Proofstack (HONEY-211)
+        run: |
+          d=examples/envstack-ensure
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-ensure "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-ensure
+          for f in no-envstack unhealthy groups; do
+            proofstack emit --to curl -o "/tmp/envstack-ensure-$f" "$d/fixtures/$f.json"
+            diff -ru --exclude=.proofstack "$d/fixtures/$f" "/tmp/envstack-ensure-$f"
+          done
+          docker compose -f "$d/stack/compose.yaml" pull --quiet
+          PROOFSTACK_TIMEOUT=300 proofstack run --stack "$d/stack/envstack.yaml" -o out/run-envstack-ensure.json --html out/evidence-envstack-ensure.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-ensure.json
+          test "$(jq -r .status out/run-envstack-ensure.json)" = passed
+          proofstack plan -o out/plan-envstack-ensure.html "$d/curl"
+
+      - name: Take the notes stack down
+        if: always()
+        run: |
+          envstack down --file examples/envstack-ensure/stack/envstack.yaml || true
+          envstack down --file examples/envstack-ensure/stack/broken.yaml --instance broken || true
+
       # The Hurl installed above is moved aside, so the plan runs on a
       # machine with no Hurl and exec has to bring the pinned one.
       - name: Envstack hands a healthy stack to Proofstack with pinned Hurl, tested by Proofstack (HONEY-200)

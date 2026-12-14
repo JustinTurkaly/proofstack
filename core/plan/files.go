@@ -24,13 +24,25 @@ type Meta struct {
 	Target *Target `json:"target,omitempty"`
 	Vars   []Var   `json:"vars,omitempty"`
 	Groups []Group `json:"groups,omitempty"` // steps that came from setup blocks
-	Status string  `json:"status,omitempty"`
-	Note   string  `json:"note,omitempty"`
+	// Requires is the plan's environment, and ScenarioRequires each
+	// scenario's changes to it, by scenario id.
+	Requires         *Requires            `json:"requires,omitempty"`
+	ScenarioRequires map[string]*Requires `json:"scenario_requires,omitempty"`
+	Status           string               `json:"status,omitempty"`
+	Note             string               `json:"note,omitempty"`
 }
 
 // MetaOf is the proofstack.json for a plan. Secret values never go into it.
 func MetaOf(p *Plan) Meta {
-	m := Meta{Title: p.Title, Ticket: p.Ticket, Spec: p.Spec, Target: p.Target, Groups: p.Groups}
+	m := Meta{Title: p.Title, Ticket: p.Ticket, Spec: p.Spec, Target: p.Target, Groups: p.Groups, Requires: p.Requires}
+	for _, sc := range p.Scenarios {
+		if sc.Requires != nil {
+			if m.ScenarioRequires == nil {
+				m.ScenarioRequires = map[string]*Requires{}
+			}
+			m.ScenarioRequires[sc.ID] = sc.Requires
+		}
+	}
 	for _, v := range p.Vars {
 		if v.Secret {
 			v.Value = ""
@@ -38,6 +50,17 @@ func MetaOf(p *Plan) Meta {
 		m.Vars = append(m.Vars, v)
 	}
 	return m
+}
+
+// ApplyRequires puts the requires blocks from proofstack.json back on a
+// plan read from a folder, once its scenarios are read.
+func (m Meta) ApplyRequires(p *Plan) {
+	p.Requires = m.Requires
+	for i := range p.Scenarios {
+		if r := m.ScenarioRequires[p.Scenarios[i].ID]; r != nil {
+			p.Scenarios[i].Requires = r
+		}
+	}
 }
 
 // ReadMeta reads proofstack.json, or the older plan.json, if either is there.
