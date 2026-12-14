@@ -225,3 +225,54 @@ func TestIndexLinksAndStatusClass(t *testing.T) {
 		t.Error("a plan's status became a class")
 	}
 }
+
+// gif is the smallest GIF there is: one transparent pixel.
+var gif = []byte("GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
+
+// HONEY-179: a recording publishes beside the run's evidence page, at a
+// version path and at walkthrough.gif, and the ticket's index lists it.
+func TestPublishRecording(t *testing.T) {
+	src, site := t.TempDir(), t.TempDir()
+	ev := page(t, src, "ev.html", render.Meta{Page: KindEvidence, Title: "Run", Ticket: "DEMO-1", When: "2026-12-01T10:00:00Z"})
+	rec, err := Recording(filepath.Join(src, "walkthrough.gif"), gif, "Walkthrough of Run", ev.Meta.When)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Publish(site, "DEMO-1", []Page{ev, rec}, time.Date(2026, 12, 1, 11, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r[1].Kind != KindRecording || !strings.HasPrefix(r[1].Path, "DEMO-1/recording-") || !strings.HasSuffix(r[1].Path, ".gif") ||
+		r[1].Latest != "DEMO-1/walkthrough.gif" {
+		t.Fatalf("recording went to %+v", r[1])
+	}
+	for _, p := range []string{r[1].Path, r[1].Latest} {
+		if b, err := os.ReadFile(filepath.Join(site, filepath.FromSlash(p))); err != nil || string(b) != string(gif) {
+			t.Errorf("%s does not hold the GIF (%v)", p, err)
+		}
+	}
+	idx, _ := os.ReadFile(filepath.Join(site, "DEMO-1", "index.html"))
+	if !strings.Contains(string(idx), `href="walkthrough.gif"`) || !strings.Contains(string(idx), "Walkthrough of Run") {
+		t.Error("the ticket index does not list the recording")
+	}
+	// The manifest, recording and all, reads back.
+	if _, err := Publish(site, "DEMO-1", []Page{rec}, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("publishing again: %v", err)
+	}
+}
+
+func TestRecordingIsCheckedBeforePublishing(t *testing.T) {
+	for name, c := range map[string]struct {
+		file string
+		data []byte
+	}{
+		"not a recording": {"notes.txt", gif},
+		"not a GIF":       {"walkthrough.gif", []byte("<html>not a picture</html>")},
+		"not an MP4":      {"walkthrough.mp4", gif},
+		"too big":         {"walkthrough.gif", append(append([]byte{}, gif...), make([]byte, maxRecording)...)},
+	} {
+		if _, err := Recording(c.file, c.data, "x", ""); err == nil {
+			t.Errorf("%s: published", name)
+		}
+	}
+}

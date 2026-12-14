@@ -256,6 +256,9 @@ jobs:
         working-directory: adapters/playwright
         run: npx playwright install --with-deps chromium
 
+      - name: Install ffmpeg, for recorded walkthroughs
+        run: sudo apt-get install -y -qq ffmpeg
+
       - name: Put the adapter on PATH
         run: echo "$PWD/adapters/playwright/bin" >> "$GITHUB_PATH"
 
@@ -299,6 +302,22 @@ jobs:
           test "$(jq -r '.scenarios[0].steps[3].expects[0].actual' out/run-failing.json)" = "Hello Ada (Large)"
           grep -q 'data:image/png;base64,' out/evidence-failing.html
           grep -q 'Click the text &#34;Reset&#34;' out/evidence-failing.html
+
+      - name: Record walkthroughs as a GIF, an MP4 and screenshots
+        run: |
+          # The broken copy, so the walkthrough stops on a failed step.
+          code=0
+          proofstack run -o out/run-recorded.json --html out/evidence-recorded.html --record gif /tmp/broken || code=$?
+          test "$code" = 1
+          proofstack validate out/run-recorded.json
+          jq -e '.recordings[0] | .kind == "evidence" and .format == "gif" and .path == ".proofstack/recordings/walkthrough.gif" and .bytes > 0 and .frames > 3' out/run-recorded.json
+          test "$(head -c 6 /tmp/broken/.proofstack/recordings/walkthrough.gif)" = GIF89a
+          grep -q 'data:image/gif;base64,' out/evidence-recorded.html
+          cp /tmp/broken/.proofstack/recordings/walkthrough.gif out/walkthrough-failing.gif
+          proofstack run -o out/run-mp4.json --record mp4 examples/order-form/playwright
+          jq -e '.recordings[0].format == "mp4" and .recordings[0].bytes > 0' out/run-mp4.json
+          proofstack run -o out/run-png.json --record png examples/order-form/playwright
+          test -s examples/order-form/playwright/.proofstack/recordings/walkthrough/001.png
 
       - name: Render the plan page
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

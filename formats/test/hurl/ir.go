@@ -87,9 +87,10 @@ func readPlan(dir string) (*plan.Plan, assertLines, error) {
 var reMetaLine = regexp.MustCompile(`^#\s*@(scenario|step)\s+(\S+)(.*)$`)
 
 type idMeta struct {
-	line   int // 0-based line of the @ comment
-	id     string
-	covers []string
+	line     int // 0-based line of the @ comment
+	id       string
+	covers   []string
+	critical bool
 }
 
 func parseMetaLine(l string, i int) (kind string, m idMeta, ok bool) {
@@ -101,6 +102,8 @@ func parseMetaLine(l string, i int) (kind string, m idMeta, ok bool) {
 	for _, f := range strings.Fields(mm[3]) {
 		if v, ok := strings.CutPrefix(f, "covers="); ok && v != "" {
 			m.covers = strings.Split(v, ",")
+		} else if f == "critical" {
+			m.critical = true
 		}
 	}
 	return mm[1], m, true
@@ -135,7 +138,7 @@ func readScenario(file, text string, n int, lines assertLines) plan.Scenario {
 		sc.Title = titleFromFile(file)
 	}
 	if scMeta != nil {
-		sc.ID, sc.Covers = scMeta.id, scMeta.covers
+		sc.ID, sc.Covers, sc.Critical = scMeta.id, scMeta.covers, scMeta.critical
 	}
 	sc.Steps = []plan.Step{}
 	for k, st := range parsed.Steps {
@@ -145,7 +148,7 @@ func readScenario(file, text string, n int, lines assertLines) plan.Scenario {
 		// The @step comment closest above this request names it.
 		for _, m := range stepMetas {
 			if m.line+1 < st.Line && (k == 0 || m.line+1 > parsed.Steps[k-1].Line) {
-				step.ID, step.Covers = m.id, m.covers
+				step.ID, step.Covers, step.Critical = m.id, m.covers, m.critical
 			}
 		}
 		lines[step.ID] = expectLines

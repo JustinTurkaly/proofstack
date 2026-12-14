@@ -26,6 +26,8 @@ proofstack plan -o plan.html examples/order-form/playwright
 
 `run` exits 3 with the install command if Chromium is missing.
 
+The adapter also films recorded walkthroughs. `proofstack run --record gif` (or `mp4`, or `png` for screenshots) hands it the evidence page and a storyboard; it plays the storyboard in Chromium at 1280x800 and returns the screenshots, which Proofstack turns into the recording with ffmpeg. This works for any test folder, Hurl and curl included, as long as this adapter is on PATH.
+
 ## What it writes
 
 One `NNN-id.spec.ts` per scenario, a `proofstack.ts` runtime beside them, and `playwright-plan.json` with the plan's title, ticket and variables (secret values left out). Each plan step is one `test.step`, named `ID: name`, so results map back to steps:

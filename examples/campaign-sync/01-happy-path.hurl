@@ -37,7 +37,7 @@ external_id: jsonpath "$.external_id"
 [Asserts]
 jsonpath "$.state" == "COMPLETED"
 
-# @step SC-1.3
+# @step SC-1.3 critical
 # Check the campaign on the partner side
 GET {{base_url}}/v1/partner-campaigns/{{external_id}}
 Authorization: Bearer {{api_token}}

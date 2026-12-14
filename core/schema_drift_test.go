@@ -55,6 +55,7 @@ var shapes = []struct {
 	{run.Schema, "response", run.Response{}},
 	{run.Schema, "pair", run.Pair{}},
 	{run.Schema, "attachment", run.Attachment{}},
+	{run.Schema, "recording", run.Recording{}},
 }
 
 // TestSchemasMatchGoTypes fails when a Go type and its JSON Schema drift

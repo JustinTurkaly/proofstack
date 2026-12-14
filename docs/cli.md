@@ -49,6 +49,14 @@ go run ./cmd/proofstack emit -o out plan.json
 # --html also writes the evidence page
 go run ./cmd/proofstack run --html evidence.html examples/campaign-sync
 
+# --record also films a walkthrough of the evidence page: it scrolls through
+# every scenario and opens the key steps (failed ones, steps marked critical,
+# or else each scenario's first step), then saves it beside the run as
+# .proofstack/recordings/walkthrough.gif and puts it in the evidence page.
+# gif, mp4 or png (a folder of screenshots); needs the Playwright adapter on
+# PATH, and ffmpeg for gif and mp4. --record-max-mb (default 5) caps the size.
+go run ./cmd/proofstack run --record gif examples/campaign-sync
+
 # or write the evidence page later from a saved run
 # (--plan adds the request each step sent)
 go run ./cmd/proofstack evidence --plan examples/campaign-sync examples/campaign-sync/.proofstack/run.json
@@ -68,7 +76,8 @@ go run ./cmd/proofstack coverage --run examples/campaign-sync/.proofstack/run.js
 go run ./cmd/proofstack conformance --format curl
 
 # copy the pages into a static site folder, with a stable link for each and an index per ticket
-go run ./cmd/proofstack publish --site site plan.html evidence.html
+# (a recording from run --record publishes beside them, at walkthrough.gif)
+go run ./cmd/proofstack publish --site site plan.html evidence.html examples/campaign-sync/.proofstack/recordings/walkthrough.gif
 ```
 
 The evidence page is one HTML file with no scripts and nothing loaded from elsewhere, so it can be attached anywhere. It opens with every failing step, each linked, then shows each scenario with a mark on every step. A failed check reads "expected … Got …" beside the response that came back, a skipped step names the step that stopped it, and secret values show as `••••`.
@@ -143,12 +152,12 @@ POST {{base_url}}/v1/campaign-syncs
 - The first comment block in a file is the scenario title, and an optional summary after a blank `#`.
 - The comment right above a request is the step's name.
 - `proofstack.json` next to the files sets the page title, ticket, status and a note, and lists the variables (`plan.json` still works).
-- `# @scenario SC-1 covers=REQ-1` and `# @step SC-1.1 covers=REQ-1` lines set ids and the requirements a scenario or step covers. `proofstack emit` writes them; without them, ids are numbered.
+- `# @scenario SC-1 covers=REQ-1` and `# @step SC-1.1 covers=REQ-1` lines set ids and the requirements a scenario or step covers. `proofstack emit` writes them; without them, ids are numbered. Ending the line with `critical` marks a scenario or step that a recorded walkthrough (`run --record`) stops on and opens.
 - `vars.env` (or `.env.test`) holds `name=value` lines passed to Hurl. `base_url` is shown in the header.
 
 ### Sharing the pages
 
-`proofstack publish` copies plan and evidence pages into a folder of plain files that any static host can serve. Each ticket gets its own folder. Every page version keeps its own file (`DEMO-142/plan-856b57211481.html`), and the newest plan and evidence are also copied to links that never change (`DEMO-142/plan.html`, `DEMO-142/evidence.html`), which is what goes on the ticket, the PR or the Slack thread. Each ticket folder has an index page listing its plans and runs, newest first, and the site has an index of tickets. Publishing the same page again changes nothing.
+`proofstack publish` copies plan and evidence pages into a folder of plain files that any static host can serve. Each ticket gets its own folder. Every page version keeps its own file (`DEMO-142/plan-856b57211481.html`), and the newest plan and evidence are also copied to links that never change (`DEMO-142/plan.html`, `DEMO-142/evidence.html`), which is what goes on the ticket, the PR or the Slack thread. Each ticket folder has an index page listing its plans and runs, newest first, and the site has an index of tickets. Publishing the same page again changes nothing. A recorded walkthrough (a `.gif` or `.mp4` from `run --record`, up to 25 MB) publishes the same way, listed beside the run it shows, with the newest at `DEMO-142/walkthrough.gif`.
 
 The ticket comes from the pages themselves (or `--ticket KEY`). With `--base-url` or `PROOFSTACK_SITE_URL`, the command prints full links. [docs/publishing.md](publishing.md) covers hosting, including the GitHub Pages and Cloudflare Pages workflows in this repo.
 

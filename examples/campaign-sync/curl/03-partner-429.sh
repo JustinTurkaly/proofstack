@@ -32,7 +32,7 @@ step_2() {
 }
 
 # step: SC-3.3 Wait for it to complete after the retries
-# plan: {"id":"SC-3.3","kind":"http","name":"Wait for it to complete after the retries","request":{"method":"GET","url":"{{base_url}}/v1/campaign-syncs/{{job_id}}","headers":[{"name":"Authorization","value":"Bearer {{api_token}}"}]},"expect":[{"subject":"status","op":"equals","value":200},{"subject":"json","path":"$.state","op":"equals","value":"COMPLETED"},{"subject":"json","path":"$.partner_attempts","op":"equals","value":3}],"retry":{"count":10,"interval_ms":500}}
+# plan: {"id":"SC-3.3","kind":"http","name":"Wait for it to complete after the retries","critical":true,"request":{"method":"GET","url":"{{base_url}}/v1/campaign-syncs/{{job_id}}","headers":[{"name":"Authorization","value":"Bearer {{api_token}}"}]},"expect":[{"subject":"status","op":"equals","value":200},{"subject":"json","path":"$.state","op":"equals","value":"COMPLETED"},{"subject":"json","path":"$.partner_attempts","op":"equals","value":3}],"retry":{"count":10,"interval_ms":500}}
 step_3() {
 	ps_request 'GET' '{{base_url}}/v1/campaign-syncs/{{job_id}}' \
 		--header 'Authorization: Bearer {{api_token}}'

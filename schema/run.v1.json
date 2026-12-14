@@ -46,6 +46,13 @@
       "items": {
         "$ref": "#/$defs/scenario"
       }
+    },
+    "recordings": {
+      "type": "array",
+      "description": "Walkthroughs of the run (run --record).",
+      "items": {
+        "$ref": "#/$defs/recording"
+      }
     }
   },
   "additionalProperties": false,
@@ -319,6 +326,52 @@
       "required": [
         "name",
         "path"
+      ]
+    },
+    "recording": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "evidence",
+            "ui"
+          ]
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "gif",
+            "mp4",
+            "png"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "format"
       ]
     }
   }

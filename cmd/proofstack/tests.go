@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -260,9 +261,17 @@ func (a *app) run(args []string) error {
 	vars := fs.String("vars", "", "variables file (default: vars.env in the folder)")
 	commit := fs.String("commit", "", "commit under test, saved with the run")
 	htmlOut := fs.String("html", "", "also write the evidence page to this file")
+	recordAs := fs.String("record", "", "film a walkthrough of the evidence page as gif, mp4 or png (screenshots)")
+	recordMB := fs.Int("record-max-mb", 5, "largest recording to keep, in MB; a bigger one is made smaller or dropped")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
+	}
+	if err := checkRecordFormat(*recordAs); err != nil {
+		return err
+	}
+	if *recordMB <= 0 {
+		return badInput("give --record-max-mb a whole number above 0", "--record-max-mb is %d", *recordMB)
 	}
 	var res *folderRun
 	var dir string
@@ -278,6 +287,9 @@ func (a *app) run(args []string) error {
 		}
 		mask.Errors(r)
 		res = &folderRun{report: r}
+		if *recordAs != "" {
+			return badInput("record a run of a test folder, not a JUnit report", "--record needs a test folder")
+		}
 		if *out == "" {
 			*out = filepath.Join(filepath.Dir(pos[0]), ".proofstack", "run.json")
 		}
@@ -292,7 +304,29 @@ func (a *app) run(args []string) error {
 			return err
 		}
 	}
-	b, err := json.MarshalIndent(res.report, "", "  ")
+	r := res.report
+	if *recordAs != "" && *htmlOut == "" {
+		*htmlOut = filepath.Join(dir, ".proofstack", "evidence.html")
+	}
+	var gaps []string
+	if *htmlOut != "" && dir != "" {
+		if gaps, err = gapsFor(dir, res.plan); err != nil {
+			// Still write the page, but don't let a missing gaps box read as full coverage.
+			fmt.Fprintf(a.log, "proofstack: could not check coverage for the evidence page: %v\n", err)
+		}
+	}
+	// The recording films the evidence page, then goes into it and the run.
+	var recErr error
+	if *recordAs != "" {
+		recErr = writeEvidence(*htmlOut, r, res.plan, gaps, dir)
+		if recErr == nil {
+			recErr = recordWalkthrough(context.Background(), dir, *htmlOut, *recordAs, int64(*recordMB)<<20, r, res.plan)
+		}
+		if recErr != nil {
+			fmt.Fprintf(a.log, "proofstack: could not record the walkthrough: %v\n", recErr)
+		}
+	}
+	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -302,18 +336,12 @@ func (a *app) run(args []string) error {
 	if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	r := res.report
 	failing := failingSteps(r)
 	doc := map[string]any{"status": r.Status, "summary": r.Summary, "file": *out, "failing": failing}
+	if len(r.Recordings) > 0 {
+		doc["recordings"] = r.Recordings
+	}
 	if *htmlOut != "" {
-		var gaps []string
-		if dir != "" {
-			gaps, err = gapsFor(dir, res.plan)
-		}
-		if err != nil {
-			// Still write the page, but don't let a missing gaps box read as full coverage.
-			fmt.Fprintf(a.log, "proofstack: could not check coverage for the evidence page: %v\n", err)
-		}
 		if err := writeEvidence(*htmlOut, r, res.plan, gaps, dir); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
 			fmt.Fprintf(a.log, "proofstack: could not write the evidence page: %v\n", err)
@@ -327,6 +355,9 @@ func (a *app) run(args []string) error {
 			r.Status, r.Summary.Passed, r.Summary.Failed, r.Summary.Skipped, r.Summary.Errored, *out)
 		if *htmlOut != "" {
 			fmt.Fprintf(w, "Wrote the evidence page to %s\n", *htmlOut)
+		}
+		for _, rec := range r.Recordings {
+			fmt.Fprintln(w, describeRecording(rec))
 		}
 		for _, f := range failing {
 			fmt.Fprintf(w, "  %s %s %s\n", f.Status, f.ID, f.Name)
@@ -347,7 +378,9 @@ func (a *app) run(args []string) error {
 	if r.Status != run.Passed {
 		return done(1)
 	}
-	return nil
+	// A run that passed but couldn't be recorded is still a failed command:
+	// whoever asked for the recording is waiting for it.
+	return recErr
 }
 
 // planPage renders the plan page, with the coverage gaps against the

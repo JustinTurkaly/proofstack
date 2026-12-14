@@ -29,6 +29,34 @@ type Report struct {
 	Status     string     `json:"status"`
 	Summary    Summary    `json:"summary"`
 	Scenarios  []Scenario `json:"scenarios"`
+	// Recordings are walkthroughs of the run, kept beside it (run --record).
+	Recordings []Recording `json:"recordings,omitempty"`
+}
+
+// Kinds of recording.
+const (
+	// RecordEvidence walks through the evidence page: the calls, their
+	// responses and what they created. Any run can have one.
+	RecordEvidence = "evidence"
+	// RecordUI shows the product's own screens as the browser steps ran.
+	RecordUI = "ui"
+)
+
+// Recording is one walkthrough of a run: a GIF, an MP4, or a folder of
+// numbered screenshots (format png).
+type Recording struct {
+	Kind string `json:"kind"`
+	// Scenario is the scenario it shows; empty when it shows the whole run.
+	Scenario string `json:"scenario,omitempty"`
+	Format   string `json:"format"`
+	// Path is relative to the test folder. It is empty when the recording
+	// was dropped, and Note says why.
+	Path       string `json:"path,omitempty"`
+	Bytes      int64  `json:"bytes,omitempty"`
+	DurationMs int64  `json:"duration_ms,omitempty"`
+	Frames     int    `json:"frames,omitempty"`
+	// Note says when the recording was shortened or dropped, in words.
+	Note string `json:"note,omitempty"`
 }
 
 // PlanRef names the plan that ran.
