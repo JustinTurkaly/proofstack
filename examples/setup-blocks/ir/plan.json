@@ -1,0 +1,286 @@
+{
+ "schema": "proofstack.plan/v1",
+ "title": "Shared setup steps for plans",
+ "ticket": "HONEY-184",
+ "spec": "examples/setup-blocks/spec.md",
+ "blocks": [
+  {
+   "id": "fixture",
+   "title": "Write a fixture's tests",
+   "params": [
+    {
+     "name": "name"
+    }
+   ],
+   "steps": [
+    {
+     "id": "emit",
+     "kind": "cli",
+     "name": "Write the {{param.name}} fixture's tests as curl scripts",
+     "cli": {
+      "command": "sh",
+      "args": [
+       "-c",
+       "out=${PROOFSTACK_SETUP_BLOCKS_OUT:-/tmp/proofstack-setup-blocks}/{{param.name}}; rm -rf \"$out\" && proofstack --json emit --to curl -o \"$out\" examples/setup-blocks/fixtures/{{param.name}}.json | jq -c \"{gaps}\""
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "json",
+       "path": "$.gaps",
+       "op": "equals",
+       "value": []
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "scenarios": [
+  {
+   "id": "SC-1",
+   "title": "Two scenarios share a block, and the files run alone",
+   "covers": [
+    "REQ-1",
+    "REQ-5"
+   ],
+   "setup": [
+    {
+     "block": "fixture",
+     "args": [
+      {
+       "name": "name",
+       "value": "workspace"
+      }
+     ]
+    }
+   ],
+   "steps": [
+    {
+     "id": "SC-1.1",
+     "kind": "cli",
+     "name": "Run each emitted script with bash alone",
+     "cli": {
+      "command": "examples/setup-blocks/check.sh",
+      "args": [
+       "alone"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "setup-blocks alone: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-2",
+   "title": "Setup runs first, and the scenario reads what it saved",
+   "covers": [
+    "REQ-2"
+   ],
+   "setup": [
+    {
+     "block": "fixture",
+     "args": [
+      {
+       "name": "name",
+       "value": "workspace"
+      }
+     ]
+    }
+   ],
+   "steps": [
+    {
+     "id": "SC-2.1",
+     "kind": "cli",
+     "name": "Run the workspace tests",
+     "cli": {
+      "command": "examples/setup-blocks/check.sh",
+      "args": [
+       "captures"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "setup-blocks captures: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-3",
+   "title": "Params reach the block and the block inside it",
+   "covers": [
+    "REQ-3",
+    "REQ-4"
+   ],
+   "setup": [
+    {
+     "block": "fixture",
+     "args": [
+      {
+       "name": "name",
+       "value": "workspace"
+      }
+     ]
+    }
+   ],
+   "steps": [
+    {
+     "id": "SC-3.1",
+     "kind": "cli",
+     "name": "Read the params in the emitted files",
+     "cli": {
+      "command": "examples/setup-blocks/check.sh",
+      "args": [
+       "params"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "setup-blocks params: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-4",
+   "title": "The evidence page groups setup steps",
+   "covers": [
+    "REQ-6",
+    "REQ-7",
+    "REQ-8"
+   ],
+   "setup": [
+    {
+     "block": "fixture",
+     "args": [
+      {
+       "name": "name",
+       "value": "workspace"
+      }
+     ]
+    },
+    {
+     "block": "fixture",
+     "args": [
+      {
+       "name": "name",
+       "value": "broken-setup"
+      }
+     ]
+    }
+   ],
+   "steps": [
+    {
+     "id": "SC-4.1",
+     "kind": "cli",
+     "name": "Render pages for a passing and a failing setup",
+     "cli": {
+      "command": "examples/setup-blocks/check.sh",
+      "args": [
+       "evidence"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "setup-blocks evidence: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-5",
+   "title": "Lint finds a missing block and a block that runs itself",
+   "covers": [
+    "REQ-9"
+   ],
+   "steps": [
+    {
+     "id": "SC-5.1",
+     "kind": "cli",
+     "name": "Lint a plan with a missing block",
+     "cli": {
+      "command": "examples/setup-blocks/check.sh",
+      "args": [
+       "lint-missing"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "setup-blocks lint-missing: ok"
+      }
+     ]
+    },
+    {
+     "id": "SC-5.2",
+     "kind": "cli",
+     "name": "Lint a plan whose block runs itself",
+     "cli": {
+      "command": "examples/setup-blocks/check.sh",
+      "args": [
+       "lint-self"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "setup-blocks lint-self: ok"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

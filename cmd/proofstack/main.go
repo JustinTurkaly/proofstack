@@ -16,7 +16,7 @@
 //	proofstack conformance --format NAME                hold a test format to the kitchen-sink suite
 //	proofstack validate FILE...                         check Spec, Plan or Run IR files against their schemas
 //	proofstack schema NAME                              print a schema: spec, plan or run
-//	proofstack lint [--to FORMAT] DIR                   check ids, secrets in files and what a format can run
+//	proofstack lint [--to FORMAT] DIR|PLAN.json         check ids, secrets in files and what a format can run
 //	proofstack guide                                    a short how-to for agents
 //	proofstack mcp                                      serve the commands as MCP tools over stdio
 //
@@ -75,8 +75,9 @@ Tests:
   evidence [-o FILE] [--plan DIR] RUN.json
                                         write the evidence page for a saved run
   serve [-addr 127.0.0.1:8088] DIR      browse the plan and run single steps
-  lint [--to FORMAT] DIR                check for missing or repeated ids, secrets written in files, and steps
-                                        a format can't run; exits 1 on errors
+  lint [--to FORMAT] DIR|PLAN.json     check for missing or repeated ids, secrets written in files, and steps
+                                        a format can't run; for a Plan IR file, its shape and setup blocks,
+                                        by line; exits 1 on errors
   formats                               list spec and test formats, built in and plugins on PATH
   conformance --format NAME [--keep DIR]
                                         hold a test format to the kitchen-sink suite; exits 1 on a problem

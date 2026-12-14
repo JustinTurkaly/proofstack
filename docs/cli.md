@@ -207,6 +207,32 @@ A `sql` step checks what an API call wrote. In Plan IR:
 - `row_count`, `row` (the row that `"row"` numbers from 0, as an object, or one cell of it with `"column"`) and `column` (every value in that column, as a list) can be checked and captured.
 - Works with Hurl and curl folders today; `proofstack run` runs the queries between their steps. Postgres only for now.
 
+### Shared setup steps
+
+When scenarios start the same way, write the setup once as a block and list it under each scenario's `setup`. In Plan IR:
+
+```json
+"blocks": [
+  {"id": "advertiser", "title": "An advertiser", "params": [{"name": "name"}],
+   "steps": [{"id": "make", "kind": "http", "name": "Make {{param.name}}",
+     "request": {"method": "POST", "url": "/advertisers", "body": {"json": {"name": "{{param.name}}"}}},
+     "capture": [{"name": "advertiser_id", "subject": "json", "path": "$.id"}]}]},
+  {"id": "campaign", "title": "A live campaign", "params": [{"name": "owner"}, {"name": "budget", "default": "100"}],
+   "setup": [{"block": "advertiser", "args": [{"name": "name", "value": "{{param.owner}}"}]}],
+   "steps": [{"id": "draft", "kind": "http", "name": "Draft a campaign", "request": {"method": "POST", "url": "/campaigns?budget={{param.budget}}"}}]}
+],
+"scenarios": [
+  {"id": "SC-1", "title": "Pause a live campaign", "setup": [{"block": "campaign", "args": [{"name": "owner", "value": "Acme"}]}],
+   "steps": [{"id": "SC-1.1", "kind": "http", "name": "Pause it", "request": {"method": "POST", "url": "/campaigns/{{advertiser_id}}/pause"}}]}
+]
+```
+
+- A block's steps are ordinary steps. `{{param.NAME}}` is filled in wherever it appears; a param with no `default` must be given in `args`. A block can run other blocks first with its own `setup`, and pass its params on.
+- `proofstack emit` writes a block's steps into every scenario that uses it, before the scenario's own steps, so the files run with the back end alone. Each step gets the id `SCENARIO.BLOCK.STEP` (`SC-1.campaign.advertiser.make` above), and a second use of a block in the same place is `BLOCK-2`. Captures keep their names, so the scenario's steps can read them.
+- The evidence page shows each block's steps under its title, closed, and open when one of them failed.
+- `proofstack lint PLAN.json` checks a Plan IR file before its tests are written: a block that isn't there, one that runs itself, and params that are missing or unknown, each with its line. `emit` refuses such a plan too.
+- A scenario's own `wait` can't point at a block's step; put the wait in the block.
+
 ### Sharing the pages
 
 `proofstack publish` copies plan and evidence pages into a folder of plain files that any static host can serve. Each ticket gets its own folder. Every page version keeps its own file (`DEMO-142/plan-856b57211481.html`), and the newest plan and evidence are also copied to links that never change (`DEMO-142/plan.html`, `DEMO-142/evidence.html`), which is what goes on the ticket, the PR or the Slack thread. Each ticket folder has an index page listing its plans and runs, newest first, and the site has an index of tickets. Publishing the same page again changes nothing. A recorded walkthrough (a `.gif` or `.mp4` from `run --record`, up to 25 MB) publishes the same way, listed beside the run it shows, with the newest at `DEMO-142/walkthrough.gif`.

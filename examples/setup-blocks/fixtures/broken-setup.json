@@ -1,0 +1,25 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "A setup block that fails",
+  "blocks": [
+    {
+      "id": "seed",
+      "title": "Seed data",
+      "steps": [
+        {"id": "load", "kind": "cli", "name": "Load the seed data", "cli": {"command": "sh", "args": ["-c", "exit 3"]},
+         "expect": [{"subject": "exit_code", "op": "equals", "value": 0}]}
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Uses the seed data",
+      "setup": [{"block": "seed"}],
+      "steps": [
+        {"id": "SC-1.1", "kind": "cli", "name": "Read the seed data", "cli": {"command": "true"},
+         "expect": [{"subject": "exit_code", "op": "equals", "value": 0}]}
+      ]
+    }
+  ]
+}
