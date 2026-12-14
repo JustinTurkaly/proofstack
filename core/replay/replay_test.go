@@ -33,9 +33,13 @@ func TestRenderMasks(t *testing.T) {
 		{dlv.Variable{Name: "body", Type: "[]uint8", Kind: dlv.KindSlice, Len: 5, Base: 1}, "[]byte (len 5)"},
 		// a named byte slice, told by its items
 		{dlv.Variable{Name: "raw", Type: "encoding/json.RawMessage", Kind: dlv.KindSlice, Len: 3, Base: 1,
-			Children: []dlv.Variable{{Kind: dlv.KindUint8, Value: "115"}, {Kind: dlv.KindUint8, Value: "51"}, {Kind: dlv.KindUint8, Value: "99"}}}, "json.RawMessage (len 3)"},
-		// a field named like a key
+			Children: []dlv.Variable{{Kind: dlv.KindUint8, Type: "uint8", Value: "115"}, {Kind: dlv.KindUint8, Type: "uint8", Value: "51"}, {Kind: dlv.KindUint8, Type: "uint8", Value: "99"}}}, "json.RawMessage (len 3)"},
+		// a slice of a named byte type keeps its values
+		{dlv.Variable{Name: "days", Type: "[]main.Weekday", Kind: dlv.KindSlice, Len: 1, Base: 1,
+			Children: []dlv.Variable{{Kind: dlv.KindUint8, Type: "main.Weekday", Value: "Monday (1)"}}}, "[Monday (1)]"},
+		// signing keys are masked, a cache key isn't
 		{str("signingKey", "k-123456"), run.Masked},
+		{str("cacheKey", "user:42"), `"user:42"`},
 		// a nil interface and a nil slice
 		{dlv.Variable{Name: "err", Type: "error", Kind: dlv.KindInterface, Children: []dlv.Variable{{Kind: 0, Type: "void"}}}, "nil"},
 		{dlv.Variable{Name: "xs", Type: "[]int", Kind: dlv.KindSlice}, "nil"},
@@ -198,5 +202,11 @@ func TestWindowKeepsLinesNearStops(t *testing.T) {
 func TestCheckAddrLocalhost(t *testing.T) {
 	if err := CheckAddr("localhost:2345"); err != nil {
 		t.Skipf("localhost is not loopback on this machine: %v", err)
+	}
+}
+
+func TestPathPatternAbsoluteURL(t *testing.T) {
+	if re := pathPattern("http://127.0.0.1:8096/orders/{{token}}"); !re.MatchString("/orders/" + run.Masked) {
+		t.Fatalf("pattern %s doesn't match a masked segment", re)
 	}
 }

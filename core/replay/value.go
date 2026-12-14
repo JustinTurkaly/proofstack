@@ -28,9 +28,9 @@ var loadConfig = dlv.LoadConfig{
 }
 
 // Names the replay masks beyond run.SecretName.
-// A name ending in key (signingKey, hmacKey, jwt_key) is masked too: a
-// cache key shown as •••• costs little, a leaked signing key costs a lot.
-var reReplaySecret = regexp.MustCompile(`(?i)(^|[^a-z])(dsn|hash|signature|salt)([^a-z]|$)|passwd|pwd$|key$`)
+// Signing and encryption keys are masked too (signingKey, hmac_key, jwtKeyPEM);
+// a cache or primary key stays readable.
+var reReplaySecret = regexp.MustCompile(`(?i)(^|[^a-z])(dsn|hash|signature|salt)([^a-z]|$)|passwd|pwd$|(signing|hmac|jwt|encrypt\w*|master|aes|rsa|private)[_-]?key`)
 
 // reURLPassword finds a password in a URL (scheme://user:pass@host).
 var reURLPassword = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@"]*:)[^@/\s"]+@`)
@@ -231,7 +231,8 @@ func isBytes(v dlv.Variable) bool {
 		return true
 	}
 	for _, c := range v.Children {
-		if c.Kind == dlv.KindUint8 {
+		// Items of a named byte type (type Weekday uint8) keep their values.
+		if c.Kind == dlv.KindUint8 && (c.Type == "uint8" || c.Type == "byte") {
 			return true
 		}
 	}

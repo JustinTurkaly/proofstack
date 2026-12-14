@@ -26,7 +26,7 @@ func pathPattern(raw string) *regexp.Regexp {
 			raw = raw[i+2:]
 		}
 	} else if u, err := url.Parse(raw); err == nil && u.Host != "" {
-		raw = u.EscapedPath()
+		raw = u.Path // EscapedPath would turn {{var}} into %7B%7Bvar%7D%7D
 	}
 	if i := strings.IndexAny(raw, "?#"); i >= 0 {
 		raw = raw[:i]

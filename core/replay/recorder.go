@@ -416,7 +416,9 @@ func normalizeDepth(stops []Stop) {
 // lines are filled in here.
 func (r *Recorder) Stop() (*Replay, error) {
 	r.stop.Store(true)
-	_, _ = r.c.Halt()
+	// Halt waits for Delve's answer; a Delve that never answers is handled
+	// by the timeout below, so don't wait for it here.
+	go func() { _, _ = r.c.Halt() }()
 	select {
 	case <-r.done:
 		r.release()
