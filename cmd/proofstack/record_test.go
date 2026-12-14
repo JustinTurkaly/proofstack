@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/JustinTurkaly/proofstack/core/run"
 )
 
 // fakeRecorder puts a stand-in for the Playwright adapter on
@@ -231,7 +233,7 @@ esac
 }
 
 const uiShots = `{"scenario":"SC-1","step":"SC-1.1","status":"passed","file":"sc-1-sc-1-1.png","caption":"SC-1 · Open the form"}
-{"scenario":"SC-1","step":"SC-1.2","status":"passed","file":"sc-1-sc-1-2.png","caption":"SC-1 · Type the code","masked":1}
+{"scenario":"SC-1","step":"SC-1.2","status":"passed","file":"sc-1-sc-1-2.png","caption":"SC-1 · Type the code GIFT-0000-1111","masked":1}
 {"scenario":"SC-1","step":"SC-1.3","status":"failed","file":"sc-1-sc-1-3.png","caption":"SC-1 · Send · failed: expected \"Hi\", got \"Bye\""}
 {"scenario":"SC-2","step":"SC-2.1","status":"passed","file":"sc-2-sc-2-1.png","caption":"SC-2 · Open the form"}
 `
@@ -267,8 +269,12 @@ func TestRunRecordUI(t *testing.T) {
 		if string(names) != `["code"]` {
 			t.Errorf("the back end was told the secrets are %s, want [\"code\"]", names)
 		}
-		if _, err := os.Stat(filepath.Join(dir, ".proofstack", "recordings", "shots.jsonl")); err != nil {
-			t.Errorf("the list of screenshots is not kept: %v", err)
+		list, err := os.ReadFile(filepath.Join(dir, ".proofstack", "recordings", "shots.jsonl"))
+		if err != nil || strings.Count(string(list), "\n") != 4 {
+			t.Errorf("the list of screenshots is not kept: %v\n%s", err, list)
+		}
+		if strings.Contains(string(list), "GIFT-0000-1111") || !strings.Contains(string(list), "Type the code "+run.Masked) {
+			t.Errorf("a caption holding the secret is kept as written:\n%s", list)
 		}
 		if os.Getenv("PROOFSTACK_RECORD_DIR") != "" {
 			t.Errorf("PROOFSTACK_RECORD_DIR is left set after the run")
@@ -313,6 +319,35 @@ func TestRunRecordUI(t *testing.T) {
 		doc := oneJSON(t, out)
 		if code != 1 || !strings.Contains(fmt.Sprint(doc["recording_error"]), "PNG files in the record folder") {
 			t.Errorf("a shot outside the folder: exit %d\n%s", code, out)
+		}
+	})
+
+	t.Run("no secrets", func(t *testing.T) {
+		tmp := t.TempDir()
+		dir := fakeUIPlugin(t, tmp, uiShots)
+		ir, _ := os.ReadFile(filepath.Join(tmp, "ir.json"))
+		ir = []byte(strings.Replace(string(ir), `,{"name":"code","secret":true}`, "", 1))
+		if err := os.WriteFile(filepath.Join(tmp, "ir.json"), ir, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code, out, _ := call("--json", "run", "--record", "png", dir); code != 1 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if names, _ := os.ReadFile(filepath.Join(tmp, "secret-names.json")); string(names) != "[]" {
+			t.Errorf("with no secrets the back end was told %s, want []", names)
+		}
+	})
+
+	t.Run("not recording", func(t *testing.T) {
+		tmp := t.TempDir()
+		dir := fakeUIPlugin(t, tmp, uiShots)
+		// A value left in the shell must not turn recording on.
+		t.Setenv("PROOFSTACK_RECORD_DIR", tmp)
+		if code, out, _ := call("--json", "run", dir); code != 1 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if _, err := os.Stat(filepath.Join(tmp, "secret-names.json")); err == nil {
+			t.Error("the back end was asked to take screenshots without --record")
 		}
 	})
 

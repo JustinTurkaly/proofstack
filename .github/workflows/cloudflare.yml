@@ -156,8 +156,17 @@ jobs:
           # ticket, so it is published on its own.
           mkdir -p out/ui
           proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?
-          proofstack --json publish --site _site --base-url "" out/ui/evidence.html examples/order-form/playwright/.proofstack/recordings/*.gif | tee out/published-ui.json
-          jq -s '{pages: map(.pages) | add, indexes: map(.index)}' out/published-api.json out/published-ui.json > out/published.json
+          published=(out/published-api.json)
+          if [ -f out/ui/evidence.html ]; then
+            shopt -s nullglob
+            clips=(examples/order-form/playwright/.proofstack/recordings/*.gif)
+            shopt -u nullglob
+            proofstack --json publish --site _site --base-url "" out/ui/evidence.html "${clips[@]}" | tee out/published-ui.json
+            published+=(out/published-ui.json)
+          else
+            echo "::warning::The order form's browser run wrote no evidence page, so it is not published."
+          fi
+          jq -s '{pages: map(.pages) | add, indexes: map(.index)}' "${published[@]}" > out/published.json
           # every spec format by every test format, at /formats/
           rm -rf _site/formats
           PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1
@@ -219,7 +228,7 @@ jobs:
             echo
             # The recordings show in the comment itself: the API run's evidence
             # page, then the order form in the browser, scenario by scenario.
-            jq -r --arg site "$SITE" '.pages[] | select(.kind == "recording") | "**\(.title)**\n\n<img src=\"\($site)/\(.url)\" alt=\"\(.title)\" width=\"720\">\n"' out/published.json
+            jq -r --arg site "$SITE" '.pages[] | select(.kind == "recording") | "**\(.title | @html)**\n\n<img src=\"\($site)/\(.url)\" alt=\"\(.title | @html)\" width=\"720\">\n"' out/published.json
             if [ "${{ steps.site.outputs.code }}" = 0 ]; then echo "The run passed."; else echo "The run failed; the evidence page shows where."; fi
             echo "Built from ${COMMIT:0:7}."
           } > out/links.md

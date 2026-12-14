@@ -9,7 +9,11 @@ import * as ts from 'typescript';
 const RUNTIME = path.join(__dirname, '..', '..', 'runtime', 'proofstack.ts');
 
 /** load compiles the runtime the way Playwright would and returns its exports. */
-function load(): { hide: (s: string, list: string[]) => string; failure: (e: unknown) => string } {
+function load(): {
+  hide: (s: string, list: string[]) => string;
+  failure: (e: unknown) => string;
+  secrets: (env: string | undefined, values: Record<string, string>) => string[] | undefined;
+} {
   const out = ts.transpileModule(fs.readFileSync(RUNTIME, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
@@ -24,6 +28,20 @@ test('hide takes every secret out of a caption, the longest first', () => {
   const { hide } = load();
   assert.equal(hide('SC-1 · got tok-1234 and tok-12345', ['tok-1234', 'tok-12345']), 'SC-1 · got •••• and ••••');
   assert.equal(hide('nothing here', []), 'nothing here');
+  // Playwright's errors show strings escaped, and patterns with backslashes.
+  assert.equal(hide('Expected: "a\\"b-9876"', ['a"b-9876']), 'Expected: "••••"');
+  assert.equal(hide('Expected pattern: /tok\\.1234/', ['tok.1234']), 'Expected pattern: /••••/');
+});
+
+test('secrets: no list or a bad one means no screenshots; an empty list means none to hide', () => {
+  const { secrets } = load();
+  const values = { code: 'GIFT-0000', pin: '12', base_url: 'http://x' };
+  assert.deepEqual(secrets('["code","pin","missing"]', values), ['GIFT-0000']);
+  assert.deepEqual(secrets('[]', values), []);
+  assert.equal(secrets('null', values), undefined);
+  assert.equal(secrets(undefined, values), undefined);
+  assert.equal(secrets('{"code":1}', values), undefined);
+  assert.equal(secrets('not json', values), undefined);
 });
 
 test('failure says what was expected and what came back', () => {

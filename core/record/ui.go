@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
@@ -97,6 +98,11 @@ func Clip(shots []Shot, p *plan.Plan) []Frame {
 			f.MS = uiHoldFirst
 		}
 		frames = append(frames, f)
+	}
+	// A folder of screenshots over its cap keeps the key frames, so a clip
+	// with none keeps its first screen.
+	if len(frames) > 0 && !slices.ContainsFunc(frames, func(f Frame) bool { return f.Key }) {
+		frames[0].Key = true
 	}
 	return frames
 }

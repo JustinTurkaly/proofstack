@@ -329,7 +329,7 @@ func (a *app) run(args []string) error {
 	// that fails is part of the answer, not a second one.
 	var recErr *cliError
 	if *recordAs != "" {
-		if err := recordRun(context.Background(), dir, *htmlOut, res.shotsDir, *recordAs, int64(*recordMB)<<20, r, res.plan, gaps); err != nil {
+		if err := recordRun(context.Background(), dir, *htmlOut, res.shotsDir, res.secrets, *recordAs, int64(*recordMB)<<20, r, res.plan, gaps); err != nil {
 			recErr = asCLIError(err)
 		}
 	}

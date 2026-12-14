@@ -90,6 +90,8 @@ type folderRun struct {
 	// shotsDir holds the browser tests' screenshots when the run is
 	// recorded (run --record).
 	shotsDir string
+	// secrets are the secret variables' values, to mask what the tests wrote.
+	secrets []string
 }
 
 // recordDir, when set, asks a back end that can to take a screenshot after
@@ -168,10 +170,15 @@ func runPlugin(dir, format, varsFile, commit, recordDir string) (*folderRun, err
 			secrets = append(secrets, v.Value)
 		}
 	}
-	if recordDir != "" {
+	if recordDir == "" {
+		// Not recording: a value left in the shell must not turn it on.
+		restore := setEnv(map[string]string{record.EnvRecordDir: "", record.EnvSecretVars: ""})
+		defer restore()
+	} else {
 		// The plugin is told where screenshots go and which values to hide
-		// in them. Names only: it has the values already.
-		var names []string
+		// in them. Names only: it has the values already. Always an array,
+		// so a plan without secrets sends [] rather than null.
+		names := []string{}
 		for _, v := range vars {
 			if v.Secret {
 				names = append(names, v.Name)
@@ -194,7 +201,7 @@ func runPlugin(dir, format, varsFile, commit, recordDir string) (*folderRun, err
 	if commit != "" {
 		r.Commit = commit
 	}
-	return &folderRun{report: r, plan: p}, nil
+	return &folderRun{report: r, plan: p, secrets: secrets}, nil
 }
 
 // setEnv sets environment variables for this process, and the programs it

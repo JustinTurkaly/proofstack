@@ -73,21 +73,37 @@ export async function step(id: string, name: string, body: () => Promise<void>):
   });
 }
 
-/** secrets are the values of the variables Proofstack says are secret. */
-function secrets(): string[] {
-  let names: string[] = [];
+/**
+ * secrets are the values of the variables Proofstack says are secret, or
+ * undefined when it didn't say: then no screenshot is taken, rather than one
+ * that might show a secret.
+ */
+export function secrets(env: string | undefined, values: Record<string, string>): string[] | undefined {
+  let names: unknown;
   try {
-    names = JSON.parse(process.env.PROOFSTACK_SECRET_VARS || '[]') as string[];
+    names = JSON.parse(env ?? '');
   } catch {
-    names = [];
+    return undefined;
   }
+  if (!Array.isArray(names)) return undefined;
   // As in Proofstack's own masking, values shorter than 4 characters are left alone.
-  return names.map((n) => vars()[n]).filter((s): s is string => typeof s === 'string' && s.length >= 4);
+  return names.map((n) => values[String(n)]).filter((s): s is string => typeof s === 'string' && s.length >= 4);
 }
 
-/** hide replaces each secret in s. */
+/** forms are the ways a secret can be written: as is, escaped in JSON, escaped in a pattern. */
+function forms(list: string[]): string[] {
+  const out = new Set<string>();
+  for (const x of list) {
+    out.add(x);
+    out.add(JSON.stringify(x).slice(1, -1));
+    out.add(x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'));
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+/** hide replaces each secret in s, in any of its written forms. */
 export function hide(s: string, list: string[]): string {
-  for (const x of [...list].sort((a, b) => b.length - a.length)) s = s.split(x).join('••••');
+  for (const x of forms(list)) s = s.split(x).join('••••');
   return s;
 }
 
@@ -104,16 +120,22 @@ const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').
 
 /** snap takes the step's picture and lists it in frames.jsonl. It never fails the test. */
 async function snap(dir: string, page: Page, scenario: string, id: string, name: string, why: unknown): Promise<void> {
-  const list = secrets();
+  const list = secrets(process.env.PROOFSTACK_SECRET_VARS, vars());
+  if (list === undefined) return;
   const status = why === undefined ? 'passed' : 'failed';
   let caption = `${scenario} · ${name}`;
   if (why !== undefined) caption += ` · failed: ${failure(why)}`;
   caption = hide(caption, list);
   const file = `${slug(scenario)}-${slug(id)}.png`;
   try {
-    const masked = await page.evaluate(markSecrets, list).catch(() => -1);
+    // Let a step that started loading a page finish, so the page checked is
+    // the page in the picture.
+    await page.waitForLoadState('load', { timeout: 3000 }).catch(() => undefined);
+    const masked = await page.evaluate(markSecrets, forms(list)).catch(() => -1);
     if (masked < 0 && list.length) return; // the page could not be checked for secrets: no picture
     await page.evaluate(showCaption, caption).catch(() => undefined);
+    // Check again just before the picture: if the page changed since, skip it.
+    if (list.length && (await page.evaluate(markSecrets, forms(list)).catch(() => -1)) !== masked) return;
     await page.screenshot({
       path: path.join(dir, file),
       animations: 'disabled',
@@ -132,22 +154,44 @@ async function snap(dir: string, page: Page, scenario: string, id: string, name:
 
 // These three run in the page.
 
-/** markSecrets flags each field and text holding a secret, for the screenshot's mask. */
+/**
+ * markSecrets flags each field and text holding a secret, for the
+ * screenshot's mask, and returns how many it flagged. It looks inside open
+ * shadow roots, and finds text split across elements by marking the
+ * innermost element whose text holds the secret.
+ */
 function markSecrets(list: string[]): number {
   const has = (s: string | null | undefined): boolean => !!s && list.some((x) => s.includes(x));
-  let n = 0;
+  const marked = new Set<Element>();
   const mark = (el: Element): void => {
-    el.setAttribute('data-proofstack-mask', '');
-    n++;
+    // An option shows through its closed select.
+    const target = el.closest('select') ?? el;
+    target.setAttribute('data-proofstack-mask', '');
+    marked.add(target);
   };
-  for (const el of Array.from(document.querySelectorAll('input, textarea, select'))) {
-    if (has((el as HTMLInputElement).value)) mark(el);
+  // visit marks the innermost elements under el whose text holds a secret,
+  // and says whether it found any.
+  const visit = (el: Element): boolean => {
+    if (!has(el.textContent)) return false;
+    let inner = false;
+    for (const child of Array.from(el.children)) if (visit(child)) inner = true;
+    if (!inner) mark(el);
+    return true;
+  };
+  const roots: (Document | ShadowRoot)[] = [document];
+  for (let i = 0; i < roots.length; i++) {
+    const root = roots[i];
+    const all = Array.from(root.querySelectorAll('*'));
+    for (const el of all) {
+      if (el.shadowRoot) roots.push(el.shadowRoot);
+      const f = el as HTMLInputElement;
+      if ((f.tagName === 'INPUT' || f.tagName === 'TEXTAREA' || f.tagName === 'SELECT') && has(f.value)) mark(el);
+      if (has(el.getAttribute('placeholder')) || has(el.getAttribute('value'))) mark(el);
+    }
+    const top = root instanceof Document ? root.body ?? root.documentElement : root;
+    for (const child of Array.from(top.children)) visit(child);
   }
-  const walk = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
-  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-    if (has(t.nodeValue) && t.parentElement) mark(t.parentElement);
-  }
-  return n;
+  return marked.size;
 }
 
 function showCaption(text: string): void {
@@ -165,5 +209,11 @@ function showCaption(text: string): void {
 
 function clearMarks(): void {
   document.getElementById('proofstack-caption')?.remove();
-  for (const el of Array.from(document.querySelectorAll('[data-proofstack-mask]'))) el.removeAttribute('data-proofstack-mask');
+  const roots: (Document | ShadowRoot)[] = [document];
+  for (let i = 0; i < roots.length; i++) {
+    for (const el of Array.from(roots[i].querySelectorAll('*'))) {
+      if (el.shadowRoot) roots.push(el.shadowRoot);
+      el.removeAttribute('data-proofstack-mask');
+    }
+  }
 }

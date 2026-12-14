@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -66,9 +68,12 @@ func recordWalkthrough(ctx context.Context, dir, page, format string, maxBytes i
 // screenshots of the browser (shotsDir), each scenario becomes a clip of
 // the product's own screens. Otherwise it films the evidence page, written
 // to page first.
-func recordRun(ctx context.Context, dir, page, shotsDir, format string, maxBytes int64, r *run.Report, p *plan.Plan, gaps []string) error {
+func recordRun(ctx context.Context, dir, page, shotsDir string, secrets []string, format string, maxBytes int64, r *run.Report, p *plan.Plan, gaps []string) error {
 	// Older recordings go first, so a failed attempt never leaves one
-	// looking like this run's.
+	// looking like this run's. Not through a link: that could point anywhere.
+	if fi, err := os.Lstat(filepath.Join(dir, ".proofstack")); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a symbolic link; make it a plain folder to record", filepath.Join(dir, ".proofstack"))
+	}
 	if err := os.RemoveAll(filepath.Join(dir, recordingsDir)); err != nil {
 		return err
 	}
@@ -77,7 +82,7 @@ func recordRun(ctx context.Context, dir, page, shotsDir, format string, maxBytes
 		return err
 	}
 	if len(shots) > 0 {
-		return recordUI(ctx, dir, shotsDir, format, maxBytes, shots, r, p)
+		return recordUI(ctx, dir, shotsDir, secrets, format, maxBytes, shots, r, p)
 	}
 	if err := writeEvidence(page, r, p, gaps, dir); err != nil {
 		return err
@@ -96,7 +101,7 @@ func recordRun(ctx context.Context, dir, page, shotsDir, format string, maxBytes
 
 // recordUI makes one clip per scenario from the tests' screenshots, and
 // keeps the list of screenshots beside them as shots.jsonl.
-func recordUI(ctx context.Context, dir, shotsDir, format string, maxBytes int64, shots []record.Shot, r *run.Report, p *plan.Plan) error {
+func recordUI(ctx context.Context, dir, shotsDir string, secrets []string, format string, maxBytes int64, shots []record.Shot, r *run.Report, p *plan.Plan) error {
 	if err := os.MkdirAll(filepath.Join(dir, recordingsDir), 0o755); err != nil {
 		return err
 	}
@@ -120,17 +125,25 @@ func recordUI(ctx context.Context, dir, shotsDir, format string, maxBytes int64,
 		}
 		r.Recordings = append(r.Recordings, rec)
 	}
-	return copyShotsList(shotsDir, filepath.Join(dir, recordingsDir, "shots.jsonl"))
+	return writeShotsList(shots, secrets, filepath.Join(dir, recordingsDir, "shots.jsonl"))
 }
 
-// copyShotsList keeps the list of screenshots: which step each shows, its
+// writeShotsList keeps the list of screenshots: which step each shows, its
 // caption, and how many fields were hidden because they held a secret.
-func copyShotsList(shotsDir, to string) error {
-	b, err := os.ReadFile(filepath.Join(shotsDir, record.ShotsFile))
-	if err != nil {
-		return err
+// Captions are masked again here, the way the run is, in case the test's
+// own masking missed a form of a secret, such as an escaped one.
+func writeShotsList(shots []record.Shot, secrets []string, to string) error {
+	m := run.NewMasker(secrets)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	for _, s := range shots {
+		s.Caption = m.Text(s.Caption)
+		if err := enc.Encode(s); err != nil {
+			return err
+		}
 	}
-	return os.WriteFile(to, b, 0o644)
+	return os.WriteFile(to, b.Bytes(), 0o644)
 }
 
 func hasUISteps(p *plan.Plan) bool {

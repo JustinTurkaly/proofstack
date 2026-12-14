@@ -82,3 +82,15 @@ func TestByScenario(t *testing.T) {
 		t.Errorf("got %+v; want SC-2 then SC-1, in the report's order, and SC-9 left out", g)
 	}
 }
+
+// A scenario with no key step still keeps its first screen over the cap.
+func TestClipKeepsAFirstScreen(t *testing.T) {
+	p := &plan.Plan{Scenarios: []plan.Scenario{
+		{ID: "SC-1", Steps: []plan.Step{{ID: "SC-1.1", Critical: true}}},
+		{ID: "SC-2", Steps: []plan.Step{{ID: "SC-2.1"}, {ID: "SC-2.2"}}},
+	}}
+	got := Clip([]Shot{{Step: "SC-2.1", Status: run.Passed, File: "1.png"}, {Step: "SC-2.2", Status: run.Passed, File: "2.png"}}, p)
+	if !got[0].Key || got[0].MS != uiHoldFirst || got[1].Key {
+		t.Errorf("got %+v; want only the first screen kept, still shown in passing", got)
+	}
+}
