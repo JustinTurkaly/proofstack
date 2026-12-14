@@ -21,7 +21,7 @@ func components(real *stackfile.Plan) []store.Component {
 	var out []store.Component
 	for _, d := range real.Dependencies {
 		if (d.Mode == stackfile.Real || d.Mode == stackfile.Mock) && d.URL != "" {
-			out = append(out, store.Component{Name: d.Name, Mode: d.Mode, Dep: true, URL: d.URL})
+			out = append(out, store.Component{Name: d.Name, Mode: d.Mode, Dep: true, URL: d.URL, Ports: d.Ports})
 		}
 	}
 	for _, sv := range real.Services {

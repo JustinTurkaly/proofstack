@@ -199,11 +199,16 @@ jobs:
           # envstack modes (HONEY-216), profiles (HONEY-217) and service
           # config files (HONEY-218), with WireMock and Redis under Compose,
           # instances side by side (HONEY-198), reset points (HONEY-199)
-          # and stores (HONEY-205).
+          # stores (HONEY-205) and the kitchen-sink stack (HONEY-197).
           for d in envstack-modes envstack-profiles envstack-config envstack-instances envstack-reset envstack-stores; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
           done
+          # Pulsar and Aerospike are slow to pull and start the first time.
+          docker compose -f examples/envstack-kitchen/stack/compose.yaml pull --quiet || true
+          proofstack plan -o out/plan-envstack-kitchen.html examples/envstack-kitchen/curl
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-envstack-kitchen.json --html out/evidence-envstack-kitchen.html --commit "$COMMIT" examples/envstack-kitchen/curl || code=$?
+          envstack down --file examples/envstack-kitchen/stack/envstack.yaml || true
           # envstack env, exec and pinned tools (HONEY-200), with the
           # installed Hurl moved aside so exec has to bring the pinned one.
           proofstack plan -o out/plan-envstack-exec.html examples/envstack-exec/curl
@@ -227,6 +232,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-envstack-instances.html out/evidence-envstack-instances.html | tee out/published-envstack-instances.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-reset.html out/evidence-envstack-reset.html | tee out/published-envstack-reset.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-stores.html out/evidence-envstack-stores.html | tee out/published-envstack-stores.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-kitchen.html out/evidence-envstack-kitchen.html | tee out/published-envstack-kitchen.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui
           proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?

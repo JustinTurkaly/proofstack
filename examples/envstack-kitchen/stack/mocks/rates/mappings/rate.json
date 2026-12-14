@@ -1,0 +1,4 @@
+{
+  "request": { "method": "GET", "url": "/rate" },
+  "response": { "status": 200, "jsonBody": { "usd": 1.0 } }
+}
