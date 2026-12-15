@@ -88,14 +88,36 @@ func Fetch(ctx context.Context, a Artifact, progress func(string)) (string, Got,
 	}
 	got.Path = final
 	done := filepath.Join(dir, ".ok")
-	if b, err := os.ReadFile(done); err == nil && strings.TrimSpace(string(b)) == a.Sum {
-		if _, err := os.Stat(final); err == nil {
-			return final, got, nil
+	ready := func() bool {
+		b, err := os.ReadFile(done)
+		if err != nil || strings.TrimSpace(string(b)) != a.Sum {
+			return false
 		}
+		_, err = os.Stat(final)
+		return err == nil
+	}
+	if ready() {
+		return final, got, nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", got, err
 	}
+	// One fetch at a time per release: another up may be fetching it now,
+	// and may already have finished by the time the lock is ours.
+	lf, err := os.OpenFile(filepath.Join(dir, ".lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return "", got, err
+	}
+	defer lf.Close()
+	unlock, err := lockFile(lf)
+	if err != nil {
+		return "", got, err
+	}
+	defer unlock()
+	if ready() {
+		return final, got, nil
+	}
+	os.Remove(done) // an unpack is about to replace what it vouched for
 	url := a.URL
 	if m := os.Getenv("ENVSTACK_FETCH_MIRROR"); m != "" {
 		url = strings.TrimSuffix(m, "/") + "/" + a.File()

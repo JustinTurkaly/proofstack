@@ -207,13 +207,9 @@ func (nd *nativeDep) resolve(f *stackfile.File, inst *instance.Instance, all map
 		nd.env[k] = x
 	}
 	for i, c := range nd.spec.Init {
-		var argv []string
-		for _, a := range c {
-			v, err := exp(fmt.Sprintf("init[%d]", i), a)
-			if err != nil {
-				return err
-			}
-			argv = append(argv, v)
+		argv, err := expandArgv(c, nd.vars)
+		if err != nil {
+			return fmt.Errorf("dependencies.%s.native.init[%d]: %w", nd.name, i, err)
 		}
 		nd.init = append(nd.init, argv)
 	}
@@ -251,6 +247,30 @@ func nativeKey(nd *nativeDep) string {
 		fmt.Fprintf(h, "port %d=%d\n", c, nd.ports[c])
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// expandArgv expands a command's ${...} references. A one-string command
+// runs with sh -c; the script of any sh -c command is expanded with shell
+// quoting, so a folder with a space in it stays one word.
+func expandArgv(c stackfile.StrList, v stackfile.NativeVars) ([]string, error) {
+	argv := append([]string{}, c...)
+	if len(argv) == 1 {
+		argv = []string{"sh", "-c", argv[0]}
+	}
+	for j, a := range argv {
+		var x string
+		var err error
+		if j == 2 && argv[0] == "sh" && argv[1] == "-c" {
+			x, err = expandShell(a, v)
+		} else {
+			x, err = stackfile.ExpandNative(a, v)
+		}
+		if err != nil {
+			return nil, err
+		}
+		argv[j] = x
+	}
+	return argv, nil
 }
 
 // shellSafe is what a value may hold and still go into a shell line as is.
@@ -593,18 +613,11 @@ func (s *starter) waitNative(ctx context.Context, nd *nativeDep, pr *proc.Proc, 
 // nativeSetup runs a dependency's setup commands, in order.
 func (s *starter) nativeSetup(ctx context.Context, nd *nativeDep, p *health.Part) bool {
 	for i, c := range nd.spec.Setup {
-		argv := []string(c)
-		if len(argv) == 1 {
-			argv = []string{"sh", "-c", argv[0]}
-		}
-		for j, a := range argv {
-			v, err := stackfile.ExpandNative(a, nd.vars)
-			if err != nil {
-				p.State, p.Check, p.Actual = health.Failed, fmt.Sprintf("setup %d", i+1), err.Error()
-				p.Fix = "fix setup in " + nd.name + "'s native: block"
-				return false
-			}
-			argv[j] = v
+		argv, err := expandArgv(c, nd.vars)
+		if err != nil {
+			p.State, p.Check, p.Actual = health.Failed, fmt.Sprintf("setup %d", i+1), err.Error()
+			p.Fix = "fix setup in " + nd.name + "'s native: block"
+			return false
 		}
 		cctx, cancel := context.WithTimeout(ctx, s.wait)
 		cmd := exec.CommandContext(cctx, argv[0], argv[1:]...)

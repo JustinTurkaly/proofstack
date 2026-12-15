@@ -69,7 +69,13 @@ func TestFetchRefusesAMismatchAndDeletesTheFile(t *testing.T) {
 	if ce.Want != a.Sum || ce.Got != sum([]byte("not the real file")) {
 		t.Fatalf("error says want %s got %s", ce.Want, ce.Got)
 	}
-	left, _ := os.ReadDir(filepath.Join(cache, "recipes", "tool-1.0"))
+	var left []string
+	all, _ := filepath.Glob(filepath.Join(cache, "recipes", "tool-1.0", "*"))
+	for _, f := range all {
+		if filepath.Base(f) != ".lock" {
+			left = append(left, f)
+		}
+	}
 	if len(left) != 0 {
 		t.Fatalf("files left after a bad fetch: %v", left)
 	}
@@ -129,5 +135,24 @@ func TestFetchFromAFolderMirror(t *testing.T) {
 	a := Artifact{Tool: "tool", Version: "1.0", URL: "https://example.invalid/tool-1.0.jar", Sum: sum(body)}
 	if _, got, err := Fetch(context.Background(), a, nil); err != nil || got.Source != "fetched" {
 		t.Fatalf("%+v, %v", got, err)
+	}
+}
+
+func TestTwoFetchesAtOnceDownloadOnce(t *testing.T) {
+	t.Setenv("ENVSTACK_CACHE", t.TempDir())
+	body := bytes.Repeat([]byte("x"), 1<<20)
+	s, hits := serve(t, body)
+	a := Artifact{Tool: "tool", Version: "1.0", URL: s.URL + "/tool-1.0.jar", Sum: sum(body)}
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { _, _, err := Fetch(context.Background(), a, nil); errs <- err }()
+	}
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("%d downloads, want 1", hits.Load())
 	}
 }

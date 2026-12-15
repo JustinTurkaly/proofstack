@@ -174,7 +174,7 @@
             "command": "bash",
             "args": [
               "-c",
-              "m=$(mktemp -d); c=$(mktemp -d); echo 'not the real jar' > \"$m/wiremock-standalone-3.9.1.jar\"; ENVSTACK_FETCH_MIRROR=\"$m\" ENVSTACK_CACHE=\"$c\" envstack up --driver native --file examples/envstack-recipes/stack/envstack.yaml >\"$m/out\" 2>&1; echo \"exit=$? files_left=$(find \"$c\" -type f | wc -l)\"; cat \"$m/out\""
+              "m=$(mktemp -d); c=$(mktemp -d); echo 'not the real jar' > \"$m/wiremock-standalone-3.9.1.jar\"; ENVSTACK_FETCH_MIRROR=\"$m\" ENVSTACK_CACHE=\"$c\" envstack up --driver native --file examples/envstack-recipes/stack/envstack.yaml >\"$m/out\" 2>&1; echo \"exit=$? files_left=$(find \"$c\" -type f ! -name .lock | wc -l)\"; cat \"$m/out\""
             ]
           },
           "expect": [

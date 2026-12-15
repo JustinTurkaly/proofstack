@@ -8,11 +8,11 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-3.1 Bring the stack up from a mirror with a fake WireMock jar
-# plan: {"id":"SC-3.1","kind":"cli","name":"Bring the stack up from a mirror with a fake WireMock jar","cli":{"command":"bash","args":["-c","m=$(mktemp -d); c=$(mktemp -d); echo 'not the real jar' > \"$m/wiremock-standalone-3.9.1.jar\"; ENVSTACK_FETCH_MIRROR=\"$m\" ENVSTACK_CACHE=\"$c\" envstack up --driver native --file examples/envstack-recipes/stack/envstack.yaml >\"$m/out\" 2>&1; echo \"exit=$? files_left=$(find \"$c\" -type f | wc -l)\"; cat \"$m/out\""]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"exit=3 files_left=0"},{"subject":"stdout","op":"contains","value":"doesn't match its pinned checksum: want sha256:723a880d50d3b0a145af0df07e578c2cb85e77feb2231e6991c9a1366926912c, got sha256:"},{"subject":"stdout","op":"contains","value":"the file was deleted"}]}
+# plan: {"id":"SC-3.1","kind":"cli","name":"Bring the stack up from a mirror with a fake WireMock jar","cli":{"command":"bash","args":["-c","m=$(mktemp -d); c=$(mktemp -d); echo 'not the real jar' > \"$m/wiremock-standalone-3.9.1.jar\"; ENVSTACK_FETCH_MIRROR=\"$m\" ENVSTACK_CACHE=\"$c\" envstack up --driver native --file examples/envstack-recipes/stack/envstack.yaml >\"$m/out\" 2>&1; echo \"exit=$? files_left=$(find \"$c\" -type f ! -name .lock | wc -l)\"; cat \"$m/out\""]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"exit=3 files_left=0"},{"subject":"stdout","op":"contains","value":"doesn't match its pinned checksum: want sha256:723a880d50d3b0a145af0df07e578c2cb85e77feb2231e6991c9a1366926912c, got sha256:"},{"subject":"stdout","op":"contains","value":"the file was deleted"}]}
 step_1() {
 	ps_cli 'bash' \
 		--arg '-c' \
-		--arg 'm=$(mktemp -d); c=$(mktemp -d); echo '\''not the real jar'\'' > "$m/wiremock-standalone-3.9.1.jar"; ENVSTACK_FETCH_MIRROR="$m" ENVSTACK_CACHE="$c" envstack up --driver native --file examples/envstack-recipes/stack/envstack.yaml >"$m/out" 2>&1; echo "exit=$? files_left=$(find "$c" -type f | wc -l)"; cat "$m/out"'
+		--arg 'm=$(mktemp -d); c=$(mktemp -d); echo '\''not the real jar'\'' > "$m/wiremock-standalone-3.9.1.jar"; ENVSTACK_FETCH_MIRROR="$m" ENVSTACK_CACHE="$c" envstack up --driver native --file examples/envstack-recipes/stack/envstack.yaml >"$m/out" 2>&1; echo "exit=$? files_left=$(find "$c" -type f ! -name .lock | wc -l)"; cat "$m/out"'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' contains '"exit=3 files_left=0"'

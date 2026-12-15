@@ -167,10 +167,10 @@ func postgres(o Opts) (*Plan, error) {
 		Ready: &stackfile.Check{Command: stackfile.StrList{filepath.Join(bin, "pg_isready"), "-q", "-h", "${host}", "-p", ref}, Timeout: "30s"},
 	}
 	if db != user {
-		psql := shq(filepath.Join(bin, "psql"))
-		n.Setup = []stackfile.StrList{{"sh", "-c", fmt.Sprintf(
-			`%s -h ${host} -p %s -U %s -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='%s'" | grep -q 1 || %s -h ${host} -p %s -U %s -d postgres -qc 'CREATE DATABASE "%s"'`,
-			psql, ref, shq(user), sqlq(db), psql, ref, shq(user), sqlq(db))}}
+		psql := shq(filepath.Join(bin, "psql")) + " -h ${host} -p " + ref + " -U " + shq(user) + " -d postgres"
+		check := "SELECT 1 FROM pg_database WHERE datname = '" + strings.ReplaceAll(db, "'", "''") + "'"
+		create := `CREATE DATABASE "` + strings.ReplaceAll(db, `"`, `""`) + `"`
+		n.Setup = []stackfile.StrList{{"sh", "-c", psql + " -tAc " + shq(check) + " | grep -q 1 || " + psql + " -qc " + shq(create)}}
 	}
 	return &Plan{Native: n, Got: []Got{{Part: o.Part, Tool: "postgres", Version: strconv.Itoa(v), Source: "system", Path: pg}}}, nil
 }
@@ -248,9 +248,10 @@ func wiremock(ctx context.Context, o Opts) (*Plan, error) {
 		root = "${dir}/" + o.Dir
 	}
 	n := &stackfile.Native{
-		Run:   stackfile.StrList{j, "-jar", jar, "--port", fmt.Sprintf("${port.%d}", p), "--bind-address", "${host}", "--root-dir", root, "--disable-banner"},
-		Env:   javaEnv(),
-		Ready: &stackfile.Check{HTTP: "/__admin/mappings", Timeout: "60s"},
+		Run: stackfile.StrList{j, "-jar", jar, "--port", fmt.Sprintf("${port.%d}", p), "--bind-address", "${host}", "--root-dir", root, "--disable-banner"},
+		Env: javaEnv(),
+		// The port port() picked, not the lowest one compose publishes.
+		Ready: &stackfile.Check{HTTP: fmt.Sprintf("http://${host}:${port.%d}/__admin/mappings", p), Timeout: "60s"},
 	}
 	return &Plan{Native: n, Got: []Got{gj, gw}}, nil
 }
@@ -322,9 +323,4 @@ func shq(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-// sqlq doubles quotes for a SQL literal or identifier inside sh double quotes.
-func sqlq(s string) string {
-	return strings.NewReplacer("'", "''", `"`, `""`, "$", "", "`", "").Replace(s)
 }

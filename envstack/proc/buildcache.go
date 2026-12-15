@@ -43,7 +43,7 @@ func BuildCached(ctx context.Context, dir, pkg, out string) (reused bool, output
 // library (the Go version stands for it).
 func SourceKey(ctx context.Context, dir, pkg string) (string, error) {
 	list := exec.CommandContext(ctx, "go", "list", "-deps",
-		"-f", `{{if not .Standard}}{{$d := .Dir}}{{range .GoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .EmbedFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{if .Module}}{{.Module.GoMod}}{{"\n"}}{{end}}{{end}}`, pkg)
+		"-f", `{{if not .Standard}}{{$d := .Dir}}{{range .GoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .EmbedFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .SFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .CFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .CXXFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .HFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .SysoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{if .Module}}{{.Module.GoMod}}{{"\n"}}{{end}}{{end}}`, pkg)
 	list.Dir = dir
 	var errb bytes.Buffer
 	list.Stderr = &errb
@@ -66,8 +66,17 @@ func SourceKey(ctx context.Context, dir, pkg string) (string, error) {
 			}
 		}
 	}
+	gowork := exec.CommandContext(ctx, "go", "env", "GOWORK")
+	gowork.Dir = dir
+	if w, err := gowork.Output(); err == nil {
+		if w := strings.TrimSpace(string(w)); w != "" && w != "off" {
+			files = append(files, w, w+".sum")
+		}
+	}
 	sort.Strings(files)
-	ver, _ := exec.CommandContext(ctx, "go", "env", "GOVERSION", "GOOS", "GOARCH", "GOFLAGS", "CGO_ENABLED").Output()
+	goenv := exec.CommandContext(ctx, "go", "env", "GOVERSION", "GOOS", "GOARCH", "GOFLAGS", "CGO_ENABLED")
+	goenv.Dir = dir
+	ver, _ := goenv.Output()
 	h := sha256.New()
 	h.Write(ver)
 	for _, f := range files {
