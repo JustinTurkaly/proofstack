@@ -20,7 +20,7 @@ Covers: REQ-1
 
 - When I read the skill's front matter and the plugin file
 - Then the skill is named stack-onboard and allows envstack and git commands
-- And the plugin file names it, and the stack skills test passes
+- And the plugin file names it, and the stack skills test, which checks every envstack command and flag in the skill against the CLI, passes
 
 ### SC-2 The skill drafts with init and fixes only Envstack files
 

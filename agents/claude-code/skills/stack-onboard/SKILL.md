@@ -1,20 +1,20 @@
 ---
 name: stack-onboard
 description: Set Envstack up in a repo that has never used it, keep fixing the setup until the stack is healthy, and hand it over on a branch as a pull request. Use when someone asks to onboard a repo to Envstack, add Envstack to a project, or set up the test environment for a new repo.
-allowed-tools: Bash(envstack:*), Bash(git:*), Bash(gh:*), Read, Write, Edit, Grep, Glob
+allowed-tools: Bash(envstack:*), Bash(proofstack:*), Bash(git:*), Bash(gh:*), Read, Write, Edit, Grep, Glob
 ---
 
 # Stack onboard: from nothing to a healthy stack, as a pull request
 
 You build the setup from what the repo already has, and you change only Envstack's own files: `envstack.yaml`, a compose file that `init` drafted in this run, mock mappings, seed files, factories, datasets and one section of `CLAUDE.md`. Never change the repo's own code or a compose file it already had, never edit a file Envstack writes on every run (anything under `.envstack/`), never commit to the default branch, and never write a secret value into a file.
 
-1. Make a branch with your own git tools (for example `envstack-onboard`) before you write anything, then check the machine:
+1. If the repo already has an `envstack.yaml`, it's onboarded: use the stack-up skill instead. Otherwise make a branch with your own git tools (for example `envstack-onboard`) before you write anything, then check the machine:
 
    ```sh
    envstack doctor --json
    ```
 
-   If doctor fails a tool, stop and report its fix. If the repo already has an `envstack.yaml`, it's onboarded: use the stack-up skill instead.
+   If doctor fails a tool, stop and report its fix.
 
 2. Read the repo and draft the stack file:
 
@@ -24,7 +24,7 @@ You build the setup from what the repo already has, and you change only Envstack
    envstack schema stack
    ```
 
-   `init` writes `envstack.yaml` (and `compose.yaml` when the repo had no compose file; `new_compose` says so) and lists what it read in `found`, what it guessed in `guesses` and what it couldn't settle in `couldnt`, each with the file and line behind it. Check every guess against that file and settle every `couldnt` entry: `go:` for Go main packages and `command:` for other services (a Makefile target, a Node script), `needs`, `config` blocks that point a service's config file at the dependencies, and a `ready` check per service. A secret stays a `${env.NAME}` reference. Then check the file:
+   `init` writes `envstack.yaml` (and `compose.yaml` when the repo had no compose file; `new_compose` says so) and lists what it read in `found`, what it guessed in `guesses` and what it couldn't settle in `couldnt`, each with the file and line behind it where it has one. Check every guess against that file and settle every `couldnt` entry: `go:` for Go main packages and `command:` for other services (a Makefile target, a Node script), `needs`, `config` blocks that point a service's config file at the dependencies, and a `ready` check per service. A secret stays a `${env.NAME}` reference. A `couldnt` entry or lint warning that asks for a change to the repo's code or its own compose file isn't yours to make: list it in the pull request as a needed change. Use `wait: completed` only for a container that runs once and exits. Then check the file:
 
    ```sh
    envstack lint --json
@@ -59,19 +59,19 @@ You build the setup from what the repo already has, and you change only Envstack
    envstack up --json
    ```
 
-5. Add a short **Envstack and Proofstack** section to the repo's `CLAUDE.md` (create the file if it's missing) with this repo's real commands and paths: the up command, the health command, how to run each plan (`envstack exec -- proofstack run <plan-folder>`), where the evidence page goes, and the down command.
+5. Add a short **Envstack and Proofstack** section to the repo's `CLAUDE.md` (create the file if it's missing) with this repo's real commands and paths: the up command, the health command, how to run each plan (`envstack exec -- proofstack run -o <run-file> <plan-folder>`, with the run file outside the repo), where the evidence page goes, and the down command.
 
-6. Follow that section once, end to end, on one plan: up, health, run, down. Then show the evidence page still exists after the stack is down. Write the evidence page outside the repo, so run output never gets committed.
+6. Follow that section once, end to end, on one plan: up, health, run, down. Then show the evidence page still exists after the stack is down. Write the run file and the evidence page outside the repo, so run output never gets committed.
 
    If the repo has no plans, skip the run and say so in the pull request. If the plan is Hurl and doctor warned that Hurl is missing, read the plan into JSON, write a curl copy of it outside the repo and run that copy; say in the pull request that you did.
 
    ```sh
    envstack health --json
-   envstack exec -- proofstack run --html <evidence-file> <plan-folder>
+   envstack exec -- proofstack run -o <run-file> --html <evidence-file> <plan-folder>
    envstack down --json
    envstack status --json
    ```
 
 7. Commit to the branch and open a pull request with your own tools. Its description lists each file you wrote and why, the last health report (healthy, `took_ms`, every part's state), the variables a person still has to set, the CLAUDE.md run and where its evidence is, and anything you couldn't get working.
 
-If the stack isn't healthy after 8 tries, keep what you have on the branch, open the pull request as a draft, and report the first failing part, its last log lines and every fix you tried with what happened.
+If you stopped at once in step 3, or the stack isn't healthy after 8 tries, keep what you have on the branch, open the pull request as a draft, and report the first failing part, its last log lines, the change it needs from someone else if any, and every fix you tried with what happened.
