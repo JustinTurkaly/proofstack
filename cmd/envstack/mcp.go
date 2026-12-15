@@ -382,9 +382,20 @@ func callTool(t mcpTool, in map[string]any, log io.Writer) map[string]any {
 			Fix: "call tools/list to see this tool's arguments"}})
 		return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(doc)}}, "isError": true}
 	}
-	var stdout bytes.Buffer
+	var stdout, stderr bytes.Buffer
+	if t.Name == "exec" {
+		// The command's own stderr and exit code are part of the answer.
+		log = &stderr
+	}
 	code := cli(args, &stdout, log)
 	content := []any{map[string]any{"type": "text", "text": strings.TrimSpace(stdout.String())}}
+	if t.Name == "exec" {
+		if s := strings.TrimSpace(stderr.String()); s != "" {
+			content = append(content, map[string]any{"type": "text", "text": "stderr:\n" + s})
+		}
+		content = append(content, map[string]any{"type": "text", "text": fmt.Sprintf("exit %d", code)})
+		return map[string]any{"content": content, "isError": code != 0}
+	}
 	if code == exitUnhealthy {
 		content = append(content, map[string]any{"type": "text", "text": "exit 1: something is unhealthy or missing (see above)"})
 	}

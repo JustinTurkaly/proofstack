@@ -134,6 +134,7 @@ type svc struct {
 	ready       string
 	config      *config
 	reads       []envRead // variables the code reads
+	listenKey   string    // the variable that got ${port}
 	fromCompose bool
 }
 

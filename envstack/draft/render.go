@@ -7,13 +7,18 @@ import (
 	"strings"
 )
 
-var rePlain = regexp.MustCompile(`^[A-Za-z0-9_./${}:@?=&+-]+$`)
+var (
+	// rePlain is what may stay unquoted: it starts with a letter, digit,
+	// dot, slash or $, and holds nothing YAML reads specially.
+	rePlain = regexp.MustCompile(`^[A-Za-z0-9_./$][A-Za-z0-9_./${}:@?=&+%-]*$`)
+	reTyped = regexp.MustCompile(`^(true|false|yes|no|on|off|y|n|null|~|[0-9][0-9a-fA-FxXoObB._:+-]*|[.+-][0-9].*|\.(inf|nan))$`)
+)
 
 // q quotes a YAML scalar when it needs it.
 func q(s string) string {
-	if s == "" || !rePlain.MatchString(s) || strings.HasPrefix(s, "${") && strings.HasSuffix(s, "}") && strings.Count(s, "${") > 1 ||
-		strings.Contains(s, ": ") || strings.HasPrefix(s, ":") || strings.HasPrefix(s, "@") ||
-		regexp.MustCompile(`^(true|false|yes|no|on|off|null|~|[0-9.+-]+)$`).MatchString(strings.ToLower(s)) {
+	if !rePlain.MatchString(s) || strings.HasSuffix(s, ":") || strings.Contains(s, ": ") ||
+		strings.HasPrefix(s, "${") && strings.HasSuffix(s, "}") && strings.Count(s, "${") > 1 ||
+		reTyped.MatchString(strings.ToLower(s)) {
 		b, _ := json.Marshal(s)
 		return string(b)
 	}
@@ -64,7 +69,7 @@ func (d *drafter) renderStack() []byte {
 			if len(s.env) > 0 {
 				w("    env:\n")
 				for _, e := range s.env {
-					w("      %s: %s\n", e.k, q(e.v))
+					w("      %s: %s\n", q(e.k), q(e.v))
 				}
 			}
 			if s.ready != "" {

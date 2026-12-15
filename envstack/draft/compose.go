@@ -81,16 +81,15 @@ type composeFile struct {
 }
 
 type composeSvc struct {
-	Image       string            `yaml:"image"`
-	Build       any               `yaml:"build"`
-	Entrypoint  any               `yaml:"entrypoint"`
-	Command     any               `yaml:"command"`
-	Environment any               `yaml:"environment"`
-	Ports       []any             `yaml:"ports"`
-	Healthcheck *composeHealth    `yaml:"healthcheck"`
-	Restart     string            `yaml:"restart"`
-	DependsOn   any               `yaml:"depends_on"`
-	Labels      map[string]string `yaml:"labels"`
+	Image       string         `yaml:"image"`
+	Build       any            `yaml:"build"`
+	Entrypoint  any            `yaml:"entrypoint"`
+	Command     any            `yaml:"command"`
+	Environment yaml.Node      `yaml:"environment"`
+	Ports       []any          `yaml:"ports"`
+	Healthcheck *composeHealth `yaml:"healthcheck"`
+	Restart     string         `yaml:"restart"`
+	DependsOn   any            `yaml:"depends_on"`
 }
 
 type composeHealth struct {
@@ -148,6 +147,10 @@ func (d *drafter) readCompose(file string, b []byte) error {
 		}
 		if k := imageKind(cs.Image); k != nil {
 			dp.kind = k.name
+			if !dp.oneShot && !dp.published(k.port) {
+				d.gap(fmt.Sprintf("%s doesn't publish port %d, so services on the host can't reach it and it has no url", n, k.port), file, line,
+					fmt.Sprintf("add ports: [\"%d\"] to %s in %s, then run envstack init --force", k.port, n, file))
+			}
 		}
 		detail := "image " + orNone(cs.Image)
 		switch {
@@ -280,29 +283,32 @@ func strList(v any) []string {
 	return nil
 }
 
-// envList reads environment: as a map or a list of K=V, in written order
-// for lists and sorted for maps.
-func envList(v any) (keys, vals []string) {
-	switch x := v.(type) {
-	case map[string]any:
-		for _, k := range sortedKeys(x) {
-			keys = append(keys, k)
-			if x[k] == nil {
-				vals = append(vals, "")
-			} else {
-				vals = append(vals, fmt.Sprint(x[k]))
-			}
+// envList reads environment: as a map or a list of K=V, in written
+// order, with each value exactly as written. A key with no value passes
+// the shell's value through, as Compose does.
+func envList(n yaml.Node) (keys, vals []string) {
+	add := func(k, v string, bare bool) {
+		if bare {
+			v = "${" + k + ":-}"
 		}
-	case []any:
-		for _, e := range x {
-			k, val, _ := strings.Cut(fmt.Sprint(e), "=")
-			keys, vals = append(keys, k), append(vals, val)
+		keys, vals = append(keys, k), append(vals, v)
+	}
+	switch n.Kind {
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			v := n.Content[i+1]
+			add(n.Content[i].Value, v.Value, v.Tag == "!!null" && (v.Value == "" || v.Value == "~" || v.Value == "null"))
+		}
+	case yaml.SequenceNode:
+		for _, e := range n.Content {
+			k, v, ok := strings.Cut(e.Value, "=")
+			add(k, v, !ok)
 		}
 	}
 	return keys, vals
 }
 
-func envMap(v any) map[string]string {
+func envMap(v yaml.Node) map[string]string {
 	k, val := envList(v)
 	out := map[string]string{}
 	for i := range k {

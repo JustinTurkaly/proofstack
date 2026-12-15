@@ -1,6 +1,7 @@
 package draft
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -128,4 +129,77 @@ func TestQuote(t *testing.T) {
 			t.Errorf("q(%q) = %s, want %s", in, got, want)
 		}
 	}
+}
+
+// Compose files as people write them: odd values, passwords with
+// symbols or variables, ports left unpublished, labels as a list.
+func TestDraftOddCompose(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.com/odd\n\ngo 1.25\n",
+		"cmd/api/main.go": "package main\n\nimport (\n\t\"net/http\"\n\t\"os\"\n)\n\nfunc main() {\n\t_ = os.Getenv(\"METRICS_ADDR\")\n" +
+			"\thttp.HandleFunc(\"/healthz\", nil)\n\t_ = http.ListenAndServe(os.Getenv(\"HTTP_ADDR\"), nil)\n}\n",
+		"compose.yaml": `services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-secret}
+    ports: ["5432"]
+    healthcheck: { test: [CMD, pg_isready] }
+  other:
+    image: postgres:16
+    environment: [POSTGRES_PASSWORD=p@ss/w:rd]
+    ports: ["5432"]
+    healthcheck: { test: [CMD, pg_isready] }
+  cache:
+    image: redis:7
+    labels: ["team=shop"]
+  api:
+    build: .
+    command: [/app/api]
+    environment:
+      HTTP_ADDR: ":8080"
+      METRICS_ADDR: ":9090"
+      AMP: "&foo"
+      BRACE: "{x}"
+      COLON: "abc:"
+      HEX: 0x10
+      RATIO: 1.50
+      PASSTHROUGH:
+      OTHER_URL: postgres://postgres:123456@other:5432/app
+      CACHE_ADDR: cache:6379
+`,
+	}
+	for n, b := range files {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, n)), 0o755)
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := Draft(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "envstack.yaml"), r.Stack, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := stackfile.Load(filepath.Join(dir, "envstack.yaml"))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, r.Stack)
+	}
+	env := f.Services["api"].Env
+	for k, want := range map[string]string{
+		"HTTP_ADDR": "${host}:${port}", "METRICS_ADDR": ":9090", "AMP": "&foo", "BRACE": "{x}", "COLON": "abc:",
+		"HEX": "0x10", "RATIO": "1.50", "PASSTHROUGH": "${env.PASSTHROUGH:-}",
+		"OTHER_URL": "postgres://postgres:123456@${host}:${other.port.5432}/app", "CACHE_ADDR": "cache:6379",
+	} {
+		if got := fmt.Sprint(env[k]); got != want {
+			t.Errorf("env %s = %q, want %q", k, got, want)
+		}
+	}
+	has(t, string(r.Stack),
+		"url: postgres://postgres:${env.PG_PASSWORD:-secret}@${host}:${port.5432}",
+		"url: postgres://postgres:p%40ss%2Fw%3Ard@${host}:${port.5432}",
+	)
+	has(t, gaps(r), "second address, METRICS_ADDR", "cache doesn't publish port 6379")
 }

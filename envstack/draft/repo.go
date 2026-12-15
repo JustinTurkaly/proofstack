@@ -3,6 +3,7 @@ package draft
 import (
 	"bufio"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -145,10 +146,11 @@ func (d *drafter) addCmdServices() {
 
 var (
 	reComposeVar = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-?])([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
-	reHostPort   = regexp.MustCompile(`(^|[/@\s,=])([a-z][a-z0-9_.-]*):(\d+)`)
-	reListenVal  = regexp.MustCompile(`^(?:0\.0\.0\.0|127\.0\.0\.1|localhost|\[::\])?:(\d+)$`)
-	reRef        = regexp.MustCompile(`\$\{([a-z][a-z0-9_-]*)\.`)
-	reSecretKey  = regexp.MustCompile(`(?i)(password|passwd|secret|token|api_?key|private_?key|credential)`)
+	// host:port, not the user:password of a url (followed by @).
+	reHostPort  = regexp.MustCompile(`(^|[/@\s,=])([a-z][a-z0-9_.-]*):(\d+)([^@\d]|$)`)
+	reListenVal = regexp.MustCompile(`^(?:0\.0\.0\.0|127\.0\.0\.1|localhost|\[::\])?:(\d+)$`)
+	reRef       = regexp.MustCompile(`\$\{([a-z][a-z0-9_-]*)\.`)
+	reSecretKey = regexp.MustCompile(`(?i)(password|passwd|secret|token|api_?key|private_?key|credential)`)
 )
 
 // settleEnv gives each service its environment, written with Envstack's
@@ -199,18 +201,10 @@ func (d *drafter) settleEnv() {
 	}
 }
 
-// fromCompose rewrites a compose environment value: container hostnames
-// become references, and ${VAR:-x} becomes ${env.VAR:-x}.
-func (d *drafter) fromCompose(s *svc, key, v string) string {
-	if m := reListenVal.FindStringSubmatch(v); m != nil && isListenKey(key) {
-		return "${host}:${port}"
-	}
-	if isListenKey(key) && strings.HasSuffix(strings.ToUpper(key), "PORT") {
-		if _, err := strconv.Atoi(v); err == nil {
-			return "${port}"
-		}
-	}
-	v = reComposeVar.ReplaceAllStringFunc(v, func(m string) string {
+// composeVars turns Compose's ${VAR:-x}, ${VAR} and $VAR into
+// Envstack's ${env.VAR:-x} and ${env.VAR}.
+func composeVars(v string) string {
+	return reComposeVar.ReplaceAllStringFunc(v, func(m string) string {
 		p := reComposeVar.FindStringSubmatch(m)
 		n := p[1] + p[4]
 		if p[2] == ":-" || p[2] == "-" {
@@ -218,11 +212,35 @@ func (d *drafter) fromCompose(s *svc, key, v string) string {
 		}
 		return "${env." + n + "}"
 	})
+}
+
+// fromCompose rewrites a compose environment value: container hostnames
+// become references, and ${VAR:-x} becomes ${env.VAR:-x}.
+func (d *drafter) fromCompose(s *svc, key, v string) string {
+	if isListenKey(key) {
+		_, numErr := strconv.Atoi(v)
+		isPort := strings.HasSuffix(strings.ToUpper(key), "PORT") && numErr == nil
+		if reListenVal.MatchString(v) || isPort {
+			if s.listenKey != "" {
+				d.gap(fmt.Sprintf("%s listens on a second address, %s, and a service gets one port", s.name, key), s.file, s.line,
+					"keep "+key+" fixed if nothing outside reads it, or split the service")
+				return composeVars(v)
+			}
+			s.listenKey = key
+			if isPort {
+				return "${port}"
+			}
+			return "${host}:${port}"
+		}
+	}
+	v = composeVars(v)
 	// Whole urls first: a dependency's own url, or another service's.
 	for _, dn := range sortedKeys(d.deps) {
 		dp := d.deps[dn]
-		if u := dp.containerURL(); u != "" && strings.HasPrefix(v, u) {
-			return "${" + dn + ".url}" + v[len(u):]
+		for _, u := range dp.containerURLs() {
+			if strings.HasPrefix(v, u) {
+				return "${" + dn + ".url}" + v[len(u):]
+			}
 		}
 		if dp.adminPort() > 0 {
 			a := fmt.Sprintf("http://%s:%d", dn, dp.adminPort())
@@ -243,10 +261,12 @@ func (d *drafter) fromCompose(s *svc, key, v string) string {
 	return reHostPort.ReplaceAllStringFunc(v, func(m string) string {
 		p := reHostPort.FindStringSubmatch(m)
 		if dp := d.deps[p[2]]; dp != nil {
-			return p[1] + "${host}:${" + p[2] + ".port." + p[3] + "}"
+			if c, _ := strconv.Atoi(p[3]); dp.published(c) {
+				return p[1] + "${host}:${" + p[2] + ".port." + p[3] + "}" + p[4]
+			}
 		}
 		if d.svcs[p[2]] != nil {
-			return p[1] + "${" + p[2] + ".host}:${" + p[2] + ".port}"
+			return p[1] + "${" + p[2] + ".host}:${" + p[2] + ".port}" + p[4]
 		}
 		return m
 	})
@@ -261,10 +281,14 @@ func isListenKey(k string) bool {
 // fromRead picks a value for a variable the code reads, from its name.
 func (d *drafter) fromRead(s *svc, name string) (string, string) {
 	u := strings.ToUpper(name)
-	if u == "PORT" || u == "HTTP_PORT" {
-		return "${port}", "the code reads " + name + "; Envstack picks a free port each run"
-	}
 	if isListenKey(name) {
+		if s.listenKey != "" {
+			return "", ""
+		}
+		s.listenKey = name
+		if u == "PORT" || u == "HTTP_PORT" {
+			return "${port}", "the code reads " + name + "; Envstack picks a free port each run"
+		}
 		return "${host}:${port}", "the code reads " + name + " as its listen address; Envstack picks a free port each run"
 	}
 	k := nameKind(name)
@@ -312,43 +336,74 @@ func (dp *dep) url() string {
 		}
 		return fmt.Sprintf("http://${host}:${port.%d}", dp.sortedPorts()[0])
 	}
-	return fmt.Sprintf("%s://%s${host}:${port.%d}", k.scheme, dp.userinfo(), k.port)
-}
-
-// containerURL is the same url as other containers would write it.
-func (dp *dep) containerURL() string {
-	k := kindByName(dp.kind)
-	if k == nil || dp.oneShot {
+	if !dp.published(k.port) {
 		return ""
 	}
-	return fmt.Sprintf("%s://%s%s:%d", k.scheme, dp.userinfo(), dp.name, k.port)
+	return fmt.Sprintf("%s://%s${host}:${port.%d}", k.scheme, dp.userinfo(true), k.port)
+}
+
+// published says the dependency publishes a container port to the host.
+func (dp *dep) published(c int) bool {
+	_, ok := dp.ports[c]
+	return ok
+}
+
+// containerURLs are the url as other containers would write it, with the
+// password escaped and as written.
+func (dp *dep) containerURLs() []string {
+	k := kindByName(dp.kind)
+	if k == nil || dp.oneShot {
+		return nil
+	}
+	var out []string
+	for _, esc := range []bool{true, false} {
+		out = append(out, fmt.Sprintf("%s://%s%s:%d", k.scheme, dp.userinfo(esc), dp.name, k.port))
+	}
+	return out
 }
 
 func (dp *dep) adminPort() int {
-	if k := kindByName(dp.kind); k != nil && k.admin > 0 {
-		if _, ok := dp.ports[k.admin]; ok {
-			return k.admin
-		}
+	if k := kindByName(dp.kind); k != nil && k.admin > 0 && dp.published(k.admin) {
+		return k.admin
 	}
 	return 0
 }
 
-func (dp *dep) userinfo() string {
+// userinfo is the user and password part of the dependency's url. With
+// esc, a literal password is escaped for a url and a Compose variable
+// becomes an Envstack reference.
+func (dp *dep) userinfo(esc bool) string {
+	var user, pass string
 	switch dp.kind {
 	case "postgres":
-		u := firstNonEmpty(dp.env["POSTGRES_USER"], "postgres")
-		if p := dp.env["POSTGRES_PASSWORD"]; p != "" {
-			return u + ":" + p + "@"
-		}
-		return u + "@"
+		user, pass = firstNonEmpty(dp.env["POSTGRES_USER"], "postgres"), dp.env["POSTGRES_PASSWORD"]
 	case "mysql":
 		if p := dp.env["MYSQL_ROOT_PASSWORD"]; p != "" {
-			return "root:" + p + "@"
+			user, pass = "root", p
 		}
 	case "rabbitmq":
-		return firstNonEmpty(dp.env["RABBITMQ_DEFAULT_USER"], "guest") + ":" + firstNonEmpty(dp.env["RABBITMQ_DEFAULT_PASS"], "guest") + "@"
+		user = firstNonEmpty(dp.env["RABBITMQ_DEFAULT_USER"], "guest")
+		pass = dp.env["RABBITMQ_DEFAULT_PASS"]
+		if pass == "" {
+			pass = "guest"
+		}
 	}
-	return ""
+	if user == "" {
+		return ""
+	}
+	if !esc {
+		if pass == "" {
+			return user + "@"
+		}
+		return user + ":" + pass + "@"
+	}
+	if strings.Contains(pass, "$") {
+		return url.User(user).String() + ":" + composeVars(pass) + "@"
+	}
+	if pass == "" {
+		return url.User(user).String() + "@"
+	}
+	return url.UserPassword(user, pass).String() + "@"
 }
 
 func firstNonEmpty(s ...string) string {

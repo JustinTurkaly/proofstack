@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -27,11 +28,11 @@ type initDoc struct {
 // initCmd runs envstack init [--dir D] [--force] [--dry-run]: draft a stack
 // file from the repo's compose file, cmd/ folders, config and .env files.
 func (a *app) initCmd(args []string) error {
-	fs := newFlags("init")
-	dir := fs.String("dir", ".", "the repo to draft a stack file for")
-	force := fs.Bool("force", false, "replace an existing envstack.yaml")
-	dry := fs.Bool("dry-run", false, "show the draft, write nothing")
-	pos, err := a.flags(fs, args)
+	flags := newFlags("init")
+	dir := flags.String("dir", ".", "the repo to draft a stack file for")
+	force := flags.Bool("force", false, "replace an existing envstack.yaml")
+	dry := flags.Bool("dry-run", false, "show the draft, write nothing")
+	pos, err := a.flags(flags, args)
 	if err != nil {
 		return err
 	}
@@ -39,7 +40,7 @@ func (a *app) initCmd(args []string) error {
 		return badInput("init takes flags only; run envstack init -h", "init doesn't take %q", pos[0])
 	}
 	stackPath := filepath.Join(*dir, "envstack.yaml")
-	if _, err := os.Stat(stackPath); err == nil && !*force && !*dry {
+	if _, err := os.Lstat(stackPath); !errors.Is(err, fs.ErrNotExist) && !*force && !*dry {
 		return badInput("check it with envstack lint, or pass --force to draft a new one over it",
 			"%s already exists", stackPath)
 	}
