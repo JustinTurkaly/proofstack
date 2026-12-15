@@ -16,6 +16,7 @@ import (
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/core/sqlrun"
 )
 
 //go:embed templates/evidence.html
@@ -125,12 +126,15 @@ type evGroup struct {
 // evQuery is a sql step's query and the rows it gave, for the page.
 type evQuery struct {
 	Connection, Text, Line string // Line: the query on one short line, for the summary
-	Params                 []string
-	Write                  bool
-	Columns                []string
-	Rows                   []evRow
-	RowCount               int
-	Truncated              bool
+	// Store names what a data step read (Redis, Aerospike, Pulsar,
+	// WireMock); a sql query leaves it empty.
+	Store     string
+	Params    []string
+	Write     bool
+	Columns   []string
+	Rows      []evRow
+	RowCount  int
+	Truncated bool
 }
 
 type evRow struct {
@@ -360,6 +364,9 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 				s.Query = queryView(q)
 			} else if ps.SQL != nil {
 				s.Query = &evQuery{Connection: ps.SQL.Connection, Text: ps.SQL.Query, Line: oneLineQuery(ps.SQL.Query), Write: ps.SQL.Write}
+			} else if ps.Data != nil {
+				text := sqlrun.Describe(*ps.Data)
+				s.Query = &evQuery{Store: storeName(ps.Data.Store), Connection: ps.Data.Connection, Text: text, Line: oneLineQuery(text)}
 			}
 			if st.Response != nil {
 				resp := *st.Response
@@ -592,12 +599,29 @@ func commandLine(c *plan.CLI) string {
 }
 
 func queryView(q *run.Query) *evQuery {
-	v := &evQuery{Connection: q.Connection, Text: q.Text, Line: oneLineQuery(q.Text), Params: q.Params, Write: q.Write,
+	v := &evQuery{Store: storeName(q.Store), Connection: q.Connection, Text: q.Text, Line: oneLineQuery(q.Text), Params: q.Params, Write: q.Write,
 		Columns: q.Columns, RowCount: q.RowCount, Truncated: q.Truncated}
 	for i, r := range q.Rows {
 		v.Rows = append(v.Rows, evRow{N: i, Cells: r})
 	}
 	return v
+}
+
+// storeName is a data step's store as the page names it.
+func storeName(s string) string {
+	switch s {
+	case "":
+		return ""
+	case "redis":
+		return "Redis"
+	case "aerospike":
+		return "Aerospike"
+	case "pulsar":
+		return "Pulsar"
+	case "wiremock":
+		return "WireMock"
+	}
+	return s
 }
 
 // oneLineQuery is a query squeezed onto one short line for a step's summary.

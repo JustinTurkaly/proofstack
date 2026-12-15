@@ -1,0 +1,21 @@
+{
+  "title": "Reads of what isn't there",
+  "ticket": "HONEY-209",
+  "vars": [
+    {
+      "name": "cache_url"
+    },
+    {
+      "name": "kv_url"
+    },
+    {
+      "name": "bus_admin"
+    }
+  ],
+  "requires": {
+    "stack": "kitchen",
+    "under_test": [
+      "writer"
+    ]
+  }
+}

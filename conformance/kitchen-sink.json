@@ -1422,6 +1422,62 @@
           ]
         }
       ]
+    },
+    {
+      "id": "KS-18",
+      "title": "Read a store after a request",
+      "summary": "A data step reads WireMock's request journal after a request, and checks and captures what it found.",
+      "steps": [
+        {
+          "id": "KS-18.1",
+          "kind": "http",
+          "name": "Read the JSON endpoint",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/json"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            }
+          ]
+        },
+        {
+          "id": "KS-18.2",
+          "kind": "data",
+          "name": "WireMock saw the request",
+          "data": {
+            "store": "wiremock",
+            "connection": "base_url",
+            "method": "GET",
+            "path": "/json"
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "at_least",
+              "value": 1
+            },
+            {
+              "subject": "row",
+              "row": 0,
+              "column": "method",
+              "op": "equals",
+              "value": "GET"
+            }
+          ],
+          "capture": [
+            {
+              "name": "seen_url",
+              "subject": "row",
+              "row": 0,
+              "column": "url"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

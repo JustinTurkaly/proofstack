@@ -40,6 +40,15 @@ func Mock() http.Handler {
 			}
 			_, _ = io.WriteString(w, `<!doctype html><title>Kit</title><button onclick="document.title='Saved'">`+label+`</button>`)
 		})
+		// WireMock's request journal, for data steps: the pass side saw
+		// the JSON endpoint, the fail side saw nothing.
+		mux.HandleFunc("POST "+p+"/__admin/requests/find", func(w http.ResponseWriter, r *http.Request) {
+			reqs := []any{}
+			if !fail {
+				reqs = append(reqs, map[string]any{"method": "GET", "url": p + "/json", "body": ""})
+			}
+			writeJSON(w, map[string]any{"requests": reqs})
+		})
 		mux.HandleFunc("GET "+p+"/form", func(w http.ResponseWriter, r *http.Request) { m.form(w, fail) })
 		// A session cookie: login sets it, me answers 200 only with it. In fail
 		// mode login sets none, so me answers 401 (HONEY-230).

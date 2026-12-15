@@ -55,9 +55,9 @@ func TestCheckSQLMore(t *testing.T) {
 	for _, want := range []string{
 		"steps[0].sql.connection: is not a var name",
 		"steps[1].retry: would run the write again",
-		"steps[2].expect: row_count is checked only on a sql step",
+		"steps[2].expect: row_count is checked only on a sql or data step",
 		`steps[4].wait.step: "S.2" is a sql step`,
-		`steps[5].wait.step: a sql or seed step stands between "S.3"`,
+		`steps[5].wait.step: a sql, seed or data step stands between "S.3"`,
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no problem says %q in:\n%s", want, all)
@@ -92,5 +92,35 @@ func TestCheckSeed(t *testing.T) {
 	}}}}
 	if errs := Check(good); len(errs) > 0 {
 		t.Errorf("good seed steps: %v", errs)
+	}
+}
+
+func TestCheckData(t *testing.T) {
+	p := &Plan{Vars: []Var{{Name: "cache", Value: "redis://:pw@cache"}}, Scenarios: []Scenario{{ID: "S", Steps: []Step{
+		{ID: "S.1", Kind: KindData, Data: &Data{Store: "redis", Connection: "cache", Command: []string{"DEL", "k"}}},
+		{ID: "S.2", Kind: KindData, Data: &Data{Store: "redis", Connection: "c", Command: []string{"GET"}}},
+		{ID: "S.3", Kind: KindData, Data: &Data{Store: "aerospike", Connection: "kv", Set: "orders", Topic: "x"}},
+		{ID: "S.4", Kind: KindData, Data: &Data{Store: "mongo", Connection: "m"}},
+		{ID: "S.5", Kind: KindData, Data: &Data{Store: "pulsar", Connection: "bus", Topic: "orders"}, Expect: []Expect{{Subject: "status", Op: "equals"}}},
+		{ID: "S.6", Kind: KindWait, Wait: &Wait{Step: "S.5", TimeoutMs: 10}},
+	}}}}
+	var got []string
+	for _, e := range Check(p) {
+		got = append(got, e.Path+": "+e.Message)
+	}
+	all := strings.Join(got, "\n")
+	for _, want := range []string{
+		`$.vars[0].value: holds a password in the address`,
+		`steps[0].data.command: "DEL" is not a read`,
+		`steps[1].data.command: GET takes 2 words, not 1`,
+		`steps[2].data: an Aerospike read needs namespace and set`,
+		`steps[2].data.topic: is set, but the aerospike read doesn't use it`,
+		`steps[3].data.store: "mongo" is not a store`,
+		`steps[4].expect: a data step has no status to check`,
+		`steps[5].wait.step: "S.5" is a data step`,
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no problem says %q in:\n%s", want, all)
+		}
 	}
 }

@@ -1,0 +1,5 @@
+{
+  "title": "Data steps check every store after a test",
+  "ticket": "HONEY-209",
+  "spec": "examples/data-steps/spec.md"
+}

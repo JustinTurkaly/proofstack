@@ -49,6 +49,7 @@ var shapes = []struct {
 	{plan.Schema, "native", plan.Native{}},
 	{plan.Schema, "sql", plan.SQL{}},
 	{plan.Schema, "seed", plan.Seed{}},
+	{plan.Schema, "data", plan.Data{}},
 	{plan.Schema, "expect", plan.Expect{}},
 	{plan.Schema, "capture", plan.Capture{}},
 	{plan.Schema, "retry", plan.Retry{}},

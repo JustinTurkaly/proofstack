@@ -596,6 +596,35 @@ jobs:
           proofstack plan -o out/plan-envstack-evidence.html "$d/curl"
           if grep -rq notes-pw-212 out/ /tmp/envstack-evidence-*.json; then echo 'database password leaked'; exit 1; fi
 
+      # Data steps read Redis, Aerospike, Pulsar and WireMock after a test,
+      # on the kitchen-sink stack.
+      - name: Data steps check every store after a test, tested by Proofstack (HONEY-209)
+        run: |
+          d=examples/data-steps
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/data-steps "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/data-steps
+          for f in orders missing; do
+            proofstack emit --to curl -o "/tmp/data-steps-$f-emit" "$d/fixtures/$f.json"
+            diff -ru --exclude=.proofstack "$d/fixtures/$f" "/tmp/data-steps-$f-emit"
+          done
+          docker compose -f examples/envstack-kitchen/stack/compose.yaml pull --quiet
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-data-steps.json --html out/evidence-data-steps.html --commit "$GITHUB_SHA" "$d/curl" || {
+            # Show what each fixture run recorded, to see why.
+            for f in orders missing; do jq -c '[.scenarios[].steps[] | {id, status, query, error, expects}]' "/tmp/data-steps-$f.json" || true; done
+            exit 1
+          }
+          proofstack validate out/run-data-steps.json
+          for f in orders missing; do proofstack validate "/tmp/data-steps-$f.json"; done
+          test "$(jq -r .status out/run-data-steps.json)" = passed
+          proofstack plan -o out/plan-data-steps.html "$d/curl"
+
+      - name: Take the data-steps stack down
+        if: always()
+        run: envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datasteps || true
+
       - name: Take the notes stack down
         if: always()
         run: |

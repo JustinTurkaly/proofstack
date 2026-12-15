@@ -8,7 +8,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/JustinTurkaly/proofstack/envstack/resp"
+	"github.com/JustinTurkaly/proofstack/internal/resp"
 )
 
 type redisKey struct {

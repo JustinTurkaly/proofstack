@@ -151,6 +151,9 @@ type Response struct {
 // secrets masked. Connection is the name of the var that held the
 // connection string, never the string itself.
 type Query struct {
+	// Store is the store a data step read (redis, aerospike, pulsar,
+	// wiremock); a sql step's query leaves it out.
+	Store      string     `json:"store,omitempty"`
 	Connection string     `json:"connection"`
 	Text       string     `json:"text"`
 	Params     []string   `json:"params,omitempty"`

@@ -22,13 +22,15 @@ import (
 //	# @end
 //
 // A seed step is a block the same way, opened with "# @seed" and holding
-// {"seed": {...}}.
+// {"seed": {...}}, and a data step one opened with "# @data" and holding
+// {"data": {...}}.
 //
 // The file stays the source of truth: edit the block and the plan changes.
 
 const (
 	sqlStart  = "# @sql"
 	seedStart = "# @seed"
+	dataStart = "# @data"
 	sqlEnd    = "# @end"
 )
 
@@ -37,6 +39,7 @@ const (
 type sqlBody struct {
 	SQL     *plan.SQL      `json:"sql,omitempty"`
 	Seed    *plan.Seed     `json:"seed,omitempty"`
+	Data    *plan.Data     `json:"data,omitempty"`
 	Expect  []plan.Expect  `json:"expect,omitempty"`
 	Capture []plan.Capture `json:"capture,omitempty"`
 	Retry   *plan.Retry    `json:"retry,omitempty"`
@@ -49,10 +52,15 @@ func emitSQL(b *bytes.Buffer, st plan.Step) []string {
 			return []string{"a seed step needs seed"}
 		}
 		start = seedStart
+	} else if st.Kind == plan.KindData {
+		if st.Data == nil {
+			return []string{"a data step needs data"}
+		}
+		start = dataStart
 	} else if st.SQL == nil {
 		return []string{"a sql step needs sql"}
 	}
-	body, err := json.MarshalIndent(sqlBody{SQL: st.SQL, Seed: st.Seed, Expect: st.Expect, Capture: st.Capture, Retry: st.Retry}, "", "  ")
+	body, err := json.MarshalIndent(sqlBody{SQL: st.SQL, Seed: st.Seed, Data: st.Data, Expect: st.Expect, Capture: st.Capture, Retry: st.Retry}, "", "  ")
 	if err != nil {
 		return []string{err.Error()}
 	}
@@ -78,7 +86,7 @@ func extractSQL(file string, src []string) ([]sqlStep, error) {
 	var out []sqlStep
 	for i := 0; i < len(src); i++ {
 		opener := strings.TrimSpace(src[i])
-		if opener != sqlStart && opener != seedStart {
+		if opener != sqlStart && opener != seedStart && opener != dataStart {
 			continue
 		}
 		end := -1
@@ -104,15 +112,19 @@ func extractSQL(file string, src []string) ([]sqlStep, error) {
 			return nil, fmt.Errorf("%s:%d: the %s block is not valid: %v", file, i+1, strings.TrimPrefix(opener, "# @"), err)
 		}
 		kind := plan.KindSQL
-		if opener == seedStart {
+		switch {
+		case opener == seedStart && (body.SQL != nil || body.Data != nil):
+			return nil, fmt.Errorf("%s:%d: a seed block holds seed, not sql or data", file, i+1)
+		case opener == dataStart && (body.SQL != nil || body.Seed != nil):
+			return nil, fmt.Errorf("%s:%d: a data block holds data, not sql or seed", file, i+1)
+		case opener == sqlStart && (body.Seed != nil || body.Data != nil):
+			return nil, fmt.Errorf("%s:%d: a sql block holds sql, not seed or data", file, i+1)
+		case opener == seedStart:
 			kind = plan.KindSeed
-			if body.SQL != nil {
-				return nil, fmt.Errorf("%s:%d: a seed block holds seed, not sql", file, i+1)
-			}
-		} else if body.Seed != nil {
-			return nil, fmt.Errorf("%s:%d: a sql block holds sql, not seed", file, i+1)
+		case opener == dataStart:
+			kind = plan.KindData
 		}
-		st := plan.Step{Kind: kind, SQL: body.SQL, Seed: body.Seed, Expect: body.Expect, Capture: body.Capture, Retry: body.Retry,
+		st := plan.Step{Kind: kind, SQL: body.SQL, Seed: body.Seed, Data: body.Data, Expect: body.Expect, Capture: body.Capture, Retry: body.Retry,
 			Source: &plan.Source{File: file, Line: i + 1}}
 		s := sqlStep{line: i, step: st}
 		// The name is the comment line above the block, and the @step line

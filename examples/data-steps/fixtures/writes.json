@@ -1,0 +1,38 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "A data step that would write",
+  "ticket": "HONEY-209",
+  "vars": [
+    {
+      "name": "cache_url"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "W-1",
+      "title": "Delete a key",
+      "steps": [
+        {
+          "id": "W-1.1",
+          "kind": "data",
+          "name": "Delete order 209",
+          "data": {
+            "store": "redis",
+            "connection": "cache_url",
+            "command": [
+              "DEL",
+              "order:209"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -2,13 +2,14 @@ package plan
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/JustinTurkaly/proofstack/schema"
 )
 
 // kindField is the field each step kind must set.
 var kindField = map[string]string{
-	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql", KindSeed: "seed",
+	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql", KindSeed: "seed", KindData: "data",
 }
 
 // Check finds problems the schema can't see: repeated ids, waits that
@@ -51,7 +52,7 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 		for _, f := range []struct {
 			name string
 			set  bool
-		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}, {"seed", st.Seed != nil}} {
+		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}, {"seed", st.Seed != nil}, {"data", st.Data != nil}} {
 			if f.set && kindField[st.Kind] != f.name {
 				add(path+"."+f.name, fmt.Sprintf("is set, but the step's kind is %q", st.Kind),
 					fmt.Sprintf("remove %q, or change kind to the one that uses it", f.name))
@@ -81,16 +82,19 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 		if st.Seed != nil {
 			checkSeed(path, st, add)
 		}
-		if st.Kind != KindSQL {
+		if st.Data != nil {
+			checkData(path, st, p, add)
+		}
+		if st.Kind != KindSQL && st.Kind != KindData {
 			for _, e := range st.Expect {
 				if e.Subject == "row_count" || e.Subject == "row" || e.Subject == "column" {
-					add(path+".expect", fmt.Sprintf("%s is checked only on a sql step", e.Subject), "check it in a sql step")
+					add(path+".expect", fmt.Sprintf("%s is checked only on a sql or data step", e.Subject), "check it in a sql or data step")
 					break
 				}
 			}
 			for _, c := range st.Capture {
 				if c.Subject == "row_count" || c.Subject == "row" || c.Subject == "column" {
-					add(path+".capture", fmt.Sprintf("%s is captured only by a sql step", c.Subject), "capture it in a sql step")
+					add(path+".capture", fmt.Sprintf("%s is captured only by a sql or data step", c.Subject), "capture it in a sql or data step")
 					break
 				}
 			}
@@ -101,17 +105,20 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 		} else if st.Wait != nil && kindOf[st.Wait.Step] == KindSQL {
 			add(path+".wait.step", fmt.Sprintf("%q is a sql step, which a wait can't repeat", st.Wait.Step),
 				"give the sql step a retry instead")
+		} else if st.Wait != nil && kindOf[st.Wait.Step] == KindData {
+			add(path+".wait.step", fmt.Sprintf("%q is a data step, which a wait can't repeat", st.Wait.Step),
+				"give the data step a retry instead")
 		} else if st.Wait != nil && kindOf[st.Wait.Step] == KindSeed {
 			add(path+".wait.step", fmt.Sprintf("%q is a seed step, which a wait can't repeat", st.Wait.Step),
 				"point the wait at a step that reads something back")
 		} else if st.Wait != nil && lastSQL[st.Wait.Step] != sqlCount {
-			add(path+".wait.step", fmt.Sprintf("a sql or seed step stands between %q and this wait", st.Wait.Step),
-				"move the wait above the sql or seed step, or retry the sql step instead")
+			add(path+".wait.step", fmt.Sprintf("a sql, seed or data step stands between %q and this wait", st.Wait.Step),
+				"move the wait above it, or retry the sql or data step instead")
 		}
 		earlier[st.ID] = true
 		kindOf[st.ID] = st.Kind
 		lastSQL[st.ID] = sqlCount
-		if st.Kind == KindSQL || st.Kind == KindSeed {
+		if Own(st.Kind) {
 			sqlCount++
 		}
 	}
@@ -143,5 +150,64 @@ func checkSeed(path string, st Step, add func(path, msg, fix string)) {
 	}
 	if st.Retry != nil {
 		add(path+".retry", "would make the data again on every try", "remove the retry")
+	}
+}
+
+// checkData checks a data step: a store it can read, a connection that
+// names a var, and the fields that store's read needs, and no others.
+func checkData(path string, st Step, p *Plan, add func(path, msg, fix string)) {
+	d := st.Data
+	if !ConnectionName.MatchString(d.Connection) {
+		// Never quote it: it may be an address with a password pasted in.
+		add(path+".data.connection", "is not a var name", "name the var that holds the store's address (letters, digits and _), and set that var when the tests run")
+	}
+	for k, v := range p.Vars {
+		// An address with no password in it may sit in the plan; one with
+		// a password would put the password in the test files.
+		if v.Name == d.Connection && (strings.Contains(v.Value, "@") || strings.Contains(strings.ToLower(v.Value), "password")) {
+			add(fmt.Sprintf("$.vars[%d].value", k), fmt.Sprintf("holds a password in the address for %s, which would put it in the test files", path),
+				fmt.Sprintf("remove the value and set %s from the environment or a vars file when the tests run", v.Name))
+		}
+	}
+	need := map[string]bool{}
+	switch d.Store {
+	case StoreRedis:
+		need["command"] = true
+		if len(d.Command) == 0 {
+			add(path+".data.command", "is empty", `give one read, such as ["HGETALL", "order:{{id}}"] or ["SCAN", "order:*"]`)
+		} else if n, ok := RedisReads[strings.ToUpper(d.Command[0])]; !ok {
+			add(path+".data.command", fmt.Sprintf("%q is not a read a data step sends", d.Command[0]), "use GET, HGET, HGETALL, SMEMBERS, LRANGE, ZRANGE, or SCAN with a key pattern")
+		} else if len(d.Command) != n {
+			add(path+".data.command", fmt.Sprintf("%s takes %d words, not %d", strings.ToUpper(d.Command[0]), n, len(d.Command)), "give the command and its arguments, such as [\"LRANGE\", \"queue\", \"0\", \"-1\"]")
+		}
+	case StoreAerospike:
+		need["namespace"], need["set"], need["key"] = true, true, true
+		if d.Namespace == "" || d.Set == "" {
+			add(path+".data", "an Aerospike read needs namespace and set", "set namespace and set, and key to look one record up")
+		}
+	case StorePulsar:
+		need["topic"] = true
+		if d.Topic == "" {
+			add(path+".data.topic", "is empty", "name the topic: orders, or tenant/namespace/topic")
+		}
+	case StoreWireMock:
+		need["method"], need["path"] = true, true
+	default:
+		add(path+".data.store", fmt.Sprintf("%q is not a store a data step reads", d.Store), "use redis, aerospike, pulsar or wiremock; read Postgres with a sql step")
+		return
+	}
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{{"command", len(d.Command) > 0}, {"namespace", d.Namespace != ""}, {"set", d.Set != ""}, {"key", d.Key != ""}, {"topic", d.Topic != ""}, {"method", d.Method != ""}, {"path", d.Path != ""}} {
+		if f.set && !need[f.name] {
+			add(path+".data."+f.name, fmt.Sprintf("is set, but the %s read doesn't use it", d.Store), "remove it")
+		}
+	}
+	for _, e := range st.Expect {
+		if e.Subject != "row_count" && e.Subject != "row" && e.Subject != "column" {
+			add(path+".expect", fmt.Sprintf("a data step has no %s to check", e.Subject), "check row_count, row or column")
+			break
+		}
 	}
 }

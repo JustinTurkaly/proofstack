@@ -48,5 +48,8 @@ surfaces:
 
 outputs:
   writer_url: ${writer.url}
+  cache_url: ${cache.url}
+  kv_url: ${kv.url}
+  rates_url: ${rates.url}
   reader_url: ${reader.url}
   bus_admin: "http://${host}:${bus.port.8080}"

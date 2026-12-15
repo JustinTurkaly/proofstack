@@ -1,0 +1,378 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Data steps check every store after a test",
+  "ticket": "HONEY-209",
+  "spec": "examples/data-steps/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "An order placed through the API is in every store",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3",
+        "REQ-5",
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Place order 209 and read it back from every store",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/data-steps-orders && cp -r examples/data-steps/fixtures/orders /tmp/data-steps-orders && mkdir -p out && proofstack run --stack examples/envstack-kitchen/stack/envstack.yaml --instance datasteps -o /tmp/data-steps-orders.json --html out/evidence-data-steps-orders.html /tmp/data-steps-orders >&2; jq '{status, s: (.scenarios[0].steps | map({key: (.id | sub(\"D-1.\"; \"s\")), value: .}) | from_entries)}' /tmp/data-steps-orders.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s2.query.store",
+              "value": "redis"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s2.query.connection",
+              "value": "cache_url"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s2.query.text",
+              "value": "GET order:209"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s2.query.row_count",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s3.query.text",
+              "value": "SCAN order:2* where key = order:209"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s3.query.row_count",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s4.query.store",
+              "value": "aerospike"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s4.captures[0].value",
+              "value": "lamp"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s5.query.text",
+              "value": "scan test.orders where item = lamp"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s6.query.store",
+              "value": "pulsar"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.s.s6.query.text",
+              "value": "persistent://public/default/orders"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s6.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s7.query.store",
+              "value": "wiremock"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s7.status",
+              "value": "passed"
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-3",
+            "REQ-5"
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "The run keeps no store address",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -c -e 'redis[:]//' -e 'aerospike[:]//' -e '127[.]0[.]0[.]1' /tmp/data-steps-orders.json; test $? -eq 1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "0"
+            }
+          ],
+          "covers": [
+            "REQ-2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A data step that would write doesn't validate",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Validate a plan whose data step deletes a key",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "out=$(proofstack validate examples/data-steps/fixtures/writes.json 2>&1); code=$?; echo \"$out\"; test $code -ne 0 && echo refused"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"DEL\" is not a read a data step sends"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "refused"
+            }
+          ],
+          "covers": [
+            "REQ-4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A missing key, set, namespace or topic fails the step and says which",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Read five things that aren't there",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/data-steps-missing && cp -r examples/data-steps/fixtures/missing /tmp/data-steps-missing && proofstack run --stack examples/envstack-kitchen/stack/envstack.yaml --instance datasteps -o /tmp/data-steps-missing.json /tmp/data-steps-missing >&2; jq '{status, m: (.scenarios | map({key: (.id | sub(\"M-\"; \"m\")), value: {status: .steps[0].status, error: .steps[0].error}}) | from_entries)}' /tmp/data-steps-missing.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m1.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m1.error",
+              "value": "Redis has no key \"order:none\""
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m2.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m2.error",
+              "value": "Aerospike has no record with key 999999 in test.orders"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m3.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m3.error",
+              "value": "Aerospike has no set \"nosuchset\" in namespace \"test\""
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m4.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m4.error",
+              "value": "Aerospike has no namespace \"nope\""
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m5.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.m.m5.error",
+              "value": "Pulsar has no topic \"public/default/no-such-topic\""
+            }
+          ],
+          "covers": [
+            "REQ-6"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "The evidence page shows what each read found",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Open the evidence page for the order run",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -o -e 'Redis read' -e 'Aerospike read' -e 'Pulsar read' -e 'WireMock read' -e 'GET order:209' -e 'No records matched' out/evidence-data-steps-orders.html | sort | uniq -c"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Redis read"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Aerospike read"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Pulsar read"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "WireMock read"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "GET order:209"
+            }
+          ],
+          "covers": [
+            "REQ-7"
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Take the stack down",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datasteps"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ],
+          "covers": [
+            "REQ-7"
+          ]
+        }
+      ]
+    }
+  ]
+}

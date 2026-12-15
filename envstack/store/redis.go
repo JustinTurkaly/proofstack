@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/JustinTurkaly/proofstack/envstack/resp"
+	"github.com/JustinTurkaly/proofstack/internal/resp"
 )
 
 // redisStore is the keys of one Redis database that match a pattern.

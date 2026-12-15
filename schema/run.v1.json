@@ -341,8 +341,18 @@
     },
     "query": {
       "type": "object",
-      "description": "A sql step's query and what came back, size-capped and with secrets masked. The connection string is never kept.",
+      "description": "A sql step's query, or a data step's read, and what came back, size-capped and with secrets masked. The connection string is never kept.",
       "properties": {
+        "store": {
+          "type": "string",
+          "enum": [
+            "redis",
+            "aerospike",
+            "pulsar",
+            "wiremock"
+          ],
+          "description": "The store a data step read; a sql step's query has none."
+        },
         "connection": {
           "type": "string",
           "description": "The name of the var that held the connection string, never its value."

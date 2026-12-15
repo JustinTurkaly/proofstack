@@ -1,0 +1,27 @@
+{
+  "title": "Order 209 in every store",
+  "ticket": "HONEY-209",
+  "vars": [
+    {
+      "name": "writer_url"
+    },
+    {
+      "name": "cache_url"
+    },
+    {
+      "name": "kv_url"
+    },
+    {
+      "name": "bus_admin"
+    },
+    {
+      "name": "rates_url"
+    }
+  ],
+  "requires": {
+    "stack": "kitchen",
+    "under_test": [
+      "writer"
+    ]
+  }
+}
