@@ -41,9 +41,26 @@ const (
 	ByPath   = "path"
 )
 
+// Kinds of recording: an HTTP request, or a message a consumer function
+// was handed (--replay-entry).
+const (
+	KindHTTP    = "http"
+	KindMessage = "message"
+)
+
 // Request is one request the service handled, and the code it ran.
 type Request struct {
-	Seq        int       `json:"seq"`
+	Seq int `json:"seq"`
+	// Kind is KindMessage for a recording that started at a consumer
+	// function; empty for an HTTP request.
+	Kind string `json:"kind,omitempty"`
+	// Entry is the consumer function a message recording started at.
+	Entry string `json:"entry,omitempty"`
+	// Topic is the topic a message came from, when the message says.
+	Topic string `json:"topic,omitempty"`
+	// TraceID is the W3C trace ID the request or message carried in its
+	// traceparent, which links it to the other hops of the same request.
+	TraceID    string    `json:"trace_id,omitempty"`
 	Step       string    `json:"step,omitempty"`
 	MatchedBy  string    `json:"matched_by,omitempty"`
 	Method     string    `json:"method"`

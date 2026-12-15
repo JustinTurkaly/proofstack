@@ -83,6 +83,13 @@ go run ./cmd/proofstack run --replay demo=127.0.0.1:2345 --replay-module github.
 go run ./cmd/proofstack replay show --limit 40 examples/replay/demo/curl SC-1.1
 go run ./cmd/proofstack --json replay show examples/replay/demo/curl SC-1.1
 
+# replay phase 2: follow a request through several services. --replay-entry
+# SERVICE=REGEX also records each call of the matching functions, such as a
+# message handler; requests that share a W3C trace ID become one chain of hops
+# on the step. replay show lists the hops, and --hop N shows one of them.
+go run ./cmd/proofstack run --replay orders=127.0.0.1:2346 --replay kitchen=127.0.0.1:2347 --replay-module github.com/JustinTurkaly/proofstack/examples/chaindemo --replay-entry 'kitchen=\.handle$' --html out/evidence.html examples/replay/chain/demo/curl
+go run ./cmd/proofstack replay show --hop 2 examples/replay/chain/demo/curl SC-1.1
+
 # or write the evidence page later from a saved run
 # (--plan adds the request each step sent)
 go run ./cmd/proofstack evidence --plan examples/campaign-sync examples/campaign-sync/.proofstack/run.json

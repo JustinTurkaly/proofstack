@@ -1,6 +1,6 @@
 # Design: execution replay (HONEY-228)
 
-Status: phase 1 built Dec 14, 2026 (`run --replay`, `replay show`, the Replay button; tested by `examples/replay`). Phase 2 is design only.
+Status: phase 1 built Dec 14, 2026 (`run --replay`, `replay show`, the Replay button; tested by `examples/replay`). Phase 2 built Dec 15, 2026 (`--replay-entry`, chains of hops, `replay show --hop`, a lane per hop; tested by `examples/replay/chain`).
 
 Pick a step on the evidence page and walk through the Go code that request ran: each line in order, the function and file it was in, and the values it held. An agent reads the same replay as JSON.
 
@@ -124,17 +124,20 @@ proofstack --json replay show [--run RUN.json] DIR SC-1.2 [--from N --limit M]
 
 prints the step's request, its stops (function, file, line, values) and the source lines around them, so an agent can debug a failing step without a person. `proofstack guide` and the verify skill mention it after a failed run.
 
-## Phase 2: the whole chain (design only)
+## Phase 2: the whole chain (built)
 
-Goal: one request followed through every service it reaches, in time order, as one replay.
+Goal: one request followed through every service it reaches, in time order, as one replay. Tested by `examples/replay/chain` on a tea shop, `examples/chaindemo`: an orders service puts each order on a Pulsar topic, and a kitchen reads it and posts the order back as ready.
 
-- **Trace context on every hop.** Ad Tracer carries a W3C `traceparent` on HTTP requests and in Pulsar message properties (OpenTelemetry's propagator, or a 30-line helper). Proofstack reads only that key.
-- **More entry points.** Besides `ServeHTTP`, a recording starts where a Pulsar consumer hands a message to module code. A service names its consumer functions with `--replay-entry REGEX`; the recorder reads the message's `traceparent` and topic when one stops there.
-- **Recording several services at once.** `--replay` takes one `name=address` per service. Each service is recorded as in phase 1, each to its own file.
-- **Linking.** Requests and messages with the same trace ID become one chain, ordered by time, with a hop row between services: HTTP from the plan into console, the Pulsar publish (topic, message ID), the consume in integration, and integration's HTTP call out to the mocked ad API (WireMock shows the request it got, from its own log).
-- **The page.** The Replay view gets a lane per service; Next moves across a hop into the next service's first stop.
+- **Trace context on every hop.** The services carry a W3C `traceparent` on HTTP requests and in Pulsar message properties (the tea shop uses a 15-line helper; OpenTelemetry's propagator works the same). Proofstack reads only that key and keeps only its trace ID.
+- **More entry points.** Besides `ServeHTTP`, a recording starts where module code is handed a message. `--replay-entry SERVICE=REGEX` names those functions by their full name (`kitchen=\.handle$`); a function that matches is armed for the whole run, and each call is a request of kind `message`, with the message's topic and trace ID read from its arguments (`msg.properties["traceparent"]` and `msg.topic` on the Pulsar Go client). A pattern that matches nothing is refused.
+- **Trace IDs on HTTP requests.** An HTTP request keeps the trace ID of its `traceparent` header; when it has none and the handler starts a trace in a variable named `traceparent`, it keeps that one, so the first hop of a chain links too.
+- **Recording several services at once.** `--replay` takes one `name=address` per service, and `--replay-module` and `--replay-entry` take `SERVICE=` forms. Each service is recorded as in phase 1, each to its own file.
+- **Linking.** After the run, requests and messages from that run with the same trace ID become one chain, in time order. The step linked to any of them gets `replay.trace_id` and `replay.chain` in the Run IR: each hop's service, file, request, kind, label and step count.
+- **The command line.** `proofstack replay show DIR STEP` lists the hops before the code; `--hop N` shows hop N's code instead.
+- **The page.** The Replay view gets a lane per hop, with the service and what started it; the code, the editor and GitHub links, and the call stack follow the hop of the current step, and Next on a hop's last step moves into the next hop's first.
+- **What a chain can miss.** A hop is recorded only if its service is free when the call arrives: a call that comes in while the same service is still recording another request runs unrecorded, as in phase 1. In the tea shop, the kitchen's callback to orders can arrive before orders has finished recording the order, so a chain has two or three hops.
 
-Two things to settle when phase 2 starts: whether Ad Tracer takes the OpenTelemetry SDK or a small propagation helper, and whether Envstack should start every Go service under Delve when a plan asks for a chain replay.
+Still open: whether Envstack should start every Go service under Delve when a plan asks for a chain replay.
 
 ## Later
 

@@ -116,6 +116,8 @@ func (a *app) dispatch(args []string) error {
 		return a.configCmd(args)
 	case "conformance":
 		return a.conformance(args)
+	case "doctor":
+		return a.doctor(args)
 	case "__stub":
 		return a.stubCmd(args)
 	}
@@ -140,6 +142,11 @@ const usageText = `envstack: start a repo's running environment and prove it's h
 
 Works now:
   envstack version [--json]          the version, commit and schema versions
+  envstack doctor [--file F]         check this machine can run the stack and its plans:
+                                     Go, Docker and Compose, git, Hurl, curl, jq, Node,
+                                     Proofstack,
+                                     the stack file, the env vars it needs and its fixed
+                                     ports; exits 1 if anything up needs is missing
   envstack schema [stack|report|factory]
                                      print a JSON Schema (default: stack)
   envstack up [--file F] [--instance NAME|auto] [--ports fixed|auto] [--wait 5m]

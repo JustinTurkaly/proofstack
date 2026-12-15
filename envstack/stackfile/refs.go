@@ -2,6 +2,7 @@ package stackfile
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -318,4 +319,38 @@ func containsInt(xs []int, x int) bool {
 		}
 	}
 	return false
+}
+
+// EnvNeeded lists the ${env.NAME} references in the stack file that have
+// no default, so the stack can't start without them. Each name once,
+// sorted.
+func (f *File) EnvNeeded() ([]string, error) {
+	b, err := os.ReadFile(f.Path)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if t := strings.TrimSpace(line); strings.HasPrefix(t, "#") {
+			continue // a comment, not a value
+		}
+		if i := reInlineComment.FindStringIndex(line); i != nil {
+			line = line[:i[0]] // drop a comment after the value
+		}
+		refs, err := parseRefs(line)
+		if err != nil {
+			continue // Load reports malformed references
+		}
+		for _, r := range refs {
+			if r.Env != "" && r.Default == nil {
+				seen[r.Env] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for n := range seen {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out, nil
 }

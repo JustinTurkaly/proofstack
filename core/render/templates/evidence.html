@@ -148,6 +148,7 @@ table.rows td.n{color:#6B7482;width:1%}
 .rpbtn:hover,.rpctl button:hover{background:#2A313C}
 .rpctl button:disabled{opacity:.4;cursor:default}
 .rpbody{padding:10px 14px 14px}
+.rplanes{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.rplane{font:12px/1.4 inherit;padding:3px 8px;border:1px solid #3A4250;border-radius:12px;background:transparent;color:#C9D1D9;cursor:pointer}.rplane.cur{background:#2F81F7;border-color:#2F81F7;color:#fff}.rplane .k{opacity:.7;margin-right:4px}
 .rphint,.rpnote{margin:0;font-size:12px;color:#9AA3AF}.rpnote{margin-top:6px;color:#F0C674}
 .rpview{outline:none}.rpview:focus-visible{outline:2px solid #4C9AFF;outline-offset:4px;border-radius:6px}
 .rpctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -336,7 +337,7 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
             {{if .Replay}}
             <div class="pane rp" data-step="{{.ID}}">
               {{$id := .ID}}{{with .Replay}}
-              <h3>Code it ran · {{.Service}} · {{.Stops}} steps{{if .Took}} · {{.Took}}{{end}}<button class="rpbtn rpgo" type="button" hidden>Replay</button></h3>
+              <h3>Code it ran · {{if .Hops}}{{.Hops}} hops through the services{{else}}{{.Service}}{{end}} · {{.Stops}} steps{{if .Took}} · {{.Took}}{{end}}<button class="rpbtn rpgo" type="button" hidden>Replay</button></h3>
               <div class="rpbody">
                 <p class="rphint">Step through the Go code this request ran, line by line, with the values at each step{{if .Shown}}: press Replay{{end}}. Agents can read it with <code>proofstack --json replay show DIR {{$id}}</code>.</p>
                 {{if .Note}}<p class="rpnote">{{.Note}}</p>{{end}}
@@ -478,8 +479,21 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
     btn.addEventListener("click", function(){ btn.hidden = true; open(pane.querySelector(".rpview"), r); });
   });
   function open(view, r){
-    var stops = r.stops, stacks = [], st = [];
-    stops.forEach(function(s){ st = st.slice(0, s.d); st[s.d] = s.f; stacks.push(st.slice()); });
+    var stops = r.stops, stacks = [], st = [], hops = r.hops || null;
+    // In a chain, each stop belongs to a hop, which has its own service,
+    // folder and repository; the call stack starts again at each hop.
+    function hopOf(s){ return hops ? hops[s.h || 0] : r; }
+    stops.forEach(function(s, k){ if (k && (s.h || 0) !== (stops[k - 1].h || 0)) st = []; st = st.slice(0, s.d); st[s.d] = s.f; stacks.push(st.slice()); });
+    var lanes = null;
+    if (hops) {
+      lanes = el("div", "rplanes");
+      hops.forEach(function(h, k){
+        var b = el("button", "rplane"); b.type = "button"; b.setAttribute("data-hop", String(k + 1));
+        b.append(el("span", "k", (k + 1) + ". " + h.service), h.label);
+        b.addEventListener("click", function(){ show(h.first); });
+        lanes.append(b);
+      });
+    }
     var ctl = el("div", "rpctl"), crumb = el("div", "rpcrumb mono"), code = el("div", "rpcode mono"), vars = el("div", "rpvarsbox");
     var back = el("button", "", "◀ Back"), next = el("button", "", "Next ▶"), out = el("button", "", "Step out"), pos = el("span", "rppos"), slider = el("input", "rpslide");
     [back, next, out].forEach(function(b){ b.type = "button"; });
@@ -491,8 +505,9 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
     var setRoot = el("option", "", "Set code folder…"); setRoot.value = "root"; pick.append(setRoot);
     pick.addEventListener("change", function(){
       if (pick.value === "root") {
-        var f = window.prompt("The folder your checkout of the " + r.service + " code is in (empty to use " + (r.root || "the recorded one") + "):", rootOf(r));
-        if (f !== null) store.set("proofstack.root:" + r.service, f.trim());
+        var hr = hopOf(stops[i]);
+        var f = window.prompt("The folder your checkout of the " + hr.service + " code is in (empty to use " + (hr.root || "the recorded one") + "):", rootOf(hr));
+        if (f !== null) store.set("proofstack.root:" + hr.service, f.trim());
         pick.value = cur;
       } else { cur = pick.value; store.set("proofstack.editor", cur); }
       drawCode(stops[i]);
@@ -503,9 +518,9 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
     var inner = el("label", "rpint"), box = el("input"); box.type = "checkbox"; box.checked = showInternals;
     box.addEventListener("change", function(){ showInternals = box.checked; show(i); });
     inner.append(box, " Show Go internals");
-    view.textContent = ""; view.append(ctl, crumb, code, vars); view.hidden = false;
+    view.textContent = ""; view.append(ctl); if (lanes) view.append(lanes); view.append(crumb, code, vars); view.hidden = false;
     var i = 0;
-    function outTarget(){ for (var j = i + 1; j < stops.length; j++) if (stops[j].d < stops[i].d) return j; return -1; }
+    function outTarget(){ for (var j = i + 1; j < stops.length && (stops[j].h || 0) === (stops[i].h || 0); j++) if (stops[j].d < stops[i].d) return j; return -1; }
     function valueCell(td, text, chg){
       var v = el("span", chg ? "v chg" : "v");
       v.append(goLine(text, {}));
@@ -551,16 +566,17 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
     }
     function drawCode(s){
       code.textContent = "";
-      var head = el("div", "rphead"), u = openURL(r, s.p, s.l);
+      var hr = hopOf(s), head = el("div", "rphead"), u = openURL(hr, s.p, s.l);
+      if (hops) head.append(el("b", "rpsvc", hr.service + " "));
       head.append(link(s.p + ":" + s.l, u, "rpfile"));
-      if (gh && u.name !== "GitHub") { head.append(link("GitHub", {href: ghURL(r, s.p, s.l), name: "GitHub at commit " + data.commit.slice(0, 7)}, "rpgh")); }
+      if (ghOf(hr) && u.name !== "GitHub") { head.append(link("GitHub", {href: ghURL(hr, s.p, s.l), name: "GitHub at commit " + data.commit.slice(0, 7)}, "rpgh")); }
       code.append(head);
-      var src = data.sources[r.service + ":" + s.p], state = {inBlock: false};
+      var src = data.sources[hr.service + ":" + s.p], state = {inBlock: false};
       if (src) {
         var from = Math.max(src.first, s.l - 8), to = Math.min(src.first + src.lines.length - 1, s.l + 8);
         for (var n2 = from; n2 <= to; n2++) {
           var row = el("div", n2 === s.l ? "ln cur" : "ln");
-          row.append(link(String(n2), openURL(r, s.p, n2), "lnno"), el("span", "lc"));
+          row.append(link(String(n2), openURL(hr, s.p, n2), "lnno"), el("span", "lc"));
           row.lastChild.append(goLine(src.lines[n2 - src.first], state));
           code.append(row);
         }
@@ -572,6 +588,7 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
       i = Math.max(0, Math.min(stops.length - 1, n));
       var s = stops[i];
       slider.value = i; view.setAttribute("data-pos", String(i + 1));
+      if (lanes) { view.setAttribute("data-hop", String((s.h || 0) + 1)); lanes.querySelectorAll(".rplane").forEach(function(b, k){ b.classList.toggle("cur", k === (s.h || 0)); }); }
       pos.textContent = (i + 1) + " of " + stops.length + (r.total > stops.length ? " (" + r.total + " recorded)" : "");
       back.disabled = i === 0; next.disabled = i === stops.length - 1; out.disabled = outTarget() < 0;
       crumb.textContent = "";
@@ -581,7 +598,7 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
       });
       drawCode(s);
       vars.textContent = "";
-      var prev = i > 0 && stops[i - 1].f === s.f && stops[i - 1].d === s.d ? stops[i - 1] : null, before = {};
+      var prev = i > 0 && stops[i - 1].f === s.f && stops[i - 1].d === s.d && (stops[i - 1].h || 0) === (s.h || 0) ? stops[i - 1] : null, before = {};
       if (prev) (prev.v || []).forEach(function(p){ before[p[0]] = p[1]; });
       var all = s.v || [], hidden = all.filter(function(p){ return internal(p[0]); }).length;
       var table = el("table", "rpvars mono"), tb = el("tbody");
@@ -610,7 +627,7 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
       if (e.key === "ArrowRight" || e.key === "ArrowDown") { show(i + 1); e.preventDefault(); }
       else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { show(i - 1); e.preventDefault(); }
     });
-    show(0); view.focus();
+    show(r.start || 0); view.focus();
   }
 })();
 </script>

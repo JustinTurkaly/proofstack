@@ -86,6 +86,27 @@
         },
         "note": {
           "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "http",
+            "message"
+          ],
+          "description": "message: the recording started at a consumer function (--replay-entry); absent for an HTTP request."
+        },
+        "entry": {
+          "type": "string",
+          "description": "The consumer function a message recording started at."
+        },
+        "topic": {
+          "type": "string",
+          "description": "The topic the message came from."
+        },
+        "trace_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The W3C trace ID from the request's traceparent header or the message's traceparent property."
         }
       },
       "required": [
