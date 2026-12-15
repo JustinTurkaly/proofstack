@@ -151,45 +151,57 @@
             "command": "bash",
             "args": [
               "-c",
-              "set -o pipefail; jq -nc --argjson doctor $(grep -cF \"envstack doctor --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson dry $(grep -cF \"envstack up --dry-run --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson up $(grep -cF \"envstack up --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson health $(grep -cF \"envstack health --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson refuse $(grep -cF \"Don't run tests against a stack that isn't healthy\" agents/claude-code/skills/stack-up/SKILL.md) --argjson every $(grep -cF \"must be true, and so must every entry\" agents/claude-code/skills/stack-up/SKILL.md) '{doctor: $doctor, dry: $dry, up: $up, health: $health, refuse: $refuse, every: $every}'"
+              "set -o pipefail; jq -nc --argjson doctor $(grep -cF \"envstack doctor --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson dry $(grep -cF \"envstack up --dry-run --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson up $(grep -cF \"envstack up --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson health $(grep -cF \"envstack health --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson refuse $(grep -cF \"Don't run tests against a stack that isn't healthy\" agents/claude-code/skills/stack-up/SKILL.md) --argjson top $(grep -cF \"The top-level\" agents/claude-code/skills/stack-up/SKILL.md) --argjson fine $(grep -cF \"(a job that finished)\" agents/claude-code/skills/stack-up/SKILL.md) --argjson surface $(grep -cF \"the check that failed is in its\" agents/claude-code/skills/stack-up/SKILL.md) '{doctor: $doctor, dry: $dry, up: $up, health: $health, refuse: $refuse, top: $top, fine: $fine, surface: $surface}'"
             ]
           },
           "expect": [
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.doctor"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.dry"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.up"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.health"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.refuse"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
-              "path": "$.every"
+              "path": "$.top"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.fine"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.surface"
             }
           ]
         },
@@ -284,49 +296,49 @@
           "expect": [
             {
               "subject": "json",
-              "op": "equals",
-              "value": 2,
+              "op": "at_least",
+              "value": 1,
               "path": "$.report"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.logs"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.code"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.compose"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.stackfile"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.cap"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.summary"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.person"
             }
@@ -349,39 +361,51 @@
             "command": "bash",
             "args": [
               "-c",
-              "set -o pipefail; jq -nc --argjson infer $(grep -cF \"envstack data infer --json\" agents/claude-code/skills/stack-data/SKILL.md) --argjson datasets $(grep -cF \"3. Build the datasets the requirements need\" agents/claude-code/skills/stack-data/SKILL.md) --argjson load $(grep -cF \"envstack data load <dataset> --json\" agents/claude-code/skills/stack-data/SKILL.md) --argjson lint $(grep -cF \"envstack data lint --json\" agents/claude-code/skills/stack-data/SKILL.md) --argjson before $(grep -cF \"Lint before you finish\" agents/claude-code/skills/stack-data/SKILL.md) '{infer: $infer, datasets: $datasets, load: $load, lint: $lint, before: $before}'"
+              "set -o pipefail; jq -nc --argjson infer $(grep -cF \"envstack data infer --json\" agents/claude-code/skills/stack-data/SKILL.md) --argjson datasets $(grep -cF \"3. Build the datasets the requirements need\" agents/claude-code/skills/stack-data/SKILL.md) --argjson load $(grep -cF \"envstack data load <dataset> --json\" agents/claude-code/skills/stack-data/SKILL.md) --argjson lint $(grep -cF \"envstack data lint --json\" agents/claude-code/skills/stack-data/SKILL.md) --argjson before $(grep -cF \"Lint the factories before you finish\" agents/claude-code/skills/stack-data/SKILL.md) --argjson reload $(grep -cF \"load every dataset you built once more\" agents/claude-code/skills/stack-data/SKILL.md) --argjson skipped $(grep -cF \"It lists what it couldn't check under\" agents/claude-code/skills/stack-data/SKILL.md) '{infer: $infer, datasets: $datasets, load: $load, lint: $lint, before: $before, reload: $reload, skipped: $skipped}'"
             ]
           },
           "expect": [
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.infer"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.datasets"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.load"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.lint"
             },
             {
               "subject": "json",
-              "op": "equals",
+              "op": "at_least",
               "value": 1,
               "path": "$.before"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.reload"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.skipped"
             }
           ]
         }

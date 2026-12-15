@@ -15,7 +15,7 @@ Fix the cause, not the check. Don't loosen a health check, a `ready` probe or a 
    envstack status --json
    ```
 
-   Work on one part at a time, starting with the first one that fails whose `blocked_by` is empty: a part that waits on a broken one fails too, and fixing the first often fixes the rest. Read its `check`, `expected`, `actual`, `exit_code` and `fix`.
+   Work on one part at a time, starting with the first one that fails whose `blocked_by` is empty: a part that waits on a broken one fails too, and fixing the first often fixes the rest. For a dependency or service, read its `state`, `check`, `expected`, `actual`, `exit_code` and `fix`; for a surface, read its `fix` and the failed entry in its `checks` list.
 
 2. Read that part's log, for a container and a host service alike:
 
@@ -30,8 +30,8 @@ Fix the cause, not the check. Don't loosen a health check, a `ready` probe or a 
 
    - **The service's code:** a crash, a bad migration, a wrong route. Change the code, then `envstack restart <service> --json`.
    - **The repo's compose file:** a wrong image, port or health check on a dependency. Change it, then `envstack up --json`.
-   - **The stack file (`envstack.yaml`):** a wrong `needs`, `ready` check, config key, surface or port. Run `envstack up --dry-run --json` to check it, then `envstack up --json`. In the generated mode, fix the stack file and let `up` write `compose.envstack.yaml` again; don't edit the written file.
-   - **Data:** a factory or dataset that no longer fits the schema. `envstack data lint --json` says which field; see the stack-data skill.
+   - **The stack file (`envstack.yaml`):** a wrong `needs`, `ready` check, config key, surface or port. Run `envstack up --dry-run --json` to check it, then `envstack up --json`. Don't edit `.envstack/<instance>/compose.override.yaml`: `up` writes it again from the stack file.
+   - **Data:** a factory that no longer fits the schema (`envstack data lint --json` says which field) or a dataset that won't load (`envstack data load <dataset> --json` says which record); see the stack-data skill.
    - **Something only a person can fix:** a missing API key or other secret, a tool to install, Docker not running and not startable. Stop at once and say exactly what's needed; don't spend tries on it.
 
 4. Check it again:

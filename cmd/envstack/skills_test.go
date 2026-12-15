@@ -24,7 +24,12 @@ func TestPluginStackSkills(t *testing.T) {
 		}
 	}
 	front := regexp.MustCompile(`(?s)\A---\nname: ([a-z-]+)\ndescription: ([^\n]+)\n(?:[a-z-]+: [^\n]+\n)*---\n`)
-	block := regexp.MustCompile("(?s)```sh\n(.*?)```")
+	// Every fenced block, whatever its tag, is a command list.
+	block := regexp.MustCompile("(?s)```[a-z]*\n(.*?)```")
+	// Inline code that starts like a command must be an envstack command.
+	inline := regexp.MustCompile("`((?:proofstack|docker|go|git|gh|curl|make|npm|psql|redis-cli|kubectl|rm|sudo|bash|sh) [^`]*)`")
+	meta := regexp.MustCompile("[|;&<>`]|\\$\\(")
+	placeholder := regexp.MustCompile(`<[a-z-]+>`) // <service>, not a redirect
 	for _, s := range skills {
 		b, err := os.ReadFile(s)
 		if err != nil {
@@ -37,6 +42,9 @@ func TestPluginStackSkills(t *testing.T) {
 		if m != nil && !strings.Contains(string(m[0]), "allowed-tools: Bash(envstack:*)") {
 			t.Errorf("%s: allowed-tools should start with Bash(envstack:*)", s)
 		}
+		for _, m := range inline.FindAllSubmatch(b, -1) {
+			t.Errorf("%s tells the agent to run something other than envstack: %q", s, m[1])
+		}
 		blocks := block.FindAllSubmatch(b, -1)
 		if len(blocks) == 0 {
 			t.Errorf("%s has no sh blocks", s)
@@ -45,6 +53,10 @@ func TestPluginStackSkills(t *testing.T) {
 			for _, line := range strings.Split(strings.TrimSpace(string(bl[1])), "\n") {
 				line = strings.TrimSpace(line)
 				fields := strings.Fields(line)
+				if meta.MatchString(placeholder.ReplaceAllString(line, "x")) {
+					t.Errorf("%s chains, pipes or redirects a command: %q", s, line)
+					continue
+				}
 				if len(fields) < 2 || fields[0] != "envstack" {
 					t.Errorf("%s runs something other than envstack: %q", s, line)
 					continue
@@ -62,12 +74,12 @@ func TestPluginStackSkills(t *testing.T) {
 					if f == "--" {
 						break
 					}
-					name := strings.TrimLeft(f, "-")
+					name, _, _ := strings.Cut(strings.TrimLeft(f, "-"), "=")
 					if !strings.HasPrefix(f, "-") || name == "json" {
 						continue
 					}
 					if !regexp.MustCompile(`(?m)^\s+-`+regexp.QuoteMeta(name)+`(\s|$)`).MatchString(help) &&
-						!strings.Contains(usage(cmd), "--"+name) {
+						!regexp.MustCompile(`(^|[\s\[|])--`+regexp.QuoteMeta(name)+`([\s\]=|]|$)`).MatchString(usage(cmd)) {
 						t.Errorf("%s: envstack %s has no %s flag", s, strings.Join(cmd, " "), f)
 					}
 				}

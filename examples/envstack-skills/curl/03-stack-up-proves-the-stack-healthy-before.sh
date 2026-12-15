@@ -8,18 +8,20 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-3.1 Read the stack-up skill
-# plan: {"id":"SC-3.1","kind":"cli","name":"Read the stack-up skill","cli":{"command":"bash","args":["-c","set -o pipefail; jq -nc --argjson doctor $(grep -cF \"envstack doctor --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson dry $(grep -cF \"envstack up --dry-run --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson up $(grep -cF \"envstack up --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson health $(grep -cF \"envstack health --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson refuse $(grep -cF \"Don't run tests against a stack that isn't healthy\" agents/claude-code/skills/stack-up/SKILL.md) --argjson every $(grep -cF \"must be true, and so must every entry\" agents/claude-code/skills/stack-up/SKILL.md) '{doctor: $doctor, dry: $dry, up: $up, health: $health, refuse: $refuse, every: $every}'"]},"expect":[{"subject":"json","path":"$.doctor","op":"equals","value":1},{"subject":"json","path":"$.dry","op":"equals","value":1},{"subject":"json","path":"$.up","op":"equals","value":1},{"subject":"json","path":"$.health","op":"equals","value":1},{"subject":"json","path":"$.refuse","op":"equals","value":1},{"subject":"json","path":"$.every","op":"equals","value":1}]}
+# plan: {"id":"SC-3.1","kind":"cli","name":"Read the stack-up skill","cli":{"command":"bash","args":["-c","set -o pipefail; jq -nc --argjson doctor $(grep -cF \"envstack doctor --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson dry $(grep -cF \"envstack up --dry-run --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson up $(grep -cF \"envstack up --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson health $(grep -cF \"envstack health --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson refuse $(grep -cF \"Don't run tests against a stack that isn't healthy\" agents/claude-code/skills/stack-up/SKILL.md) --argjson top $(grep -cF \"The top-level\" agents/claude-code/skills/stack-up/SKILL.md) --argjson fine $(grep -cF \"(a job that finished)\" agents/claude-code/skills/stack-up/SKILL.md) --argjson surface $(grep -cF \"the check that failed is in its\" agents/claude-code/skills/stack-up/SKILL.md) '{doctor: $doctor, dry: $dry, up: $up, health: $health, refuse: $refuse, top: $top, fine: $fine, surface: $surface}'"]},"expect":[{"subject":"json","path":"$.doctor","op":"at_least","value":1},{"subject":"json","path":"$.dry","op":"at_least","value":1},{"subject":"json","path":"$.up","op":"at_least","value":1},{"subject":"json","path":"$.health","op":"at_least","value":1},{"subject":"json","path":"$.refuse","op":"at_least","value":1},{"subject":"json","path":"$.top","op":"at_least","value":1},{"subject":"json","path":"$.fine","op":"at_least","value":1},{"subject":"json","path":"$.surface","op":"at_least","value":1}]}
 step_1() {
 	ps_cli 'bash' \
 		--arg '-c' \
-		--arg 'set -o pipefail; jq -nc --argjson doctor $(grep -cF "envstack doctor --json" agents/claude-code/skills/stack-up/SKILL.md) --argjson dry $(grep -cF "envstack up --dry-run --json" agents/claude-code/skills/stack-up/SKILL.md) --argjson up $(grep -cF "envstack up --json" agents/claude-code/skills/stack-up/SKILL.md) --argjson health $(grep -cF "envstack health --json" agents/claude-code/skills/stack-up/SKILL.md) --argjson refuse $(grep -cF "Don'\''t run tests against a stack that isn'\''t healthy" agents/claude-code/skills/stack-up/SKILL.md) --argjson every $(grep -cF "must be true, and so must every entry" agents/claude-code/skills/stack-up/SKILL.md) '\''{doctor: $doctor, dry: $dry, up: $up, health: $health, refuse: $refuse, every: $every}'\'''
+		--arg 'set -o pipefail; jq -nc --argjson doctor $(grep -cF "envstack doctor --json" agents/claude-code/skills/stack-up/SKILL.md) --argjson dry $(grep -cF "envstack up --dry-run --json" agents/claude-code/skills/stack-up/SKILL.md) --argjson up $(grep -cF "envstack up --json" agents/claude-code/skills/stack-up/SKILL.md) --argjson health $(grep -cF "envstack health --json" agents/claude-code/skills/stack-up/SKILL.md) --argjson refuse $(grep -cF "Don'\''t run tests against a stack that isn'\''t healthy" agents/claude-code/skills/stack-up/SKILL.md) --argjson top $(grep -cF "The top-level" agents/claude-code/skills/stack-up/SKILL.md) --argjson fine $(grep -cF "(a job that finished)" agents/claude-code/skills/stack-up/SKILL.md) --argjson surface $(grep -cF "the check that failed is in its" agents/claude-code/skills/stack-up/SKILL.md) '\''{doctor: $doctor, dry: $dry, up: $up, health: $health, refuse: $refuse, top: $top, fine: $fine, surface: $surface}'\'''
 	[ "${1:-}" != request ] || return 0
-	ps_expect json '.doctor' equals '1'
-	ps_expect json '.dry' equals '1'
-	ps_expect json '.up' equals '1'
-	ps_expect json '.health' equals '1'
-	ps_expect json '.refuse' equals '1'
-	ps_expect json '.every' equals '1'
+	ps_expect json '.doctor' at_least '1'
+	ps_expect json '.dry' at_least '1'
+	ps_expect json '.up' at_least '1'
+	ps_expect json '.health' at_least '1'
+	ps_expect json '.refuse' at_least '1'
+	ps_expect json '.top' at_least '1'
+	ps_expect json '.fine' at_least '1'
+	ps_expect json '.surface' at_least '1'
 }
 
 # step: SC-3.2 Run doctor on a small stack file

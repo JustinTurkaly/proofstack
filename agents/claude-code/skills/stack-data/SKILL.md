@@ -23,9 +23,9 @@ Factories live in `envstack/factories/*.yaml` and make one kind of record with d
    envstack data schema <store> --json
    ```
 
-   `infer` writes a factory per table, per topic with a registered schema and per POST in a service's OpenAPI file, and lists every guess it made. It never overwrites a factory you've changed unless you pass `--force`. Check each guess against the schema and the code that writes those records: keep the tables the services under test use, drop the rest, and give fields real defaults, `ref:` for foreign keys, `one_of:` for enums and traits for the states the requirements name (for example `paused` or `shipped`).
+   `infer` writes a factory per table, per topic with a registered schema and per POST in a service's OpenAPI file, and lists every guess it made. It never writes over an existing factory file unless you pass `--force`, so after a migration lint the old ones instead of expecting fresh drafts. Check each guess against the schema and the code that writes those records: keep the tables the services under test use, drop the rest, and give fields real defaults, `ref:` for foreign keys, `one_of:` for enums and traits for the states the requirements name (for example `paused` or `shipped`).
 
-3. Build the datasets the requirements need. Read the spec (`proofstack spec read <spec> --json`) and, for each scenario's Given, make the records it needs in a dataset, with `outputs` for the ids a plan will use as `{{name}}`. Prefer one small dataset per kind of scene over one big one. Make a single record to try a factory:
+3. Build the datasets the requirements need. Read the spec file with the Read tool and, for each scenario's Given, make the records it needs in a dataset, with `outputs` for the ids a plan will use as `{{name}}`. Prefer one small dataset per kind of scene over one big one. Make a single record to try a factory:
 
    ```sh
    envstack data make <factory> --json
@@ -35,12 +35,13 @@ Factories live in `envstack/factories/*.yaml` and make one kind of record with d
 
    Loading the same dataset twice with the same seed gives the same rows, and the load becomes the reset point, so `envstack reset --json` gets back to it fast.
 
-4. Lint before you finish, and fix every finding:
+4. Lint the factories before you finish, fix every finding, and load every dataset you built once more:
 
    ```sh
    envstack data lint --json
+   envstack data load <dataset> --json
    ```
 
-   Lint flags fields, refs, allowed values and required columns that no longer match the live schema. Run it again after any migration.
+   Lint checks factories only: fields, refs, allowed values and required columns that no longer match the live schema. It lists what it couldn't check under `skipped` (stores other than Postgres, factories made through an API), so check those by hand or by loading a dataset that uses them. A dataset is right when it loads cleanly. Run lint again after any migration.
 
 Never put real customer data or secret values in a factory or dataset; use the fake generators and variables. Report which factories and datasets you added or changed, and which requirement each dataset is for.

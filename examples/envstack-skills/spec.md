@@ -25,7 +25,7 @@ Covers: REQ-1
 Covers: REQ-5
 
 - When I run the plugin skills tests
-- Then every command in the stack skills is an envstack command with flags the CLI has
+- Then every command in the stack skills, in code blocks and inline, is an envstack command with flags the CLI has, and none is chained, piped or redirected
 - And the Proofstack skills still pass their own check
 
 ### SC-3 stack-up proves the stack healthy before tests
@@ -33,7 +33,7 @@ Covers: REQ-5
 Covers: REQ-2
 
 - When I read the stack-up skill
-- Then it checks the machine and the stack file, starts the stack, and refuses to test an unhealthy stack
+- Then it checks the machine and the stack file, starts the stack, reads each part's state and each surface's checks, and refuses to test an unhealthy stack
 - When I run the first commands it names on a small stack file
 - Then doctor and the dry run answer in JSON and name the stack
 
@@ -49,4 +49,4 @@ Covers: REQ-3
 Covers: REQ-4
 
 - When I read the stack-data skill
-- Then it drafts factories with data infer, builds datasets from the requirements and lints before it finishes
+- Then it drafts factories with data infer, builds datasets from the requirements, lints the factories and loads every dataset again before it finishes

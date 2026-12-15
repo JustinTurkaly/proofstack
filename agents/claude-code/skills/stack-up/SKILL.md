@@ -15,7 +15,7 @@ Envstack explains itself, so read what it prints. Every command takes `--json` a
    envstack up --dry-run --json
    ```
 
-   If doctor fails a tool or a variable, stop and say which one and its fix. A missing secret is for a person to set; never write a secret value into a file. If there is no `envstack.yaml`, use the stack-onboard skill instead.
+   If doctor fails a tool or a variable, stop and say which one and its fix. A missing secret is for a person to set; never write a secret value into a file. If there is no `envstack.yaml`, the repo isn't set up for Envstack yet: use the stack-onboard skill if the plugin has it, and otherwise stop and say so.
 
 2. Start it, or only what one plan or profile needs (`--requires` takes a YAML or JSON file holding a plan's `requires` block):
 
@@ -25,9 +25,9 @@ Envstack explains itself, so read what it prints. Every command takes `--json` a
    envstack up --profile <profile> --json
    ```
 
-   Parts that are already healthy are left alone, so running it again is safe. `envstack profiles --json` lists the profiles, and `envstack plan --profile <profile> --json` shows what would run and in which mode without starting anything.
+   Running it again is safe: dependency containers that are already up are kept, and host services are rebuilt and started again. `envstack profiles --json` lists the profiles, and `envstack plan --profile <profile> --json` shows what would run and in which mode without starting anything.
 
-3. Read the report. `healthy` must be true, and so must every entry in `dependencies`, `services` and `surfaces`. When one isn't, its `fix`, `log_tail`, `expected` and `actual` say why, and `blocked_by` names the part it waits on: fix that part first. If the cause isn't plain from the report, use the stack-debug skill. Don't run tests against a stack that isn't healthy.
+3. Read the report. The top-level `healthy` must be true. Each entry in `dependencies` and `services` has a `state`: `healthy`, `completed` (a job that finished), `running` and `stubbed` are fine; `failed`, `not_started` and `stopped` are not, and that part's `fix`, `log_tail`, `expected` and `actual` say why, while `blocked_by` names the part it waits on, so fix that part first. Each entry in `surfaces` must have `state` `healthy`; a failed surface has its `fix`, and the check that failed is in its `checks` list with `expected` and `actual`. If the cause isn't plain from the report, use the stack-debug skill. Don't run tests against a stack that isn't healthy.
 
 4. Confirm again just before testing, and hand the vars to Proofstack:
 
@@ -37,7 +37,7 @@ Envstack explains itself, so read what it prints. Every command takes `--json` a
    envstack status --json
    ```
 
-   Run plans through `envstack exec -- proofstack run ...` so the plan gets the stack's vars and pinned tools (see the verify skill), or, for a plan with a `requires` block, let `proofstack run --stack envstack.yaml` call Envstack for you.
+   Run plans through `envstack exec -- proofstack run ...`, so the plan gets the stack's vars and pinned tools; the verify skill covers the run itself.
 
 5. After a code change to one service, restart just that service; between plans, go back to the dataset; when you're done, stop it:
 
