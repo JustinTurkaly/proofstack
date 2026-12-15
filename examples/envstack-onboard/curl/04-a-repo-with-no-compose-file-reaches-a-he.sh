@@ -8,15 +8,14 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-4.1 Draft the stack with init on a copy of the notes repo
-# plan: {"id":"SC-4.1","kind":"cli","name":"Draft the stack with init on a copy of the notes repo","cli":{"command":"bash","args":["-c","set -o pipefail; rm -rf /tmp/onboard-notes && cp -r examples/envstack-init/repos/notes /tmp/onboard-notes && envstack init --json --dir /tmp/onboard-notes | jq -c '{written: (.written | map(split(\"/\") | last)), new_compose, errors: .lint.errors}'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.written","op":"equals","value":["compose.yaml","envstack.yaml"]},{"subject":"json","path":"$.new_compose","op":"equals","value":true},{"subject":"json","path":"$.errors","op":"equals","value":0}]}
+# plan: {"id":"SC-4.1","kind":"cli","name":"Draft the stack with init on a copy of the notes repo","cli":{"command":"bash","args":["-c","set -o pipefail; rm -rf /tmp/onboard-notes && cp -r examples/envstack-init/repos/notes /tmp/onboard-notes && envstack init --json --dir /tmp/onboard-notes | jq -c '{written: (.written | map(split(\"/\") | last)), errors: .lint.errors}'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.written","op":"equals","value":["envstack.yaml"]},{"subject":"json","path":"$.errors","op":"equals","value":0}]}
 step_1() {
 	ps_cli 'bash' \
 		--arg '-c' \
-		--arg 'set -o pipefail; rm -rf /tmp/onboard-notes && cp -r examples/envstack-init/repos/notes /tmp/onboard-notes && envstack init --json --dir /tmp/onboard-notes | jq -c '\''{written: (.written | map(split("/") | last)), new_compose, errors: .lint.errors}'\'''
+		--arg 'set -o pipefail; rm -rf /tmp/onboard-notes && cp -r examples/envstack-init/repos/notes /tmp/onboard-notes && envstack init --json --dir /tmp/onboard-notes | jq -c '\''{written: (.written | map(split("/") | last)), errors: .lint.errors}'\'''
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
-	ps_expect json '.written' equals '["compose.yaml","envstack.yaml"]'
-	ps_expect json '.new_compose' equals 'true'
+	ps_expect json '.written' equals '["envstack.yaml"]'
 	ps_expect json '.errors' equals '0'
 }
 

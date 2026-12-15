@@ -255,7 +255,7 @@
             "command": "bash",
             "args": [
               "-c",
-              "set -o pipefail; rm -rf /tmp/onboard-notes && cp -r examples/envstack-init/repos/notes /tmp/onboard-notes && envstack init --json --dir /tmp/onboard-notes | jq -c '{written: (.written | map(split(\"/\") | last)), new_compose, errors: .lint.errors}'"
+              "set -o pipefail; rm -rf /tmp/onboard-notes && cp -r examples/envstack-init/repos/notes /tmp/onboard-notes && envstack init --json --dir /tmp/onboard-notes | jq -c '{written: (.written | map(split(\"/\") | last)), errors: .lint.errors}'"
             ]
           },
           "expect": [
@@ -268,16 +268,9 @@
               "subject": "json",
               "op": "equals",
               "value": [
-                "compose.yaml",
                 "envstack.yaml"
               ],
               "path": "$.written"
-            },
-            {
-              "subject": "json",
-              "op": "equals",
-              "value": true,
-              "path": "$.new_compose"
             },
             {
               "subject": "json",

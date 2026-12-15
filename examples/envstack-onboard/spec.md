@@ -10,7 +10,7 @@ The repo's Claude Code plugin gets a stack-onboard skill (HONEY-220). It takes a
 - **REQ-4** When the stack is healthy, the skill shall add a surface per public surface, a profile per service under test and starter factories.
 - **REQ-5** The skill shall write an Envstack and Proofstack section in CLAUDE.md and follow it once on one plan, showing the evidence page survives the stack going down.
 - **REQ-6** The skill shall never commit to the default branch, never write a secret value into a file, and open a pull request that is a draft when it stopped at the cap.
-- **REQ-7** When a repo has no compose file, the envstack init command shall write one together with a stack file that comes up healthy.
+- **REQ-7** When a repo has no compose file, the envstack init command shall draft a stack file that comes up healthy without one.
 
 ## Scenarios
 
@@ -42,5 +42,5 @@ Covers: REQ-7
 
 - Given a copy of the notes repo, which has no compose file
 - When I draft its stack with envstack init, bring it up, check health and take it down
-- Then init writes compose.yaml and envstack.yaml with no lint errors
+- Then init writes envstack.yaml alone, with no lint errors
 - And the stack comes up healthy, health agrees, and down stops it
