@@ -447,6 +447,7 @@ Built for agents first, with the same rules as Proofstack: `--json` on every com
 | `envstack init` | Draft an `envstack.yaml` from the compose file, config files, `cmd/` folders and `.env` files; with no compose file, also a compose file of official images with healthchecks. It never replaces a stack file without `--force`, and `--dry-run` writes nothing. With `--json` it returns what it found, guessed and couldn't settle, each with the file and line that suggested it, and lints what it wrote. |
 | `envstack compose write` / `compose eject` | Write `compose.envstack.yaml` from the stack file; or hand it over to the repo and switch to the layered mode. |
 | `envstack lint` / `envstack schema [stack\|report]` / `envstack guide` | Check the stack file, print the stack file's or the report's JSON Schema (`schema/envstack/`), print a short how-to for agents. |
+| `envstack explain [TOPIC]` | List everything Envstack can do, by area, each with its command and MCP tool; the same list `proofstack explain` gives for Proofstack. |
 | `envstack version` | The version, commit and schema versions (`envstack.stack/v1`, `envstack.report/v1`). |
 | `envstack mcp` | Serve the commands as MCP tools. |
 

@@ -1,0 +1,350 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Explain",
+  "ticket": "HONEY-244",
+  "spec": "examples/explain/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Proofstack lists what it can do",
+      "covers": [
+        "REQ-1",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Run proofstack explain as JSON",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "explain",
+              "--json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.tool",
+              "value": "proofstack"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "path": "$.count",
+              "value": 30
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.areas[0].area",
+              "value": "Where things stand"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.areas[0].capabilities[0].usage",
+              "value": "proofstack status [DIR]"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Check the count, blanks and MCP tools",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; proofstack explain --json | jq -r '(.count == ([.areas[].capabilities[]] | length)), ([.areas[].capabilities[] | select(.about == \"\" or .usage == \"\" or .command == \"\")] | length), ([.areas[].capabilities[] | select(.command == \"lock check\")][0].mcp_tool)'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "true\n0\nlock_check\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Run proofstack explain as text",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "explain"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Running and evidence: run the tests and show a reviewer what happened\n  proofstack run"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "  proofstack mutate --src"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "envstack explain: what Envstack can do"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Envstack lists what it can do",
+      "covers": [
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run envstack explain as JSON",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; envstack explain --json | jq -r '.tool, (.count == ([.areas[].capabilities[]] | length)), ([.areas[].capabilities[] | select(.command == \"data load\")][0].mcp_tool)'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "envstack\ntrue\ndata_load\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Run envstack explain as text",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "explain"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Data: reset, seed and read every store the same way"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "  envstack up --driver auto|docker|native"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A topic narrows the list",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Narrow proofstack explain to replay",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; proofstack explain replay --json | jq -r '.topic, (.count > 0), ([.areas[].capabilities[] | select((.usage + \" \" + .about) | test(\"replay\"; \"i\") | not)] | length)'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "replay\ntrue\n0\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Narrow proofstack explain to lock",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; proofstack explain lock --json | jq -r '[.areas[].capabilities[].command] | unique | join(\",\")'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "explain,lock approve,lock check\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Ask envstack explain for a topic nothing matches",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "explain",
+              "zzz",
+              "--json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.message",
+              "value": "nothing matches \"zzz\""
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "envstack explain with no topic"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "The list can't drift from the commands",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Run the explain unit tests",
+          "cli": {
+            "command": "go",
+            "args": [
+              "test",
+              "-count=1",
+              "-run",
+              "Explain",
+              "./cmd/proofstack",
+              "./cmd/envstack",
+              "./internal/explain"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "ok  \tgithub.com/JustinTurkaly/proofstack/cmd/proofstack"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "ok  \tgithub.com/JustinTurkaly/proofstack/cmd/envstack"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "The skill and the MCP tool",
+      "covers": [
+        "REQ-6",
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Read the explain skill",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; head -4 agents/claude-code/skills/explain/SKILL.md; grep -c -e '^   proofstack explain --json$' -e '^   envstack explain --json$' agents/claude-code/skills/explain/SKILL.md"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "name: explain\n"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "allowed-tools: Bash(proofstack:*), Bash(envstack:*)\n"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\n2\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-5.2",
+          "kind": "cli",
+          "name": "Call the explain tool on envstack mcp",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"explain\",\"arguments\":{\"topic\":\"native\"}}}' | envstack mcp | jq -r '.result.content[0].text | fromjson | .topic, .count'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "native\n2\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -109,7 +109,7 @@ Coming next: the seed step in plans, the environment on the evidence page, and a
 
 Every command of both tools takes `--json` and prints one JSON document: the answer, or an error with a `fix` hint. Exit codes are 0 ok, 1 tests failed (or the stack is unhealthy), 2 bad input and 3 a tool is missing. `proofstack --json status DIR` says where the loop stands and the next command to run, so an agent that lost its context picks up from one call.
 
-`proofstack guide` and `envstack guide` print the loop and its rules, `proofstack lint` checks a test folder before review, and `proofstack mcp` serves the CLI as MCP tools. The repo is also a Claude Code plugin with scope, plan, verify, features and review skills for Proofstack, and stack-onboard, stack-up, stack-debug and stack-data skills for Envstack:
+`proofstack explain` and `envstack explain` list everything each tool can do, by area, each with the command that does it (`explain TOPIC` narrows it, such as `proofstack explain replay`). `proofstack guide` and `envstack guide` print the loop and its rules, `proofstack lint` checks a test folder before review, and `proofstack mcp` serves the CLI as MCP tools. The repo is also a Claude Code plugin with scope, plan, verify, features and review skills for Proofstack, stack-onboard, stack-up, stack-debug and stack-data skills for Envstack, and an explain skill that lists what both can do:
 
 ```sh
 /plugin marketplace add JustinTurkaly/proofstack
