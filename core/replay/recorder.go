@@ -106,7 +106,13 @@ type Recorder struct {
 	c      *dlv.Client
 	render Renderer
 
-	entry  dlv.Breakpoint
+	entry dlv.Breakpoint
+	// hasHTTP is false for a service with --replay-entry that serves no
+	// HTTP: then only its entries start a recording.
+	hasHTTP bool
+	// full is set once --replay-max-requests is reached: nothing more is
+	// recorded, so every entry stays off.
+	full   bool
 	modBPs []dlv.Breakpoint
 	// entries are the module breakpoints that start a message recording,
 	// by breakpoint ID.
@@ -121,12 +127,12 @@ type Recorder struct {
 	errAfterStop bool
 }
 
-// Start connects to Delve, sets the breakpoints and lets the service run.
-// Call Stop when the run is over.
 // ErrEntry is returned by Start when --replay-entry isn't a pattern or
 // matches no function of the module.
 var ErrEntry = errors.New("bad --replay-entry")
 
+// Start connects to Delve, sets the breakpoints and lets the service run.
+// Call Stop when the run is over.
 func Start(opts Options) (*Recorder, error) {
 	opts.defaults()
 	if err := CheckAddr(opts.Addr); err != nil {
@@ -180,10 +186,12 @@ func (r *Recorder) setup(entryRE *regexp.Regexp) error {
 		}
 	}
 	entry, err := r.c.CreateBreakpoint(dlv.Breakpoint{Name: namePrefix + "entry", FunctionName: entryFunc})
-	if err != nil {
+	switch {
+	case err == nil:
+		r.entry, r.hasHTTP = *entry, true
+	case entryRE == nil:
 		return fmt.Errorf("could not break on %s (is this a net/http server?): %w", entryFunc, err)
 	}
-	r.entry = *entry
 	funcs, err := r.c.ListFunctions("^(" + regexp.QuoteMeta(r.opts.Module) + `/|main\.)`)
 	if err != nil {
 		return err
@@ -240,7 +248,7 @@ func (r *Recorder) loop() {
 			continue
 		}
 		switch {
-		case th.Breakpoint.ID == r.entry.ID:
+		case r.hasHTTP && th.Breakpoint.ID == r.entry.ID:
 			r.request(th.GoroutineID, nil)
 		case r.entries[th.Breakpoint.ID]:
 			r.request(th.GoroutineID, th)
@@ -274,15 +282,27 @@ func startedTrace(stops []Stop) string {
 // "" when it isn't one.
 func TraceID(traceparent string) string {
 	p := strings.Split(strings.TrimSpace(traceparent), "-")
-	if len(p) < 4 || len(p[1]) != 32 || strings.Trim(p[1], "0") == "" {
+	// Version 00 has exactly four parts; a later version may add more.
+	// ff is never valid, and neither is an all-zero trace or span ID.
+	if len(p) < 4 || !lowerHex(p[0], 2) || p[0] == "ff" || (p[0] == "00" && len(p) != 4) ||
+		!lowerHex(p[1], 32) || strings.Trim(p[1], "0") == "" ||
+		!lowerHex(p[2], 16) || strings.Trim(p[2], "0") == "" || !lowerHex(p[3], 2) {
 		return ""
 	}
-	for _, c := range p[1] {
+	return p[1]
+}
+
+// lowerHex says s is n lowercase hex digits.
+func lowerHex(s string, n int) bool {
+	if len(s) != n {
+		return false
+	}
+	for _, c := range s {
 		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return ""
+			return false
 		}
 	}
-	return p[1]
+	return true
 }
 
 // request follows one request on goroutine g from ServeHTTP to its return,
@@ -318,7 +338,13 @@ func (r *Recorder) request(g int64, at *dlv.Thread) {
 	r.mu.Unlock()
 	if n >= r.opts.MaxRequests {
 		r.out.Note = fmt.Sprintf("stopped recording after %d requests", r.opts.MaxRequests)
-		_ = r.c.AmendBreakpoint(withState(r.entry, true, ""))
+		r.full = true
+		r.setHTTP(true)
+		for _, bp := range r.modBPs {
+			if r.entries[bp.ID] {
+				_ = r.c.AmendBreakpoint(withState(bp, true, ""))
+			}
+		}
 		return
 	}
 	req := Request{Seq: n + 1, Kind: kind, Entry: entry, Topic: MaskText(r.opts.Mask, topic), TraceID: trace,
@@ -448,7 +474,7 @@ func (r *Recorder) message(scope dlv.Scope, fn string) (topic, trace string) {
 // arm follows goroutine g: module breakpoints on for g only, entry off.
 func (r *Recorder) arm(g int64) {
 	cond := fmt.Sprintf("runtime.curg.goid == %d", g)
-	_ = r.c.AmendBreakpoint(withState(r.entry, true, ""))
+	r.setHTTP(true)
 	for _, bp := range r.modBPs {
 		if err := r.c.AmendBreakpoint(withState(bp, false, cond)); err != nil {
 			fmt.Fprintf(r.opts.Log, "replay: could not arm %s: %v\n", bp.FunctionName, err)
@@ -460,9 +486,16 @@ func (r *Recorder) arm(g int64) {
 // entries, which wait for the next message, and the HTTP entry on.
 func (r *Recorder) disarm() {
 	for _, bp := range r.modBPs {
-		_ = r.c.AmendBreakpoint(withState(bp, !r.entries[bp.ID], ""))
+		_ = r.c.AmendBreakpoint(withState(bp, r.full || !r.entries[bp.ID], ""))
 	}
-	_ = r.c.AmendBreakpoint(withState(r.entry, false, ""))
+	r.setHTTP(r.full)
+}
+
+// setHTTP turns the HTTP entry off (disabled) or on, when there is one.
+func (r *Recorder) setHTTP(disabled bool) {
+	if r.hasHTTP {
+		_ = r.c.AmendBreakpoint(withState(r.entry, disabled, ""))
+	}
 }
 
 func withState(bp dlv.Breakpoint, disabled bool, cond string) dlv.Breakpoint {

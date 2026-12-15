@@ -48,6 +48,9 @@ type pageReplay struct {
 	// Hops, for a request followed through several services (replay phase
 	// 2), are its hops in time order; each stop's H says which hop it is in.
 	Hops []*pageHop `json:"hops,omitempty"`
+	// Start is the stop the viewer opens at: the first of the step's own
+	// hop, which isn't always the chain's first.
+	Start int `json:"start,omitempty"`
 }
 
 // pageHop is one hop of a chain in the viewer: the service, what came in,
@@ -143,21 +146,21 @@ func replays(r *run.Report, dir string) (map[string]*evReplay, *pageReplays) {
 					}
 					parts = append(parts, part{hr, hr.Find(h.Seq), h})
 				}
-				card.Hops = len(parts)
 				pr.Total = 0
+				for _, pt := range parts {
+					pr.Total += len(pt.req.Stops)
+				}
 			}
+			chain := len(ref.Chain) > 1
 			full := false
-			for hi, pt := range parts {
+			for _, pt := range parts {
 				if full {
 					break
 				}
 				rp, req := pt.rp, pt.req
-				if len(ref.Chain) > 1 {
-					pr.Hops = append(pr.Hops, &pageHop{Service: rp.Service, Label: pt.hop.Label, Kind: pt.hop.Kind, First: len(pr.Stops), Total: len(req.Stops), Root: rp.Root})
-					pr.Total += len(req.Stops)
-				}
+				hopAdded := false
 				for _, s := range req.Stops {
-					ps := pageStop{F: s.Func, P: s.File, L: s.Line, D: s.Depth, H: hi}
+					ps := pageStop{F: s.Func, P: s.File, L: s.Line, D: s.Depth, H: len(pr.Hops)}
 					for _, v := range s.Vars {
 						val := v.Value
 						if v.Masked && !strings.Contains(val, run.Masked) {
@@ -167,11 +170,22 @@ func replays(r *run.Report, dir string) (map[string]*evReplay, *pageReplays) {
 					}
 					b, _ := json.Marshal(ps)
 					if len(b) > budget {
-						card.Note = strings.TrimSpace(card.Note + fmt.Sprintf(" This page shows the first %d of %d steps; the rest are in %s.", len(pr.Stops), card.Stops, ref.File))
 						full = true
 						break
 					}
 					budget -= len(b)
+					if chain && !hopAdded {
+						if pt.hop.File == ref.File && pt.hop.Seq == ref.Seq {
+							pr.Start = len(pr.Stops)
+						}
+						pr.Hops = append(pr.Hops, &pageHop{Service: rp.Service, Label: pt.hop.Label, Kind: pt.hop.Kind, First: len(pr.Stops), Total: len(req.Stops), Root: rp.Root})
+						hopAdded = true
+					}
+					if chain {
+						ps.H = len(pr.Hops) - 1 // the hop is added with its first stop
+					} else {
+						ps.H = 0
+					}
 					pr.Stops = append(pr.Stops, ps)
 					key := rp.Service + ":" + s.File
 					if _, ok := data.Sources[key]; !ok {
@@ -185,8 +199,15 @@ func replays(r *run.Report, dir string) (map[string]*evReplay, *pageReplays) {
 					}
 				}
 			}
-			if len(pr.Hops) > 0 {
-				card.Stops = pr.Total
+			if chain {
+				card.Stops, card.Hops = pr.Total, len(pr.Hops)
+			}
+			if full {
+				where := ref.File
+				if chain {
+					where = "the replay files"
+				}
+				card.Note = strings.TrimSpace(card.Note + fmt.Sprintf(" This page shows the first %d of %d steps; the rest are in %s.", len(pr.Stops), pr.Total, where))
 			}
 			card.Shown = len(pr.Stops)
 			if len(pr.Stops) > 0 {

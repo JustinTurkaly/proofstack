@@ -3,12 +3,12 @@
   "title": "Chain demo: a pot of tea through the kitchen",
   "ticket": "HONEY-241",
   "target": {
-    "base_url": "http://127.0.0.1:8097"
+    "base_url": "http://127.0.0.1:8188"
   },
   "vars": [
     {
       "name": "base_url",
-      "value": "http://127.0.0.1:8097"
+      "value": "http://127.0.0.1:8188"
     }
   ],
   "scenarios": [

@@ -36,10 +36,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	k := &kitchen{ordersURL: env("ORDERS_URL", "http://127.0.0.1:8097"), http: &http.Client{}}
+	k := &kitchen{ordersURL: env("ORDERS_URL", "http://127.0.0.1:8188"), http: &http.Client{}}
 	go func() {
 		http.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
-		log.Fatal(http.ListenAndServe(env("ADDR", "127.0.0.1:8099"), nil))
+		log.Fatal(http.ListenAndServe(env("ADDR", "127.0.0.1:8189"), nil))
 	}()
 	log.Print("kitchen is reading tea-orders")
 	for {

@@ -857,19 +857,19 @@ jobs:
       # run follows an order from the HTTP handler into the kitchen.
       - name: Start Pulsar and the tea shop under Delve
         run: |
-          docker run -d --name pulsar -p 127.0.0.1:6650:6650 -p 127.0.0.1:8080:8080 \
+          docker run -d --name pulsar -p 127.0.0.1:6650:6650 -p 127.0.0.1:8190:8080 \
             apachepulsar/pulsar:4.0.4 bin/pulsar standalone -nfw -nss
           (cd examples/chaindemo && go build -gcflags='all=-N -l' -o /tmp/orders ./cmd/orders \
             && go build -gcflags='all=-N -l' -o /tmp/kitchen ./cmd/kitchen)
           for i in $(seq 1 90); do
-            curl -sf -o /dev/null http://127.0.0.1:8080/admin/v2/clusters && break
+            curl -sf -o /dev/null http://127.0.0.1:8190/admin/v2/clusters && break
             sleep 2
           done
           dlv="$(go env GOPATH)/bin/dlv"
           "$dlv" exec --headless --listen=127.0.0.1:2346 --api-version=2 --accept-multiclient --continue /tmp/orders > /tmp/dlv-orders.log 2>&1 &
           "$dlv" exec --headless --listen=127.0.0.1:2347 --api-version=2 --accept-multiclient --continue /tmp/kitchen > /tmp/dlv-kitchen.log 2>&1 &
           for i in $(seq 1 60); do
-            curl -sf -o /dev/null http://127.0.0.1:8097/healthz && curl -sf -o /dev/null http://127.0.0.1:8099/healthz && exit 0
+            curl -sf -o /dev/null http://127.0.0.1:8188/healthz && curl -sf -o /dev/null http://127.0.0.1:8189/healthz && exit 0
             sleep 1
           done
           echo "tea shop did not start"; cat /tmp/dlv-orders.log /tmp/dlv-kitchen.log; docker logs --tail 50 pulsar; exit 1
@@ -888,6 +888,12 @@ jobs:
           proofstack validate out/run-replay-chain.json
           test "$(jq -r .status out/run-replay-chain.json)" = passed
           cp /tmp/chain-run/evidence.html out/evidence-replay-chain-demo.html
+
+      - name: Stop the tea shop and Pulsar
+        if: always()
+        run: |
+          pkill -f 'dlv exec .*127.0.0.1:234[67]' || true
+          docker rm -f pulsar || true
 
       - name: Conformance
         run: |

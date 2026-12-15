@@ -627,7 +627,7 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
       if (e.key === "ArrowRight" || e.key === "ArrowDown") { show(i + 1); e.preventDefault(); }
       else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { show(i - 1); e.preventDefault(); }
     });
-    show(0); view.focus();
+    show(r.start || 0); view.focus();
   }
 })();
 </script>
