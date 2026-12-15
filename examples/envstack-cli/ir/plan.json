@@ -89,11 +89,12 @@
         {
           "id": "SC-2.1",
           "kind": "cli",
-          "name": "Run a command that comes in a later milestone",
+          "name": "Run a command with an argument it doesn't take",
           "cli": {
             "command": "envstack",
             "args": [
-              "mcp",
+              "init",
+              "extra",
               "--json"
             ]
           },
@@ -112,13 +113,13 @@
             {
               "subject": "json",
               "op": "contains",
-              "value": "comes in M8",
+              "value": "init doesn't take",
               "path": "$.error.message"
             },
             {
               "subject": "json",
               "op": "contains",
-              "value": "milestones",
+              "value": "flags only",
               "path": "$.error.fix"
             },
             {

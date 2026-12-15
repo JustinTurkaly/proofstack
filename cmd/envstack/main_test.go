@@ -80,7 +80,7 @@ func TestErrors(t *testing.T) {
 		{[]string{"ensure"}, exitBadInput, "ensure needs --requires", "requires block"},
 		{[]string{"compose"}, exitBadInput, "compose needs show, write or eject", "envstack compose show"},
 		{[]string{"compose", "push"}, exitBadInput, `unknown compose subcommand "push"`, "write or eject"},
-		{[]string{"init"}, exitBadInput, "comes in M8", "milestones"},
+		{[]string{"init", "extra"}, exitBadInput, `init doesn't take "extra"`, "flags only"},
 		{[]string{"version", "--bogus"}, exitBadInput, "flag provided but not defined", "flags"},
 		{[]string{"schema", "factories"}, exitBadInput, `unknown schema "factories"`, "use one of: dataset, factory, report, stack"},
 		{[]string{"schema", "stack", "report"}, exitBadInput, "too many arguments", "name one schema"},

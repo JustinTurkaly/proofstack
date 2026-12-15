@@ -251,7 +251,7 @@ func (a *app) exec(args []string) error {
 			Fix: "install it, pin it under tools in the stack file, or give its full path"}
 	}
 	c := exec.Command(bin, cmd[1:]...)
-	c.Env, c.Stdin, c.Stdout, c.Stderr = env, os.Stdin, a.out, a.log
+	c.Env, c.Stdin, c.Stdout, c.Stderr = env, stdin, a.out, a.log
 	if err := c.Start(); err != nil {
 		return &cliError{Code: exitToolMissing, Message: "couldn't run " + cmd[0] + ": " + err.Error(),
 			Fix: "check that it's a program this machine can run"}

@@ -1,0 +1,562 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack init, lint, guide, schema and mcp",
+  "ticket": "HONEY-202",
+  "spec": "examples/envstack-init/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "init drafts a stack file from a compose file",
+      "covers": [
+        "REQ-1",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Draft the shop repo as JSON without writing",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "init",
+              "--dry-run",
+              "--json",
+              "--dir",
+              "examples/envstack-init/repos/shop"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.name",
+              "value": "shop"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dry_run",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.generated",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "go: ./cmd/api"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "DATABASE_URL: ${db.url}/shop?sslmode=disable"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "REDIS_URL: ${cache.url}"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "LOG_LEVEL: ${env.LOG_LEVEL:-info}"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "wait: completed"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "pass: { env: CONFIG_FILE }"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "db.url: postgres://shop:shop@${host}:${db.port.5432}/shop?sslmode=disable"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "List what the draft couldn't settle",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; envstack init --dry-run --json --dir examples/envstack-init/repos/shop | jq -r '.couldnt[].what'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "cache has no healthcheck"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "cmd/seed doesn't seem to listen"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "search.addr to localhost:9200"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "With no compose file init defines the dependencies itself",
+      "covers": [
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Draft the notes repo, which has no compose file",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "init",
+              "--dry-run",
+              "--json",
+              "--dir",
+              "examples/envstack-init/repos/notes"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.generated",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "preset: postgres"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "POSTGRES_PASSWORD: app"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "preset: redis"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "DATABASE_URL: ${postgres.url}"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "CACHE_URL: ${redis.url}"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "PORT: ${port}"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Write the draft into a copy and show the compose file Envstack writes from it",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; d=$(mktemp -d) && cp -r examples/envstack-init/repos/notes/. \"$d\" && envstack init --dir \"$d\" > /dev/null && grep -c '^compose:' \"$d/envstack.yaml\"; envstack compose show --file \"$d/envstack.yaml\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "0\n"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "image: postgres:16-alpine"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "pg_isready"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "image: redis:7-alpine"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "redis-cli"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "init writes, lints and never overwrites",
+      "covers": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Write a draft into a copy, then run init again",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; d=$(mktemp -d) && cp -r examples/envstack-init/repos/shop/. \"$d\" && envstack init --json --dir \"$d\" | jq -c '{written: (.written | map(split(\"/\") | last)), errors: .lint.errors}' && sum=$(md5sum < \"$d/envstack.yaml\") && { envstack init --json --dir \"$d\"; echo \"exit=$?\"; } && test \"$(md5sum < \"$d/envstack.yaml\")\" = \"$sum\" && echo unchanged"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "{\"written\":[\"envstack.yaml\"],\"errors\":0}"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "already exists"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "--force"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "exit=2"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "unchanged"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "lint names what will likely break",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Lint the stack file with four problems",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "lint",
+              "--json",
+              "--file",
+              "examples/envstack-init/lint/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.errors",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.warnings",
+              "value": 4
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.problems[0].rule",
+              "value": "no-healthcheck"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.problems[1].rule",
+              "value": "no-ready-check"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.problems[2].rule",
+              "value": "not-covered"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.problems[3].rule",
+              "value": "secret-value"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.problems[3].line",
+              "value": 16
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.problems[3].fix",
+              "value": "${env.API_TOKEN}"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Lint it again with --strict",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "lint",
+              "--strict",
+              "--file",
+              "examples/envstack-init/lint/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "WARN"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "guide and schema explain the loop and the files",
+      "covers": [
+        "REQ-7",
+        "REQ-8"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Count the guide's lines",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; envstack guide | wc -l | awk '{ print ($1 < 30) ? \"short\" : \"long\" }'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "short"
+            }
+          ]
+        },
+        {
+          "id": "SC-5.2",
+          "kind": "cli",
+          "name": "Print the guide",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "guide"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "envstack up"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "envstack down"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Exit codes"
+            }
+          ]
+        },
+        {
+          "id": "SC-5.3",
+          "kind": "cli",
+          "name": "Print the stack file schema",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "schema",
+              "stack"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "schema/envstack/stack.v1.json"
+            }
+          ]
+        },
+        {
+          "id": "SC-5.4",
+          "kind": "cli",
+          "name": "Print the report schema",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "schema",
+              "report"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "schema/envstack/report.v1.json"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-6",
+      "title": "An MCP session brings a stack up and reads its report",
+      "covers": [
+        "REQ-9"
+      ],
+      "steps": [
+        {
+          "id": "SC-6.1",
+          "kind": "cli",
+          "name": "Call up, health and down over stdio",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; cd examples/envstack-init/mcp && printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}' '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"up\",\"arguments\":{\"instance\":\"mcp-demo\"}}}' '{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"health\",\"arguments\":{\"instance\":\"mcp-demo\"}}}' '{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"down\",\"arguments\":{\"instance\":\"mcp-demo\"}}}' | envstack mcp 2>/dev/null | jq -c 'select(.id > 1) | .result | [.isError, (.content[0].text | fromjson | {healthy, services: [.services[]?.state], surfaces: [.surfaces[]?.state], stopped: .stopped_services})]'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "[false,{\"healthy\":true,\"services\":[\"healthy\"],\"surfaces\":[\"healthy\"],\"stopped\":null}]"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"stopped\":[\"files\"]"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

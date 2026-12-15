@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
@@ -61,7 +60,7 @@ func (a *app) storeCmd(sub string, args []string) error {
 	if sub == "insert" {
 		raw := []byte(pos[1])
 		if pos[1] == "-" {
-			b, err := io.ReadAll(io.LimitReader(os.Stdin, 16<<20))
+			b, err := io.ReadAll(io.LimitReader(stdin, 16<<20))
 			if err != nil {
 				return err
 			}

@@ -31,6 +31,10 @@ const (
 
 func main() { os.Exit(cli(os.Args[1:], os.Stdout, os.Stderr)) }
 
+// stdin is what exec's command and data insert - read. envstack mcp
+// empties it, because its own stdin carries the protocol.
+var stdin io.Reader = os.Stdin
+
 type app struct {
 	out  io.Writer // the answer: one JSON document with --json
 	log  io.Writer // progress and anything else, never JSON
@@ -120,6 +124,12 @@ func (a *app) dispatch(args []string) error {
 		return a.conformance(args)
 	case "doctor":
 		return a.doctor(args)
+	case "init":
+		return a.initCmd(args)
+	case "lint":
+		return a.lint(args)
+	case "mcp":
+		return a.mcp(args)
 	case "__stub":
 		return a.stubCmd(args)
 	}
@@ -133,11 +143,7 @@ func (a *app) dispatch(args []string) error {
 
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
-var planned = map[string]string{
-	"init": "M8 (skills and v0.1.0)",
-	"lint": "M8 (skills and v0.1.0)",
-	"mcp":  "M8 (skills and v0.1.0)",
-}
+var planned = map[string]string{}
 
 const usageText = `envstack: start a repo's running environment and prove it's healthy.
 
@@ -221,12 +227,23 @@ Works now:
   envstack exec -- CMD               run CMD with the outputs as PROOFSTACK_VAR_* and the
                                      pinned tools first on PATH; exits with CMD's code
   envstack tools                     fetch the stack file's pinned tools and list them
-  envstack guide [--json]            a short how-to for agents
+  envstack init [--dir D] [--force] [--dry-run]
+                                     draft envstack.yaml from the repo's compose file,
+                                     healthchecks, cmd/ folders, config and .env files (and a
+                                     compose file when there is none); lists every guess and
+                                     what it couldn't settle; never overwrites without --force
+  envstack lint [--file F] [--strict]
+                                     check the stack file: schema errors, unknown references,
+                                     missing ready checks, dependencies with no healthcheck,
+                                     parts no surface covers, secrets in values; each with a
+                                     fix; exits 2 on errors (and on warnings with --strict)
+  envstack mcp                       serve every command as an MCP tool over stdio, answering
+                                     with the same JSON as --json
+  envstack guide [--json]            the loop and its rules, in under 30 lines
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
   M7  compose write|eject
-  M8  init, lint, mcp
 
 Every command takes --json: one JSON document on stdout, logs on stderr,
 errors as {"error":{"code","message","fix"}}.

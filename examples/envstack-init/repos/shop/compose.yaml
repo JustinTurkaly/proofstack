@@ -1,0 +1,28 @@
+# A small shop: Postgres and Redis for the API, and a one-shot migration.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    ports: ["5432:5432"]
+    healthcheck:
+      test: [CMD, pg_isready, -U, shop]
+      interval: 2s
+  cache:
+    image: redis:7-alpine
+    ports: ["6379"]
+  migrate:
+    image: postgres:16-alpine
+    restart: "no"
+    command: [psql, -h, db, -U, shop, -c, "select 1"]
+  api:
+    build: .
+    entrypoint: [/app/api]
+    depends_on: [db, cache]
+    environment:
+      ADDR: ":8080"
+      DATABASE_URL: postgres://shop:shop@db:5432/shop?sslmode=disable
+      REDIS_URL: redis://cache:6379
+      LOG_LEVEL: ${LOG_LEVEL:-info}
