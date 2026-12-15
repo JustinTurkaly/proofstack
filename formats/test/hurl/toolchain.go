@@ -212,32 +212,32 @@ func Warn(w io.Writer, h *Hurl) {
 	}
 }
 
-var versionRE = regexp.MustCompile(`^hurl (\d+\.\d+\.\d+\S*)`)
+// versionRE finds Hurl's version line anywhere in its output, since Docker
+// can print pull progress before it.
+var versionRE = regexp.MustCompile(`(?m)^hurl (\d+\.\d+\.\d+\S*)`)
 
 func version(ctx context.Context, cmd *exec.Cmd) (string, error) {
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(out.String())
-		if i := strings.IndexByte(msg, '\n'); i >= 0 {
-			msg = msg[:i]
-		}
-		if msg != "" {
+	err := cmd.Run()
+	if err != nil {
+		// The last line says why: Docker's pull error, say, after its progress.
+		if msg := lastLine(out.String()); msg != "" {
 			return "", fmt.Errorf("%v: %s", err, msg)
 		}
 		return "", err
 	}
-	m := versionRE.FindStringSubmatch(strings.TrimSpace(out.String()))
+	m := versionRE.FindStringSubmatch(out.String())
 	if m == nil {
-		return "", fmt.Errorf("could not read the version from %q", firstLine(out.String()))
+		return "", fmt.Errorf("could not read the version from %q", lastLine(out.String()))
 	}
 	return m[1], nil
 }
 
-func firstLine(s string) string {
+func lastLine(s string) string {
 	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		return strings.TrimSpace(s[i+1:])
 	}
 	return s
 }
@@ -448,6 +448,14 @@ func container(ctx context.Context) (*Hurl, error) {
 	h := &Hurl{Way: WayContainer, Version: PinnedVersion, Path: docker}
 	vctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
+	// Pull first, on its own, so a run never mixes pull progress into
+	// Hurl's output.
+	if exec.CommandContext(vctx, docker, "image", "inspect", pinnedImage).Run() != nil {
+		pull := exec.CommandContext(vctx, docker, "pull", "--quiet", pinnedImage)
+		if out, err := pull.CombinedOutput(); err != nil {
+			return nil, fmt.Errorf("docker could not pull %s: %v: %s", pinnedImage, err, lastLine(string(out)))
+		}
+	}
 	v, err := version(vctx, h.Command(vctx, nil, "--version"))
 	if err != nil {
 		return nil, fmt.Errorf("the Hurl image %s did not run: %v", pinnedImage, err)

@@ -714,6 +714,8 @@ jobs:
           # The cold download and image pull take longer than the usual 30 s.
           PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-hurl-anywhere.json --html out/evidence-hurl-anywhere.html --commit "$GITHUB_SHA" "$d/curl" || code=$?
           pkill -f /tmp/shop-181 || true
+          # A failed step's command output says which way didn't run and why.
+          if [ "$code" != 0 ]; then jq -r '.scenarios[].steps[] | select(.status != "passed") | "\(.id):\n\(.response.stdout // "" | .[0:3000])"' out/run-hurl-anywhere.json; fi
           test "$code" = 0
           proofstack validate out/run-hurl-anywhere.json
 

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -154,5 +155,16 @@ func TestContainerMountsPaths(t *testing.T) {
 		if strings.Contains(args, bad) {
 			t.Errorf("%q mounts %s", args, bad)
 		}
+	}
+}
+
+func TestVersionAfterPullNoise(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+	cmd := exec.Command("sh", "-c", "echo \"Unable to find image 'hurl' locally\"; echo 'abc: Pull complete'; echo 'hurl 8.0.1 (x86_64-pc-linux-gnu) libcurl/8'")
+	v, err := version(context.Background(), cmd)
+	if err != nil || v != "8.0.1" {
+		t.Fatalf("version = %q, %v; want 8.0.1", v, err)
 	}
 }
