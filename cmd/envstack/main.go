@@ -244,9 +244,6 @@ Works now:
   envstack guide [--json]            the loop and its rules, in under 30 lines
   envstack help                      this list
 
-Coming, by milestone (docs/envstack/design.md):
-  M7  compose write|eject
-
 Every command takes --json: one JSON document on stdout, logs on stderr,
 errors as {"error":{"code","message","fix"}}.
 Exit codes: 0 ok, 1 unhealthy, 2 bad input, 3 a tool is missing.
