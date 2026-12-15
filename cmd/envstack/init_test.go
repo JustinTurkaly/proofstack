@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -167,5 +168,35 @@ func TestLintSetKeyMissing(t *testing.T) {
 	}
 	if strings.Join(got, ",") != "$.services.app.config.set.db.uri" {
 		t.Errorf("got %v (all: %+v)", got, doc.Problems)
+	}
+}
+
+// HONEY-245: init can set the look of Proofstack's evidence pages, and
+// refuses a style that doesn't exist before writing anything.
+func TestInitEvidenceStyle(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(shopRepo)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := run("init", "--json", "--evidence-style", "neon", "--dir", dir)
+	if code != exitBadInput || !strings.Contains(out, "fix") {
+		t.Fatalf("a bad style: exit %d, %s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "envstack.yaml")); err == nil {
+		t.Fatal("a bad style must stop init before it writes")
+	}
+	code, out, errOut := run("init", "--json", "--evidence-style", "light", "--dir", dir)
+	if code != 0 {
+		t.Fatalf("exit %d: %s %s", code, out, errOut)
+	}
+	if doc := oneJSON(t, out); doc["evidence_style"] != "light" || !strings.Contains(fmt.Sprint(doc["written"]), "proofstack.config.json") {
+		t.Fatalf("got %v", doc)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "proofstack.config.json"))
+	if err != nil || !strings.Contains(string(b), `"evidence_style": "light"`) {
+		t.Fatalf("config: %s %v", b, err)
 	}
 }

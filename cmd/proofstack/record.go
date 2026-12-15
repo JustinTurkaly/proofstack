@@ -14,6 +14,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/core/style"
 )
 
 // recordingsDir is where run --record keeps recordings, inside the test folder.
@@ -68,7 +69,7 @@ func recordWalkthrough(ctx context.Context, dir, page, format string, maxBytes i
 // screenshots of the browser (shotsDir), each scenario becomes a clip of
 // the product's own screens. Otherwise it films the evidence page, written
 // to page first.
-func recordRun(ctx context.Context, dir, page, shotsDir string, secrets []string, format string, maxBytes int64, r *run.Report, p *plan.Plan, gaps []string) error {
+func recordRun(ctx context.Context, dir, page, shotsDir string, secrets []string, format string, maxBytes int64, r *run.Report, p *plan.Plan, gaps []string, st *style.Style) error {
 	// Older recordings go first, so a failed attempt never leaves one
 	// looking like this run's. Not through a link: that could point anywhere.
 	if fi, err := os.Lstat(filepath.Join(dir, ".proofstack")); err == nil && fi.Mode()&os.ModeSymlink != 0 {
@@ -84,7 +85,7 @@ func recordRun(ctx context.Context, dir, page, shotsDir string, secrets []string
 	if len(shots) > 0 {
 		return recordUI(ctx, dir, shotsDir, secrets, format, maxBytes, shots, r, p)
 	}
-	if err := writeEvidence(page, r, p, gaps, dir); err != nil {
+	if err := writeEvidence(page, r, p, gaps, dir, st); err != nil {
 		return err
 	}
 	if err := recordWalkthrough(ctx, dir, page, format, maxBytes, r, p); err != nil {

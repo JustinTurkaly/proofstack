@@ -233,12 +233,14 @@ Works now:
   envstack exec -- CMD               run CMD with the outputs as PROOFSTACK_VAR_* and the
                                      pinned tools first on PATH; exits with CMD's code
   envstack tools                     fetch the stack file's pinned tools and list them
-  envstack init [--dir D] [--force] [--dry-run] [--hook=false]
+  envstack init [--dir D] [--force] [--dry-run] [--hook=false] [--evidence-style NAME]
                                      draft envstack.yaml from the repo's compose file,
                                      healthchecks, cmd/ folders, config and .env files (and a
                                      compose file when there is none); lists every guess and
                                      what it couldn't settle; never overwrites without --force;
-                                     adds the session start hook to .claude/settings.json
+                                     adds the session start hook to .claude/settings.json;
+                                     --evidence-style sets the look of Proofstack's evidence
+                                     pages in proofstack.config.json (asked at a terminal)
   envstack hook session-start [--wait 2m] [--driver auto]
                                      get a coding session's stack ready: the doctor's checks,
                                      the instance kept when healthy or else started, and a

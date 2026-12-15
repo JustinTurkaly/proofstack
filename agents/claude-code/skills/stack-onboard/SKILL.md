@@ -24,6 +24,8 @@ You build the setup from what the repo already has, and you change only Envstack
    envstack schema stack
    ```
 
+   Before `init`, ask the person which look Proofstack's evidence pages should have: `default` (dark), `light` (also prints cleanly), `compact`, or their own `.css` file. Pass the answer as `--evidence-style NAME`; `init` saves it in `proofstack.config.json` for the whole repo, so CI and teammates get the same pages. If they don't mind, leave the flag out. They can change it later with Proofstack's `style use` command.
+
    `init` writes `envstack.yaml` (a repo with no compose file gets its dependencies drafted as presets) and lists what it read in `found`, what it guessed in `guesses` and what it couldn't settle in `couldnt`, each with the file and line behind it where it has one. Check every guess against that file and settle every `couldnt` entry: `go:` for Go main packages and `command:` for other services (a Makefile target, a Node script, or the repo's own run script when it already starts a service a special way, such as under a debugger), `needs`, `config` blocks that point a service's config file at the dependencies, and a `ready` check per service. `init` names the stack after the folder, so if the repo's CI or scripts already use a Compose project or stack name, use that name. A secret stays a `${env.NAME}` reference. A `couldnt` entry or lint warning that asks for a change to the repo's code or its own compose file isn't yours to make: list it in the pull request as a needed change. Use `wait: completed` only for a container that runs once and exits. Then check the file:
 
    ```sh

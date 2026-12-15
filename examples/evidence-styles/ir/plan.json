@@ -1,0 +1,507 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Evidence page styles",
+  "ticket": "HONEY-245",
+  "spec": "examples/evidence-styles/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "The default page stays as it was",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Render with no style set and with the default named",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack plan -o a.html tests && proofstack plan --style default -o b.html tests && cmp a.html b.html && if grep -q proofstack-style a.html; then echo overlay; else echo plain; fi"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "plain"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Three built-in looks",
+      "covers": [
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "List the styles",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack --json style list"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.styles[0].name",
+              "value": "default"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.styles[1].name",
+              "value": "compact"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.styles[2].name",
+              "value": "light"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.current.name",
+              "value": "default"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Render the light and compact pages",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack plan --style light -o l.html tests && proofstack plan --style compact -o c.html tests && grep -o 'data-style=\"[a-z]*\"' l.html c.html && if cmp -s l.html c.html; then echo same; else echo different; fi"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "l.html:data-style=\"light\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "c.html:data-style=\"compact\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "different"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "The choice is saved for the whole repo",
+      "covers": [
+        "REQ-3",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Pick compact once, then render with no flag",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack --json style use compact >/dev/null && proofstack plan -o p.html tests && grep -o 'data-style=\"[a-z]*\"' p.html && cat proofstack.config.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "data-style=\"compact\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"evidence_style\": \"compact\""
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "An org default applies only where the repo sets nothing",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && PROOFSTACK_STYLE=light proofstack plan -o a.html tests && proofstack style use compact >/dev/null && PROOFSTACK_STYLE=light proofstack plan -o b.html tests && grep -o 'data-style=\"[a-z]*\"' a.html b.html"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "a.html:data-style=\"light\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "b.html:data-style=\"compact\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "A one-off style leaves the repo's choice alone",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Render one page in the default look in a compact repo",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack style use compact >/dev/null && proofstack plan --style default -o p.html tests && if grep -q proofstack-style p.html; then echo overlay; else echo plain; fi && cat proofstack.config.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "plain"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"evidence_style\": \"compact\""
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Publish restyles the published copies only",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack plan -o p.html tests && proofstack --json publish --style light --ticket DOCS-1 --site site p.html >/dev/null && grep -o 'data-style=\"[a-z]*\"' site/DOCS-1/plan.html site/DOCS-1/index.html && if grep -q proofstack-style p.html; then echo touched; else echo untouched; fi"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "site/DOCS-1/plan.html:data-style=\"light\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "site/DOCS-1/index.html:data-style=\"light\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "untouched"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.3",
+          "kind": "cli",
+          "name": "The Pages workflow takes a style for one run",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && cd - >/dev/null && grep -c 'STYLE: .*inputs[.]style' .github/workflows/pages.yml && grep -o -- '--style \"$STYLE\"' .github/workflows/pages.yml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "--style \"$STYLE\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "Eject a style and edit it",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Eject light, change its page color, render",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack style eject light >/dev/null && sed -i 's/--ps-page:#F6F8FA/--ps-page:#FFFDF5/' proofstack-styles/light.css && proofstack plan --style light -o p.html tests && grep -o -- '--ps-page:#FFFDF5' p.html && proofstack --json style eject light"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "--ps-page:#FFFDF5"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "already exists"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-6",
+      "title": "A downloaded preset is pinned by its checksum",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-6.1",
+          "kind": "cli",
+          "name": "Add a preset with the right checksum",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && printf ':root{--ps-page:#1B1E23;--ps-text:#E8E6E3}\\n' > night.css && sum=$(sha256sum night.css | cut -d' ' -f1) && proofstack --json style add --name night --sha256 \"$sum\" --use night.css >/dev/null && proofstack plan -o p.html tests && grep -o 'data-style=\"[a-z]*\"' p.html && grep -c \"$sum\" proofstack.config.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "data-style=\"night\""
+            }
+          ]
+        },
+        {
+          "id": "SC-6.2",
+          "kind": "cli",
+          "name": "A wrong checksum writes nothing",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && printf ':root{--ps-page:#1B1E23}\\n' > night.css && proofstack --json style add --name night --sha256 0000000000000000000000000000000000000000000000000000000000000000 night.css; echo \"exit=$?\"; if [ -e proofstack-styles/night.css ]; then echo written; else echo nothing-written; fi"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "exit=2"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "nothing was written"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "nothing-written"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-7",
+      "title": "Bad or unsafe styles are refused plainly",
+      "covers": [
+        "REQ-8"
+      ],
+      "steps": [
+        {
+          "id": "SC-7.1",
+          "kind": "cli",
+          "name": "A style name that doesn't exist",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack --json plan --style neon -o p.html tests"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.message",
+              "value": "there is no style called \"neon\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "default, compact, light"
+            }
+          ]
+        },
+        {
+          "id": "SC-7.2",
+          "kind": "cli",
+          "name": "A style that loads a file from elsewhere",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && printf '.x{background:url(https://example.com/t.png)}\\n' > far.css && proofstack --json plan --style far.css -o p.html tests"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "pages don't load files from elsewhere"
+            }
+          ]
+        },
+        {
+          "id": "SC-7.3",
+          "kind": "cli",
+          "name": "A style given as a URL",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack --json plan --style https://example.com/s.css -o p.html tests"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "pages never fetch styles"
+            }
+          ]
+        },
+        {
+          "id": "SC-7.4",
+          "kind": "cli",
+          "name": "A file outside the repo",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack --json plan --style /etc/os-release -o p.html tests"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "must be a .css file inside the repo"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

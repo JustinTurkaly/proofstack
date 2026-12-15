@@ -53,7 +53,7 @@ func Dispatched(file, fn string) ([]string, error) {
 // "[--to hurl|curl]", "-o", and "replay" in "--replay SERVICE=...".
 func Flags(usage string) []string {
 	var out []string
-	for _, m := range regexp.MustCompile(`(?:^|[\s\[|])--?([a-z][a-z-]*)`).FindAllStringSubmatch(usage, -1) {
+	for _, m := range regexp.MustCompile(`(?:^|[\s\[|])--?([a-z][a-z0-9-]*)`).FindAllStringSubmatch(usage, -1) {
 		out = append(out, m[1])
 	}
 	return out

@@ -42,6 +42,10 @@ site/
   another (in GitHub Actions, a `concurrency` group does this); a lost entry
   comes back the next time its page is published.
 
+## Page styles
+
+Published pages keep the style they were rendered in, which is the repo's style from `proofstack.config.json` (see [Page styles](cli.md#page-styles)). `proofstack publish --style NAME` restyles the pages it publishes, and the ticket and site index pages, for that publish only: the copies in the site folder change, the pages you passed in and the repo's config don't. A restyled page counts as a new version. The GitHub Pages workflow takes a `style` input for the same thing; left empty, it uses the repo's style.
+
 ## Hosting
 
 The site is plain files with no server code, so any static host works: GitHub

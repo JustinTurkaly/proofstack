@@ -10,6 +10,9 @@
 # pages. In your own repo, replace the "Build the site" steps with the runs
 # your project does, then publish their pages into the same folder.
 #
+# The pages use the repo's style from proofstack.config.json (see
+# `proofstack style`); the style input below overrides it for one run.
+#
 # The site folder is kept in the Actions cache between runs, so older plans
 # and runs stay listed. A failing run is still published, and the workflow
 # fails after the deploy so the failure shows.
@@ -17,6 +20,11 @@ name: Publish pages
 
 on:
   workflow_dispatch:
+    inputs:
+      style:
+        description: "Page style for this run only (a built-in, a name in proofstack-styles/, or a .css file). Empty uses the repo's proofstack.config.json."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -79,12 +87,13 @@ jobs:
         id: site
         env:
           BASE_URL: ${{ steps.pages.outputs.base_url }}
+          STYLE: ${{ inputs.style }}
         run: |
           mkdir -p out
           proofstack plan -o out/plan.html examples/campaign-sync
           code=0
           proofstack run -o out/run.json --html out/evidence.html --commit "$GITHUB_SHA" examples/campaign-sync || code=$?
-          proofstack publish --site _site --base-url "$BASE_URL" out/plan.html out/evidence.html
+          proofstack publish --site _site --base-url "$BASE_URL" ${STYLE:+--style "$STYLE"} out/plan.html out/evidence.html
           # the formats side by side, at /formats/
           rm -rf _site/formats
           PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1

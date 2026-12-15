@@ -55,6 +55,14 @@ var capabilities = []explain.Area{
 	}},
 	{Area: "Sharing", About: "pages with links that never change", Capabilities: []explain.Capability{
 		{Command: "publish", Usage: "proofstack publish [--site DIR] [--ticket KEY] PAGE...", About: "copy plan and evidence pages into a static site, with stable links and an index per ticket"},
+		{Command: "publish", Usage: "proofstack publish --style NAME PAGE...", About: "publish the pages in another style for this publish only, leaving the repo's choice alone"},
+	}},
+	{Area: "Page styles", About: "how the plan and evidence pages look", Capabilities: []explain.Capability{
+		{Command: "style list", Usage: "proofstack style list", About: "the styles a repo can use (default, light, compact and its own) and which one it uses"},
+		{Command: "style use", Usage: "proofstack style use NAME|FILE.css", About: "set the repo's style in proofstack.config.json, so CI and teammates render the same pages"},
+		{Command: "style eject", Usage: "proofstack style eject [NAME] [--force]", About: "copy a style into proofstack-styles/ to edit; the copy replaces the built-in in that repo"},
+		{Command: "style add", Usage: "proofstack style add --name NAME --sha256 HEX [--use] URL|FILE", About: "download someone else's style once, pinned by its checksum"},
+		{Command: "plan", Usage: "proofstack plan --style NAME -o plan.html DIR", About: "render one page in another style without changing the repo's choice; run, evidence and serve take --style too"},
 	}},
 	{Area: "Formats and models", About: "the shared models and the formats that plug into them", Capabilities: []explain.Capability{
 		{Command: "formats", Usage: "proofstack formats", About: "list spec and test formats, built in and proofstack-NAME plugins on PATH, with what each can check"},
