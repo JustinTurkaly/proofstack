@@ -133,17 +133,36 @@ local git remote, building the exact branch and comment a repo would get.
 Who can open a private site is enforced by GitHub, so it isn't something
 these tests can check.
 
+### Proofstack's own CI: no secrets needed
+
+`.github/workflows/cloudflare.yml` builds Proofstack's own site. Every pull
+request publishes its plan and evidence pages to this repo's GitHub Pages
+site, in `pr-N/`, with only the built-in `GITHUB_TOKEN`, and posts the links
+as one comment that each push updates. It uses the same `actions/github-pages`
+step as above, so closed PRs lose their folder and at most 20 stay. Turn
+GitHub Pages on once, in Settings > Pages > Build and deployment: **Deploy
+from a branch**, `gh-pages`, `/ (root)`. Until then the PR comment says the
+pages are on the branch and how to turn Pages on. Leave
+`PROOFSTACK_GITHUB_PAGES` unset in this repo, since `github-pages.yml` is the
+copy-ready version of the same publish and both would write the same folders.
+
+The repo variable `PROOFSTACK_PR_PAGES` picks where PR pages go:
+`github-pages` (the default), `cloudflare` (a Cloudflare preview, which needs
+the secrets below) or `off`. Cloudflare is optional: pushes to main deploy to
+Cloudflare only when its two secrets are set, and are skipped with a note
+when they aren't. Linear links stay optional too (step 4 below).
+
 ### Cloudflare Pages
 
-`.github/workflows/cloudflare.yml` builds the same site and deploys it to
-Cloudflare Pages, which works on Cloudflare's free plan and with a private
-repo. It runs by itself: every push to main publishes into the site and
-deploys it to production, and every pull request gets a preview of its own
-plan and evidence pages at `https://pr-N.PROJECT.pages.dev`, with the links
-posted as one comment on the PR that each push updates. You can also start it
-by hand. The site and its previews are public unless you put Cloudflare Access
-in front of them (free for up to 50 people), which lets you limit them to your
-team's email addresses.
+With its secrets set, `.github/workflows/cloudflare.yml` also deploys the
+site to Cloudflare Pages, which works on Cloudflare's free plan and with a
+private repo: every push to main publishes into the site and deploys it to
+production, and with `PROOFSTACK_PR_PAGES=cloudflare` every pull request gets
+a preview of its own plan and evidence pages at
+`https://pr-N.PROJECT.pages.dev` instead of GitHub Pages. You can also start
+it by hand. The site and its previews are public unless you put Cloudflare
+Access in front of them (free for up to 50 people), which lets you limit them
+to your team's email addresses.
 
 Both workflows also build `/formats/`: the campaign-sync example's spec in
 EARS and in Gherkin, each taken to Hurl, curl and the pyhttp plugin, with a
@@ -159,7 +178,8 @@ folder alone because it has no `pages.json`.
 3. Optionally add the variables `CLOUDFLARE_PROJECT` (the Pages project name,
    default `proofstack`) and `PROOFSTACK_SITE_URL` (only for a custom domain;
    the default is `https://PROJECT.pages.dev`).
-4. Optionally add the secret `LINEAR_API_KEY` (a Linear personal API key).
+4. Optionally add the secret `LINEAR_API_KEY`, which works with GitHub Pages
+   too (a Linear personal API key).
    Then each PR's run adds its own tickets' plan and evidence pages to those
    Linear tickets as links, replacing the links that PR added before. The
    tickets come from the branch name and PR title, matched with each plan's
@@ -172,8 +192,8 @@ folder alone because it has no `pages.json`.
    project's production branch isn't `main`, it says so and leaves it.
    Production publishes into `_site` restored from the Actions cache, so every
    version stays, and deploys it to the project's `main` branch. A preview
-   starts from an empty site. PRs from forks get no secrets, so they get no
-   preview.
+   starts from an empty site. PRs from forks can't push or comment, so they
+   get no pages.
 6. After the first run, check the project's address in Cloudflare. A
    `*.pages.dev` name is shared across all of Cloudflare, so if `proofstack`
    is taken you get one with a suffix; set `PROOFSTACK_SITE_URL` to it so the

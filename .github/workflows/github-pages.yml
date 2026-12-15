@@ -8,6 +8,10 @@
 # set it to "off" on a repo to leave that repo out. While it's off the job is
 # skipped, so it uses no Actions minutes.
 #
+# Proofstack's own repo publishes PR pages from cloudflare.yml with the same
+# step, so leave the variable unset there; this file is the copy for other
+# repos.
+#
 # Before turning it on: in the repo's settings, under Pages, set the source to
 # "Deploy from a branch" with the branch gh-pages (the first run creates the
 # branch if it's missing; until Pages serves it, the run warns and posts no
