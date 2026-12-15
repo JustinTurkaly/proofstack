@@ -93,6 +93,9 @@ type ServiceState struct {
 	// Exit is the file a native process's exit code is written to when
 	// it ends, relative to the stack file's folder.
 	Exit string `json:"exit,omitempty"`
+	// Spec sums up what a native process was started with (command,
+	// env, folder, ports), so a later up keeps it only if nothing changed.
+	Spec string `json:"spec,omitempty"`
 }
 
 // Service returns the named service's state, or nil.

@@ -42,7 +42,7 @@ type Proc struct {
 // runs in), its stdout and stderr going to logPath, in its own process
 // group so Stop can end everything it spawned.
 func Start(dir string, argv []string, env map[string]string, logPath string) (*Proc, error) {
-	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC|os.O_APPEND, 0o644)
 	if err != nil {
 		return nil, err
 	}

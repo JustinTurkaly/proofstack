@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -79,6 +82,7 @@ type nativeDep struct {
 	dir     string
 	log     string // relative to the stack file's folder
 	exit    string // relative to the stack file's folder
+	key     string // sums up argv, env, dir, setup and ports; see ServiceState.Spec
 }
 
 // nativeDeps resolves every dependency's native block for this instance.
@@ -165,14 +169,19 @@ func (nd *nativeDep) resolve(f *stackfile.File, inst *instance.Instance, all map
 	}
 	run := []string(nd.spec.Run)
 	if len(run) == 1 {
-		run = []string{"sh", "-c", run[0]}
-	}
-	for _, a := range run {
-		v, err := exp("run", a)
+		v, err := expandShell(run[0], nd.vars)
 		if err != nil {
-			return err
+			return fmt.Errorf("dependencies.%s.native.run: %w", nd.name, err)
 		}
-		nd.argv = append(nd.argv, v)
+		nd.argv = []string{"sh", "-c", v}
+	} else {
+		for _, a := range run {
+			v, err := exp("run", a)
+			if err != nil {
+				return err
+			}
+			nd.argv = append(nd.argv, v)
+		}
 	}
 	nd.env = map[string]string{}
 	for k, v := range nd.spec.Env {
@@ -186,8 +195,60 @@ func (nd *nativeDep) resolve(f *stackfile.File, inst *instance.Instance, all map
 	if nd.spec.Dir != "" {
 		nd.dir = filepath.Join(f.Dir, nd.spec.Dir)
 	}
+	nd.key = nativeKey(nd)
 	return nil
 }
+
+// nativeKey sums up what a process is started with, so a process kept
+// from the last up is restarted when its command, env, folder, setup or
+// ports changed.
+func nativeKey(nd *nativeDep) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%q\n%q\n", nd.argv, nd.dir)
+	keys := make([]string, 0, len(nd.env))
+	for k := range nd.env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Fprintf(h, "%q=%q\n", k, nd.env[k])
+	}
+	for _, s := range nd.spec.Setup {
+		fmt.Fprintf(h, "setup %q\n", []string(s))
+	}
+	cs := make([]int, 0, len(nd.ports))
+	for c := range nd.ports {
+		cs = append(cs, c)
+	}
+	sort.Ints(cs)
+	for _, c := range cs {
+		fmt.Fprintf(h, "port %d=%d\n", c, nd.ports[c])
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// shellSafe is what a value may hold and still go into a shell line as is.
+var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_./:@%+=,-]*$`)
+
+// expandShell is ExpandNative for a one-string command that sh -c runs:
+// a value with spaces or shell characters goes in single-quoted, so a
+// folder with a space in it, or an env value, stays one word.
+func expandShell(s string, v stackfile.NativeVars) (string, error) {
+	var bad error
+	out := nativeRefShell.ReplaceAllStringFunc(s, func(m string) string {
+		val, err := stackfile.ExpandNative(m, v)
+		if err != nil && bad == nil {
+			bad = err
+		}
+		if shellSafe.MatchString(val) {
+			return val
+		}
+		return "'" + strings.ReplaceAll(val, "'", `'\''`) + "'"
+	})
+	return out, bad
+}
+
+var nativeRefShell = regexp.MustCompile(`\$\{[^}]*\}`)
 
 // probe is how to tell the dependency is ready: its ready: check, else a
 // connection to its first port. ok is false when there is nothing to
@@ -278,10 +339,14 @@ func (s *starter) startNativeDeps(ctx context.Context, nds []*nativeDep, old *in
 			continue
 		}
 		if prev := oldNative(old, nd.name); prev != nil && proc.Running(prev.Pid, prev.Ident) {
-			s.state.Native = append(s.state.Native, prev)
-			long = append(long, started{i, nd, nil})
-			s.a.progress("%s is still running from the last up (pid %d); kept", nd.name, prev.Pid)
-			continue
+			if prev.Spec != "" && prev.Spec == nd.key {
+				long = append(long, started{i, nd, nil})
+				s.a.progress("%s is still running from the last up (pid %d); kept", nd.name, prev.Pid)
+				continue
+			}
+			// Its command, env, setup or ports changed: start it again.
+			proc.Stop(prev.Pid, prev.Ident, 10*time.Second)
+			s.a.progress("stopped %s from the last up: its native: block or ports changed", nd.name)
 		}
 		pr, err := s.spawnNative(nd, parts[i])
 		if err != nil {
@@ -371,6 +436,18 @@ func nativeNames[T any](xs []T, name func(T) string) []string {
 	return out
 }
 
+// setNative records a native process in the state, in place of one by
+// the same name, such as one kept from the last up that had to restart.
+func setNative(st *instance.State, n *instance.ServiceState) {
+	for i, x := range st.Native {
+		if x.Name == n.Name {
+			st.Native[i] = n
+			return
+		}
+	}
+	st.Native = append(st.Native, n)
+}
+
 func oldNative(old *instance.State, name string) *instance.ServiceState {
 	if old == nil || old.Driver != driverNative {
 		return nil
@@ -404,7 +481,7 @@ func (s *starter) spawnNative(nd *nativeDep, p *health.Part) (*proc.Proc, error)
 		p.Fix = "the command couldn't start; check that " + nd.argv[0] + " exists and is on PATH"
 		return nil, err
 	}
-	s.state.Native = append(s.state.Native, &instance.ServiceState{Name: nd.name, Pid: pr.Pid, Ident: pr.Ident, Log: nd.log, Exit: nd.exit})
+	setNative(s.state, &instance.ServiceState{Name: nd.name, Pid: pr.Pid, Ident: pr.Ident, Log: nd.log, Exit: nd.exit, Spec: nd.key})
 	if err := s.inst.SaveState(s.state); err != nil {
 		s.warn(nd.name, "couldn't save the instance state: "+err.Error(), "")
 	}
@@ -440,7 +517,8 @@ func (s *starter) waitNative(ctx context.Context, nd *nativeDep, pr *proc.Proc, 
 		r := health.Wait(ctx, probe, exited)
 		if r.Ready {
 			p.Check = ""
-			if !s.nativeSetup(ctx, nd, p) {
+			// A process kept from the last up already ran its setup.
+			if pr != nil && !s.nativeSetup(ctx, nd, p) {
 				return
 			}
 			p.State, p.ReadyMS = health.Healthy, health.MS(time.Since(t))

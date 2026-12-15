@@ -128,3 +128,44 @@ dependencies:
 		t.Fatalf("code %d\n%s", code, errOut)
 	}
 }
+
+func TestNativeKeptProcessSurvivesAFailedUp(t *testing.T) {
+	body := `version: 1
+name: native-keep
+compose: compose.yaml
+dependencies:
+  box:
+    native:
+      run: [sh, -c, "echo box; sleep 60"]
+      ready: { command: "true", timeout: 5s }
+      setup:
+        - "echo once >> ${data}/setup-runs"
+`
+	f := writeNativeStack(t, body)
+	dir := filepath.Dir(f)
+	defer run("down", "--file", f)
+	if code, out, errOut := run("up", "--driver", "native", "--file", f); code != exitOK {
+		t.Fatalf("first up %d\n%s\n%s", code, out, errOut)
+	}
+	// The same block again keeps the process and doesn't repeat setup.
+	if code, out, errOut := run("up", "--driver", "native", "--file", f); code != exitOK {
+		t.Fatalf("second up %d\n%s\n%s", code, out, errOut)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, ".envstack/main/data/box/setup-runs"))
+	if strings.Count(string(b), "once") != 1 {
+		t.Fatalf("setup ran %d times", strings.Count(string(b), "once"))
+	}
+	// A stack file that no longer resolves fails the up, but down still
+	// stops the process from the earlier one.
+	broken := strings.Replace(body, `"echo box; sleep 60"`, `"echo ${env.NATIVE_KEEP_UNSET}; sleep 60"`, 1)
+	if err := os.WriteFile(f, []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := run("up", "--driver", "native", "--file", f); code == exitOK {
+		t.Fatal("up with an unset env reference should fail")
+	}
+	code, out, _ := run("down", "--json", "--file", f)
+	if d := oneJSON(t, out); code != exitOK || len(toStrings(d["stopped_dependencies"])) != 1 {
+		t.Fatalf("down %d %v", code, d)
+	}
+}

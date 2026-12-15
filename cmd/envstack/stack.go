@@ -53,6 +53,9 @@ type starter struct {
 	// early holds the parts of mock and stub services, filed before the
 	// services are reported.
 	early map[string]*health.Part
+	// warnMu guards report.Warnings: native dependencies are waited on
+	// side by side.
+	warnMu sync.Mutex
 }
 
 // progress notes a finished step on stderr. On a terminal it gets a check
@@ -181,9 +184,33 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		s.state.Driver, s.state.DriverReason = driverName, reason
 	}
 	native := driverName == driverNative
+	// Native processes from the last up that are still running and still
+	// needed stay recorded from the first save on, so down can stop them
+	// even if this up fails or is killed before it gets to them.
+	keep := map[string]bool{}
+	if native && old != nil && old.Driver == driverNative {
+		want := map[string]bool{}
+		for _, n := range deps {
+			if f.Dependencies[n].Wait != "completed" {
+				want[n] = true
+			}
+		}
+		for _, n := range old.Native {
+			if want[n.Name] && proc.Running(n.Pid, n.Ident) {
+				keep[n.Name] = true
+				s.state.Native = append(s.state.Native, n)
+			}
+		}
+	}
 	if native {
 		// Nothing of this instance runs in Compose.
-		composeSvcs, s.state.Deps, s.state.Compose = nil, nil, nil
+		composeSvcs, s.state.Deps = nil, nil
+		// A Compose project from an earlier docker up stays recorded, so a
+		// later down removes its containers and volumes.
+		s.state.Compose = nil
+		if old != nil {
+			s.state.Compose = old.Compose
+		}
 	}
 	// Saved before anything starts, so down can clean up even if this up
 	// is interrupted part way.
@@ -195,12 +222,6 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		s.stopUnneeded(ctx, old, composeSvcs)
 	}
 	if old != nil && old.Driver == driverNative {
-		keep := map[string]bool{}
-		if native {
-			for _, n := range deps {
-				keep[n] = true
-			}
-		}
 		if stopped := stopNative(old.Native, keep); len(stopped) > 0 {
 			a.progress("stopped %s: not needed now", strings.Join(stopped, ", "))
 		}
@@ -996,6 +1017,8 @@ func (s *starter) surfaceOptions() *health.SurfaceOptions {
 }
 
 func (s *starter) warn(part, msg, fix string) {
+	s.warnMu.Lock()
+	defer s.warnMu.Unlock()
 	s.report.Warnings = append(s.report.Warnings, &health.Warning{Part: part, Message: msg, Fix: fix})
 	s.a.progressLive().Warn(msg)
 }
