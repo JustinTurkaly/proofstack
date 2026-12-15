@@ -1,0 +1,5 @@
+{
+  "title": "Envstack doctor",
+  "ticket": "HONEY-242",
+  "spec": "examples/envstack-doctor/spec.md"
+}

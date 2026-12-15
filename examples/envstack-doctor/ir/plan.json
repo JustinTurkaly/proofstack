@@ -1,0 +1,261 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack doctor",
+  "ticket": "HONEY-242",
+  "spec": "examples/envstack-doctor/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Every check comes back in one JSON document",
+      "covers": [
+        "REQ-1",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Run doctor as JSON with the secret set",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "doctor",
+              "--json",
+              "--file",
+              "examples/envstack-doctor/stack/envstack.yaml"
+            ],
+            "env": [
+              {
+                "name": "DOCTOR_DB_PASSWORD",
+                "value": "dev"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "doctor-demo",
+              "path": "$.stack"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.passed"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.warnings"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "stack-file",
+              "path": "$.checks[0].id"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "pass",
+              "path": "$.checks[0].status"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "List the checks in order, each with a status",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; envstack doctor --json --file examples/envstack-doctor/stack/envstack.yaml | jq -c '[.checks[].id], ([.checks[] | select(.status == \"pass\" or .status == \"warn\" or .status == \"fail\")] | length)'"
+            ],
+            "env": [
+              {
+                "name": "DOCTOR_DB_PASSWORD",
+                "value": "dev"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "[\"stack-file\",\"go\",\"docker\",\"git\",\"hurl\",\"curl\",\"jq\",\"node\",\"proofstack\",\"env\",\"ports\"]\n11\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Read the env vars check",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "envstack doctor --json --file examples/envstack-doctor/stack/envstack.yaml | jq -c '.checks[] | select(.id == \"env\") | [.status, .detail]'"
+            ],
+            "env": [
+              {
+                "name": "DOCTOR_DB_PASSWORD",
+                "value": "dev"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "[\"pass\",\"all set: DOCTOR_DB_PASSWORD\"]\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A missing secret fails with its name and a fix",
+      "covers": [
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run doctor as JSON without the secret",
+          "cli": {
+            "command": "env",
+            "args": [
+              "-u",
+              "DOCTOR_DB_PASSWORD",
+              "envstack",
+              "doctor",
+              "--json",
+              "--file",
+              "examples/envstack-doctor/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.failed"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Read the failing env vars check",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "env -u DOCTOR_DB_PASSWORD envstack doctor --json --file examples/envstack-doctor/stack/envstack.yaml | jq -r '.checks[] | select(.id == \"env\") | .status, .detail, (.fix | length > 0)'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "fail\nnot set: DOCTOR_DB_PASSWORD\ntrue\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Run doctor as text without the secret",
+          "cli": {
+            "command": "env",
+            "args": [
+              "-u",
+              "DOCTOR_DB_PASSWORD",
+              "envstack",
+              "doctor",
+              "--file",
+              "examples/envstack-doctor/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "FAIL  env vars    not set: DOCTOR_DB_PASSWORD"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "fix: export them before envstack up"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "With no stack file only the tools are checked",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Run doctor in an empty folder",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cd \"$d\" && envstack doctor --json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": 0,
+              "path": "$.failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "stack-file",
+              "path": "$.checks[0].id"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "warn",
+              "path": "$.checks[0].status"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
