@@ -1,0 +1,20 @@
+# A small stack for the doctor plan: it needs one secret from the
+# environment and has a default for another. Doctor reads it; nothing in
+# the plan starts it.
+version: 1
+name: doctor-demo
+
+dependencies:
+  db:
+    preset: postgres
+    env: { POSTGRES_PASSWORD: "${env.DOCTOR_DB_PASSWORD}" }
+    url: postgres://postgres:${env.DOCTOR_DB_PASSWORD}@${host}:${port.5432}/postgres?sslmode=disable
+
+services:
+  api:
+    command: [sleep, "3600"]
+    needs: [db]
+    env:
+      DATABASE_URL: ${db.url}
+      REGION: ${env.DOCTOR_REGION:-local}
+    ready: { tcp: true }

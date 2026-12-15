@@ -27,7 +27,11 @@ go install github.com/JustinTurkaly/proofstack/cmd/proofstack@latest
 go install github.com/JustinTurkaly/proofstack/cmd/envstack@latest
 ```
 
-Hurl tests need [Hurl](https://hurl.dev); curl tests need bash, curl and jq.
+Hurl tests need [Hurl](https://hurl.dev); curl tests need bash, curl and jq. On a new machine, `envstack doctor` checks all of these, plus Docker, Go, the env vars a stack file needs and its fixed ports, each with a fix:
+
+```sh
+envstack doctor                  # in a repo with envstack.yaml; exits 1 if anything up needs is missing
+```
 
 Then, from the repo root (everything lands in `out/`, which git ignores):
 
@@ -86,6 +90,7 @@ Envstack starts a repo's running environment from one stack file and proves it h
 
 - **One command up:** `envstack up` starts the dependencies with Compose (Postgres, Redis, Pulsar, Aerospike, WireMock mocks) and the services on the host, and waits for real readiness, not "container started".
 - **A health report an agent can act on:** short when healthy; when not, it names the first thing that failed, what came back and how to fix it. `health` checks again and `restart NAME` rebuilds one service.
+- **Setup check:** `envstack doctor` checks a new machine before the first `up`: Docker and Compose, Go, Hurl, curl, jq, Node, Proofstack, the secrets the stack file reads from the environment and its fixed ports, each with a pass, warn or fail and a fix.
 - **Real, mock or stub per part:** a profile or a plan's `requires` block picks what starts and how, and `envstack plan` shows why, starting nothing.
 - **Config written for you:** each service gets its own config file pointing at what's running; the committed one never changes (`config show NAME --diff`).
 - **Side by side:** `--ports auto` gives every part a free port, so parallel agents don't collide.
