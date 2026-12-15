@@ -146,7 +146,7 @@ func (f *File) Plan(o PlanOptions) (*Plan, error) {
 	}
 	p := &Plan{Stack: f.Name, Instance: o.Instance, Project: f.Name + "-" + o.Instance,
 		Mode: "layered", Compose: f.Compose, Outputs: map[string]string{}, Warnings: append([]Problem{}, f.Warnings...)}
-	if f.Generated() {
+	if f.Generated() || f.fromGenerated {
 		p.Mode = "generated"
 	}
 	if o.Env == nil {
