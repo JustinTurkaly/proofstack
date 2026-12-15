@@ -8,23 +8,23 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-1.1 List the skills and their names
-# plan: {"id":"SC-1.1","kind":"cli","name":"List the skills and their names","cli":{"command":"bash","args":["-c","set -o pipefail; for f in agents/claude-code/skills/*/SKILL.md; do d=$(basename $(dirname $f)); n=$(sed -n 2p $f | sed 's/^name: //'); echo \"$d $n\"; done | jq -Rsc 'split(\"\\n\") | map(select(. != \"\") | split(\" \")) | {skills: map(.[0]), named: all(.[0] == .[1])}'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.skills","op":"equals","value":["features","plan","review","scope","stack-data","stack-debug","stack-up","verify"]},{"subject":"json","path":"$.named","op":"equals","value":true}]}
+# plan: {"id":"SC-1.1","kind":"cli","name":"List the skills and their names","cli":{"command":"bash","args":["-c","set -o pipefail; for f in agents/claude-code/skills/*/SKILL.md; do d=$(basename $(dirname $f)); n=$(sed -n 2p $f | sed 's/^name: //'); echo \"$d $n\"; done | jq -Rsc 'split(\"\\n\") | map(select(. != \"\") | split(\" \")) | {skills: map(.[0]), named: all(.[0] == .[1])}'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.skills","op":"equals","value":["explain","features","plan","review","scope","stack-data","stack-debug","stack-onboard","stack-up","verify"]},{"subject":"json","path":"$.named","op":"equals","value":true}]}
 step_1() {
 	ps_cli 'bash' \
 		--arg '-c' \
 		--arg 'set -o pipefail; for f in agents/claude-code/skills/*/SKILL.md; do d=$(basename $(dirname $f)); n=$(sed -n 2p $f | sed '\''s/^name: //'\''); echo "$d $n"; done | jq -Rsc '\''split("\n") | map(select(. != "") | split(" ")) | {skills: map(.[0]), named: all(.[0] == .[1])}'\'''
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
-	ps_expect json '.skills' equals '["features","plan","review","scope","stack-data","stack-debug","stack-up","verify"]'
+	ps_expect json '.skills' equals '["explain","features","plan","review","scope","stack-data","stack-debug","stack-onboard","stack-up","verify"]'
 	ps_expect json '.named' equals 'true'
 }
 
 # step: SC-1.2 Read the plugin file
-# plan: {"id":"SC-1.2","kind":"cli","name":"Read the plugin file","cli":{"command":"bash","args":["-c","set -o pipefail; jq -c '{name, stack: (.description | test(\"stack-up, stack-debug and stack-data\"))}' agents/claude-code/.claude-plugin/plugin.json"]},"expect":[{"subject":"json","path":"$.name","op":"equals","value":"proofstack"},{"subject":"json","path":"$.stack","op":"equals","value":true}]}
+# plan: {"id":"SC-1.2","kind":"cli","name":"Read the plugin file","cli":{"command":"bash","args":["-c","set -o pipefail; jq -c '{name, stack: (.description | test(\"stack-onboard, stack-up, stack-debug and stack-data\"))}' agents/claude-code/.claude-plugin/plugin.json"]},"expect":[{"subject":"json","path":"$.name","op":"equals","value":"proofstack"},{"subject":"json","path":"$.stack","op":"equals","value":true}]}
 step_2() {
 	ps_cli 'bash' \
 		--arg '-c' \
-		--arg 'set -o pipefail; jq -c '\''{name, stack: (.description | test("stack-up, stack-debug and stack-data"))}'\'' agents/claude-code/.claude-plugin/plugin.json'
+		--arg 'set -o pipefail; jq -c '\''{name, stack: (.description | test("stack-onboard, stack-up, stack-debug and stack-data"))}'\'' agents/claude-code/.claude-plugin/plugin.json'
 	[ "${1:-}" != request ] || return 0
 	ps_expect json '.name' equals '"proofstack"'
 	ps_expect json '.stack' equals 'true'

@@ -1,0 +1,278 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack session start hook",
+  "ticket": "HONEY-246",
+  "spec": "examples/envstack-hook/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "A missing secret is named and nothing starts",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Run the hook as JSON without the secret",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; env -u DOCTOR_DB_PASSWORD -u ENVSTACK_SESSION_START envstack hook session-start --json --file examples/envstack-doctor/stack/envstack.yaml | jq -c '{state, stack, named: any(.problems[]; contains(\"not set: DOCTOR_DB_PASSWORD\"))}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "{\"state\":\"not_started\",\"stack\":\"doctor-demo\",\"named\":true}\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Run the hook as text without the secret",
+          "cli": {
+            "command": "env",
+            "args": [
+              "-u",
+              "DOCTOR_DB_PASSWORD",
+              "-u",
+              "ENVSTACK_SESSION_START",
+              "envstack",
+              "hook",
+              "session-start",
+              "--file",
+              "examples/envstack-doctor/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "doctor-demo isn't running: env vars failed the doctor's check."
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Fix: export them before envstack up"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "The hook can be turned off or kept to the checks",
+      "covers": [
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run the hook turned off",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "hook",
+              "session-start",
+              "--json",
+              "--file",
+              "examples/envstack-doctor/stack/envstack.yaml"
+            ],
+            "env": [
+              {
+                "name": "ENVSTACK_SESSION_START",
+                "value": "off"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "skipped",
+              "path": "$.state"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Run the hook for the checks only",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "hook",
+              "session-start",
+              "--json",
+              "--file",
+              "examples/envstack-doctor/stack/envstack.yaml"
+            ],
+            "env": [
+              {
+                "name": "ENVSTACK_SESSION_START",
+                "value": "doctor"
+              },
+              {
+                "name": "DOCTOR_DB_PASSWORD",
+                "value": "dev"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "checked",
+              "path": "$.state"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "doctor-demo",
+              "path": "$.doctor.stack"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "stack-file",
+              "path": "$.doctor.checks[0].id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A repo with no stack file gets a pointer, not an error",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Run the hook in an empty folder",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cd \"$d\" && env -u ENVSTACK_SESSION_START -u ENVSTACK_FILE envstack hook session-start --json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "no_stack",
+              "path": "$.state"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "value": "envstack init",
+              "path": "$.next[0]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "hook install adds the hook once and keeps the rest",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Install the hook twice in a repo with settings",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; d=$(mktemp -d) && mkdir \"$d/.claude\" && echo '{\"permissions\":{\"allow\":[\"Bash(ls)\"]}}' > \"$d/.claude/settings.json\" && envstack hook install --json --dir \"$d\" | jq -c '{added}' && jq -c '{allow: .permissions.allow, starts: (.hooks.SessionStart | length), runs: (.hooks.SessionStart[0].hooks[0].command | contains(\"envstack hook session-start\"))}' \"$d/.claude/settings.json\" && sum=$(md5sum < \"$d/.claude/settings.json\") && envstack hook install --json --dir \"$d\" | jq -c '{added}' && test \"$(md5sum < \"$d/.claude/settings.json\")\" = \"$sum\" && echo unchanged"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "{\"added\":true}\n{\"allow\":[\"Bash(ls)\"],\"starts\":1,\"runs\":true}\n{\"added\":false}\nunchanged\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "The plugin ships the hook",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Read the plugin's SessionStart hook",
+          "cli": {
+            "command": "jq",
+            "args": [
+              "-c",
+              "[.hooks.SessionStart[].hooks[] | {type, script: (.command | contains(\"hooks/session-start.sh\")), timeout: (.timeout >= 60)}]",
+              "agents/claude-code/hooks/hooks.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "[{\"type\":\"command\",\"script\":true,\"timeout\":true}]\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

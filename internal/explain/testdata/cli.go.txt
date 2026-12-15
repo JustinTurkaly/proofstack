@@ -1,0 +1,14 @@
+package main
+
+func dispatch(cmd string) {
+	switch cmd {
+	case "help", "-h":
+	case "add":
+	case "lend":
+	}
+	switch other := cmd; other {
+	case "ignored":
+	}
+}
+
+func other(cmd string) {}

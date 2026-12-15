@@ -88,6 +88,8 @@ func (a *app) dispatch(args []string) error {
 		return a.schema(args)
 	case "guide":
 		return a.guide(args)
+	case "explain":
+		return a.explain(args)
 	case "up":
 		return a.up(args)
 	case "down":
@@ -124,6 +126,8 @@ func (a *app) dispatch(args []string) error {
 		return a.conformance(args)
 	case "doctor":
 		return a.doctor(args)
+	case "hook":
+		return a.hook(args)
 	case "init":
 		return a.initCmd(args)
 	case "lint":
@@ -167,7 +171,9 @@ Works now:
   envstack up --driver auto|docker|native
                                      native runs the dependencies as local processes
                                      from their native: blocks; auto picks native when
-                                     no Docker daemon answers and every one has a block
+                                     no Docker daemon answers and every one has a block;
+                                     native: { recipe: postgres|redis|pulsar|wiremock }
+                                     runs a well-known server with no command of your own
   envstack up --dry-run              check the stack file and print what up would start
   envstack plan [--profile P | --requires FILE]
                                      the parts an environment needs, each with its mode and
@@ -227,11 +233,22 @@ Works now:
   envstack exec -- CMD               run CMD with the outputs as PROOFSTACK_VAR_* and the
                                      pinned tools first on PATH; exits with CMD's code
   envstack tools                     fetch the stack file's pinned tools and list them
-  envstack init [--dir D] [--force] [--dry-run]
+  envstack init [--dir D] [--force] [--dry-run] [--hook=false] [--evidence-style NAME]
                                      draft envstack.yaml from the repo's compose file,
                                      healthchecks, cmd/ folders, config and .env files (and a
                                      compose file when there is none); lists every guess and
-                                     what it couldn't settle; never overwrites without --force
+                                     what it couldn't settle; never overwrites without --force;
+                                     adds the session start hook to .claude/settings.json;
+                                     --evidence-style sets the look of Proofstack's evidence
+                                     pages in proofstack.config.json (asked at a terminal)
+  envstack hook session-start [--wait 2m] [--driver auto]
+                                     get a coding session's stack ready: the doctor's checks,
+                                     the instance kept when healthy or else started, and a
+                                     short summary; always exits 0; ENVSTACK_SESSION_START=off
+                                     turns it off, =doctor runs the checks only
+  envstack hook install [--dir D] [--dry-run]
+                                     add that hook to the repo's .claude/settings.json,
+                                     keeping the rest of the file
   envstack lint [--file F] [--strict]
                                      check the stack file: schema errors, unknown references,
                                      missing ready checks, dependencies with no healthcheck,
@@ -239,11 +256,10 @@ Works now:
                                      fix; exits 2 on errors (and on warnings with --strict)
   envstack mcp                       serve every command as an MCP tool over stdio, answering
                                      with the same JSON as --json
+  envstack explain [TOPIC]           everything envstack can do, by area, each with its
+                                     command; a topic such as data keeps only what matches
   envstack guide [--json]            the loop and its rules, in under 30 lines
   envstack help                      this list
-
-Coming, by milestone (docs/envstack/design.md):
-  M7  compose write|eject
 
 Every command takes --json: one JSON document on stdout, logs on stderr,
 errors as {"error":{"code","message","fix"}}.

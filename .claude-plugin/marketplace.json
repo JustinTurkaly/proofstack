@@ -5,7 +5,7 @@
     {
       "name": "proofstack",
       "source": "./agents/claude-code",
-      "description": "Scope, plan and verify skills that drive the proofstack loop: requirements, a test plan to review, then a run and its evidence; stack skills that start and seed the Envstack environment the plans run against."
+      "description": "Scope, plan and verify skills that drive the proofstack loop: requirements, a test plan to review, then a run and its evidence; stack skills that start and seed the Envstack environment the plans run against; and an explain skill that lists everything both can do."
     }
   ]
 }

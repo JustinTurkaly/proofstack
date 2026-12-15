@@ -21,6 +21,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/render"
 	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/core/style"
 	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 	"github.com/JustinTurkaly/proofstack/formats/test/junit"
@@ -209,6 +210,7 @@ func (a *app) pageModel(args []string) error {
 func (a *app) plan(args []string) error {
 	fs := newFlags("plan")
 	out := fs.String("o", "plan.html", "file to write")
+	styleFlag := fs.String("style", "", "page style for this run: a built-in name, a name in proofstack-styles/, or a .css file (default: the repo's proofstack.config.json)")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -217,11 +219,15 @@ func (a *app) plan(args []string) error {
 	if err != nil {
 		return err
 	}
+	st, err := pageStyle(dir, *styleFlag)
+	if err != nil {
+		return err
+	}
 	p, err := reviewPlan(dir)
 	if err != nil {
 		return err
 	}
-	html, err := planPage(dir, p, false)
+	html, err := planPage(dir, p, false, st)
 	if err != nil {
 		return err
 	}
@@ -273,6 +279,7 @@ func (a *app) run(args []string) error {
 	vars := fs.String("vars", "", "variables file (default: vars.env in the folder)")
 	commit := fs.String("commit", "", "commit under test, saved with the run")
 	htmlOut := fs.String("html", "", "also write the evidence page to this file")
+	styleFlag := fs.String("style", "", "page style for this run: a built-in name, a name in proofstack-styles/, or a .css file (default: the repo's proofstack.config.json)")
 	recordAs := fs.String("record", "", "film a walkthrough of the evidence page as gif, mp4 or png (screenshots)")
 	recordMB := fs.Int("record-max-mb", int(record.DefaultMaxBytes>>20), "largest recording to keep, in MB; a bigger one is made smaller or dropped")
 	stackFile := fs.String("stack", "", "the Envstack stack file for a plan with a requires block (default: envstack's own)")
@@ -297,6 +304,18 @@ func (a *app) run(args []string) error {
 	}
 	if *recordMB <= 0 {
 		return badInput("give --record-max-mb a whole number above 0", "--record-max-mb is %d", *recordMB)
+	}
+	styleDir := "."
+	if len(pos) > 0 {
+		styleDir = pos[0]
+	}
+	// The style matters only for the pages; a run that writes none
+	// doesn't read it.
+	var st *style.Style
+	if *htmlOut != "" || *recordAs != "" {
+		if st, err = pageStyle(styleDir, *styleFlag); err != nil {
+			return err
+		}
 	}
 	var res *folderRun
 	var dir string
@@ -401,7 +420,7 @@ func (a *app) run(args []string) error {
 	// that fails is part of the answer, not a second one.
 	var recErr *cliError
 	if *recordAs != "" {
-		if err := recordRun(context.Background(), dir, *htmlOut, res.shotsDir, res.secrets, *recordAs, int64(*recordMB)<<20, r, res.plan, gaps); err != nil {
+		if err := recordRun(context.Background(), dir, *htmlOut, res.shotsDir, res.secrets, *recordAs, int64(*recordMB)<<20, r, res.plan, gaps, st); err != nil {
 			recErr = asCLIError(err)
 		}
 	}
@@ -433,7 +452,7 @@ func (a *app) run(args []string) error {
 		doc["replay_notes"] = replayNotes
 	}
 	if *htmlOut != "" {
-		if err := writeEvidence(*htmlOut, r, res.plan, gaps, dir); err != nil {
+		if err := writeEvidence(*htmlOut, r, res.plan, gaps, dir, st); err != nil {
 			// The run itself is saved; keep its exit code and say what went wrong.
 			fmt.Fprintf(a.log, "proofstack: could not write the evidence page: %v\n", err)
 			*htmlOut = ""
@@ -499,7 +518,7 @@ func (a *app) run(args []string) error {
 
 // planPage renders the plan page, with the coverage gaps against the
 // folder's spec at the top when it has one.
-func planPage(dir string, p *hurl.Plan, live bool) ([]byte, error) {
+func planPage(dir string, p *hurl.Plan, live bool, st *style.Style) ([]byte, error) {
 	ir, err := readTestPlan(dir, "")
 	if err != nil {
 		return nil, err
@@ -516,16 +535,32 @@ func planPage(dir string, p *hurl.Plan, live bool) ([]byte, error) {
 		Title: p.Title, Ticket: p.Ticket, Status: p.Status,
 		Summary: plural(len(p.Scenarios), "scenario") + ", " + plural(p.Steps, "step"),
 	}
-	return render.PlanPage(meta, data, live)
+	page, err := render.PlanPage(meta, data, live)
+	if err != nil {
+		return nil, err
+	}
+	return style.Apply(page, st), nil
+}
+
+// pageStyle resolves the style for pages of the test folder dir: flag if
+// given, else the repo's proofstack.config.json, else $PROOFSTACK_STYLE.
+func pageStyle(dir, flag string) (*style.Style, error) {
+	st, err := style.Resolve(dir, flag)
+	var se *style.Error
+	if errors.As(err, &se) {
+		return nil, badInput(se.Fix, "%s", err.Error())
+	}
+	return st, err
 }
 
 // writeEvidence writes the evidence page. dir is the test folder that the
 // run's attachment paths are relative to.
-func writeEvidence(path string, r *run.Report, p *plan.Plan, gaps []string, dir string) error {
+func writeEvidence(path string, r *run.Report, p *plan.Plan, gaps []string, dir string, st *style.Style) error {
 	html, err := render.EvidencePage(r, p, gaps, dir)
 	if err != nil {
 		return err
 	}
+	html = style.Apply(html, st)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -539,6 +574,7 @@ func (a *app) evidence(args []string) error {
 	planDir := fs.String("plan", "", "test folder, so steps also show the request they sent")
 	usageFile := fs.String("usage", "", "a usage file from proofstack usage collect, shown on the page")
 	mutationFile := fs.String("mutation", "", "a file from proofstack mutate, shown on the page")
+	styleFlag := fs.String("style", "", "page style for this run: a built-in name, a name in proofstack-styles/, or a .css file (default: the repo's proofstack.config.json)")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -582,7 +618,11 @@ func (a *app) evidence(args []string) error {
 			dir = filepath.Dir(dir)
 		}
 	}
-	if err := writeEvidence(*out, &r, p, gaps, dir); err != nil {
+	st, err := pageStyle(dir, *styleFlag)
+	if err != nil {
+		return err
+	}
+	if err := writeEvidence(*out, &r, p, gaps, dir, st); err != nil {
 		return err
 	}
 	return a.result(map[string]any{"file": *out, "status": r.Status, "summary": r.Summary}, func(w io.Writer) {
@@ -612,6 +652,7 @@ func subjectOf(subject, name, path string) string {
 func (a *app) serve(args []string) error {
 	fs := newFlags("serve")
 	addr := fs.String("addr", "127.0.0.1:8088", "address to listen on")
+	styleFlag := fs.String("style", "", "page style: a built-in name, a name in proofstack-styles/, or a .css file (default: the repo's proofstack.config.json)")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -639,7 +680,13 @@ func (a *app) serve(args []string) error {
 			logger.Printf("warning: %s", h.Note)
 		}
 	}()
-	page := func(p *hurl.Plan) ([]byte, error) { return planPage(dir, p, true) }
+	page := func(p *hurl.Plan) ([]byte, error) {
+		st, err := pageStyle(dir, *styleFlag) // re-read so a style change shows on reload
+		if err != nil {
+			return nil, err
+		}
+		return planPage(dir, p, true, st)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {

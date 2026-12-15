@@ -291,7 +291,7 @@ func TestMCPToolsMatchCommands(t *testing.T) {
 			}
 		}
 	}
-	re := regexp.MustCompile(`(?m)^  ([a-z]+)\b(?: (read|write|show|collect|report|approve|check)\b)?`)
+	re := regexp.MustCompile(`(?m)^  ([a-z]+)\b(?: (read|write|show|collect|report|approve|check|list|use|eject|add)\b)?`)
 	for _, m := range re.FindAllStringSubmatch(usageText, -1) {
 		cmd := m[1]
 		if m[2] != "" {
@@ -332,8 +332,8 @@ func TestPluginSkills(t *testing.T) {
 			skills = append(skills, s)
 		}
 	}
-	if len(skills) != 5 {
-		t.Fatalf("want the scope, plan, verify, features and review skills, got %v", skills)
+	if len(skills) != 6 {
+		t.Fatalf("want the scope, plan, verify, features, review and explain skills, got %v", skills)
 	}
 	front := regexp.MustCompile(`(?s)\A---\nname: ([a-z-]+)\ndescription: ([^\n]+)\n(?:[a-z-]+: [^\n]+\n)*---\n`)
 	block := regexp.MustCompile("(?s)```sh\n(.*?)```")
@@ -350,13 +350,18 @@ func TestPluginSkills(t *testing.T) {
 			for _, line := range strings.Split(strings.TrimSpace(string(bl[1])), "\n") {
 				line = strings.TrimSpace(line)
 				fields := strings.Fields(line)
+				// The explain skill also runs envstack explain and envstack
+				// guide, which cmd/envstack tests.
+				if filepath.Base(filepath.Dir(s)) == "explain" && regexp.MustCompile(`^envstack (explain|guide)( [a-z]+)?( --json)?$`).MatchString(line) {
+					continue
+				}
 				if len(fields) < 2 || fields[0] != "proofstack" {
 					t.Errorf("%s runs something other than proofstack: %q", s, line)
 					continue
 				}
 				// Check the command and its flags exist: same command, --help.
 				cmd := []string{fields[1]}
-				if fields[1] == "spec" || fields[1] == "usage" || fields[1] == "lock" {
+				if fields[1] == "spec" || fields[1] == "usage" || fields[1] == "lock" || fields[1] == "style" {
 					cmd = []string{fields[1], fields[2]}
 				}
 				_, help, _ := call(append(append([]string{}, cmd...), "--help")...)

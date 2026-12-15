@@ -1,0 +1,12 @@
+# What the stack runs in Docker. The native driver runs the same parts as
+# local processes instead, from each dependency's recipe.
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: app, POSTGRES_DB: notes, POSTGRES_HOST_AUTH_METHOD: trust }
+    ports: ["5432"]
+  mocks:
+    image: wiremock/wiremock:3.9.1
+    command: [--root-dir, /home/wiremock]
+    volumes: [./mocks:/home/wiremock]
+    ports: ["8080"]

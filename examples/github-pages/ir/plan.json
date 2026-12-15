@@ -1,0 +1,335 @@
+{
+ "schema": "proofstack.plan/v1",
+ "title": "Each PR's pages on private GitHub Pages",
+ "ticket": "HONEY-243",
+ "spec": "examples/github-pages/spec.md",
+ "scenarios": [
+  {
+   "id": "SC-1",
+   "title": "The switch turns it on, and anything else leaves it off",
+   "covers": [
+    "REQ-1"
+   ],
+   "steps": [
+    {
+     "id": "SC-1.1",
+     "kind": "cli",
+     "name": "Try the switch's values",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "switch"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages switch: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-2",
+   "title": "A PR's pages land in their own folder",
+   "covers": [
+    "REQ-2",
+    "REQ-3"
+   ],
+   "steps": [
+    {
+     "id": "SC-2.1",
+     "kind": "cli",
+     "name": "Publish a PR to a repo with no Pages branch",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "first"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages first: ok"
+      }
+     ]
+    },
+    {
+     "id": "SC-2.2",
+     "kind": "cli",
+     "name": "Publish the PR again, then another",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "again"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages again: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-3",
+   "title": "Closed PRs lose their folders",
+   "covers": [
+    "REQ-4",
+    "REQ-5"
+   ],
+   "steps": [
+    {
+     "id": "SC-3.1",
+     "kind": "cli",
+     "name": "Close PRs and publish another",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "closed"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages closed: ok"
+      }
+     ]
+    },
+    {
+     "id": "SC-3.2",
+     "kind": "cli",
+     "name": "Publish more PRs than the keep limit",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "keep"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages keep: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-4",
+   "title": "Another site on the branch is left alone",
+   "covers": [
+    "REQ-6"
+   ],
+   "steps": [
+    {
+     "id": "SC-4.1",
+     "kind": "cli",
+     "name": "Publish into a branch with a docs site",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "existing"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages existing: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-5",
+   "title": "PRs publishing at once all keep their pages",
+   "covers": [
+    "REQ-7"
+   ],
+   "steps": [
+    {
+     "id": "SC-5.1",
+     "kind": "cli",
+     "name": "Publish two PRs at once",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "together"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages together: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-6",
+   "title": "Pages not turned on yet",
+   "covers": [
+    "REQ-8"
+   ],
+   "steps": [
+    {
+     "id": "SC-6.1",
+     "kind": "cli",
+     "name": "Publish when Pages isn't serving the branch",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "no-site"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages no-site: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-7",
+   "title": "One comment, updated",
+   "covers": [
+    "REQ-9"
+   ],
+   "steps": [
+    {
+     "id": "SC-7.1",
+     "kind": "cli",
+     "name": "Add the comment, then update it",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "comment"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages comment: ok"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC-8",
+   "title": "Bad input pushes nothing",
+   "covers": [
+    "REQ-10"
+   ],
+   "steps": [
+    {
+     "id": "SC-8.1",
+     "kind": "cli",
+     "name": "Give bad input",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "bad-input"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages bad-input: ok"
+      }
+     ]
+    },
+    {
+     "id": "SC-8.2",
+     "kind": "cli",
+     "name": "Publish when the open PRs can't be listed",
+     "cli": {
+      "command": "tools/github-pages/test.sh",
+      "args": [
+       "no-list"
+      ]
+     },
+     "expect": [
+      {
+       "subject": "exit_code",
+       "op": "equals",
+       "value": 0
+      },
+      {
+       "subject": "stdout",
+       "op": "contains",
+       "value": "github-pages no-list: ok"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

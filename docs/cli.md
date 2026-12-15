@@ -143,13 +143,14 @@ proofstack --json show SC-1.2 tests/e2e/campaign-sync
 proofstack --json run tests/e2e/campaign-sync      # → exit 0, all passed
 ```
 
-Three commands exist for agents in particular:
+Four commands exist for agents in particular:
 
+- `proofstack explain [TOPIC]` lists everything Proofstack can do, grouped by area (where things stand, specs, plans and tests, running and evidence, proof the tests are good, approvals, cost, sharing, formats, agents), each with a usage line and what it does. With `--json` each capability also names its MCP tool. A topic keeps only what matches the start of a word, such as `proofstack explain replay`, and exits 2 when nothing does. The list lives beside the commands in `cmd/proofstack/explain.go`, and a test fails when a command or MCP tool is missing from it. `envstack explain` does the same for Envstack.
 - `proofstack guide` prints the loop (scope, plan, verify, share) and its rules in under 30 lines. An agent reads it once per session.
 - `proofstack lint DIR` checks a test folder before review: ids that are missing or repeated, scenarios that cover no requirement or one the spec lacks, secret values in `proofstack.json` or `vars.env` and credential headers written into a test, and steps the chosen format can't run (`--to curl` checks another format too). Every finding comes with a fix, and errors exit 1.
 - `proofstack mcp` serves the CLI as MCP tools over stdio. Each tool takes the command's flags as arguments and answers with the same JSON as `--json`.
 
-The repo is also a Claude Code plugin marketplace. The plugin adds five skills, scope, plan, verify, features and review, which call only proofstack commands, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:
+The repo is also a Claude Code plugin marketplace. The plugin adds five skills, scope, plan, verify, features and review, which call only proofstack commands, an explain skill that runs `proofstack explain` and `envstack explain` and explains what both tools can do, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:
 
 ```sh
 /plugin marketplace add JustinTurkaly/proofstack
@@ -300,7 +301,30 @@ Once a person approves a spec and its plan, `proofstack lock approve --by NAME P
 - **flexible** (the default, for day-to-day work): an agent may add requirements and change specs and plans. `proofstack lock check` passes and lists each file added, changed or removed, and which requirements moved, for the PR comment.
 - **strict** (for production): `proofstack lock check` exits 1 while a PR adds, changes or removes an approved spec or plan and no person has approved the change (`--approved-by NAME`).
 
-`overrides` set another mode for the branch a PR merges into (`--branch`, a glob in the lock) or an environment (`--env`, default `$PROOFSTACK_ENV`), the last match winning, such as `{"branch": "release/*", "mode": "strict"}`. A file under `watch` (default `**/spec.md`, `**/*.feature`, `**/ir/plan.json`) that isn't approved counts as added. `--base REF` judges the PR by the lock as it is on the base branch, so a PR that re-approves its own changes still fails, and a change to the lock file itself, or its removal, is a change to approve. When the base branch has a lock file, `.github/workflows/lock.yml` runs on `pull_request_target`, so the workflow and the checker both come from the base branch and the PR's files are only read. It counts an approving review of the PR's latest commit by someone other than the PR's author, not withdrawn since; after approving, re-run the check. It posts the result as one PR comment. `examples/lock-modes` shows both modes on a made-up library's loan rules.
+`overrides` set another mode for the branch a PR merges into (`--branch`, a glob in the lock) or an environment (`--env`, default `$PROOFSTACK_ENV`), the last match winning, such as `{"branch": "release/*", "mode": "strict"}`. A file under `watch` (default `**/spec.md`, `**/*.feature`, `**/ir/plan.json`) that isn't approved counts as added. `--base REF` judges the PR by the lock as it is on the base branch, so a PR that re-approves its own changes still fails, and a change to the lock file itself, or its removal, is a change to approve. When the base branch has a lock file, `.github/workflows/lock.yml` checks each PR with a checker built from the base branch, and the PR's files are only read. It runs on `pull_request`, since `pull_request_target` runs never started in this repo, so a PR that edits the workflow itself can skip the check; that edit shows in its diff, and CODEOWNERS or a ruleset on the file closes the gap. It counts an approving review of the PR's latest commit by someone other than the PR's author, not withdrawn since; a submitted or dismissed review re-runs the check. It posts the result as one PR comment. `examples/lock-modes` shows both modes on a made-up library's loan rules.
+
+### Page styles
+
+Plan and evidence pages come in three built-in looks: `default` (the dark page), `light` (a light page that also prints cleanly) and `compact` (smaller type and spacing, more on a screen). [The same plan and run in each style](https://proofstack-ba2.pages.dev/styles/) is on the docs site.
+
+```sh
+proofstack style list                 # the styles this repo can use, and which one it uses
+proofstack style use light            # saves it in proofstack.config.json
+proofstack style eject light          # copies it to proofstack-styles/light.css to edit
+proofstack style add --name night --sha256 HEX --use https://example.com/night.css
+```
+
+Setup asks: `envstack init --evidence-style NAME` sets it with the stack file, and the plugin's onboarding skills ask which look the team wants. Change it later with `proofstack style use NAME`.
+
+**Where the choice lives.** `proofstack style use` writes `{"evidence_style": "light"}` to `proofstack.config.json` at the repo's root (found by walking up to that file or `.git`). Commit it: every page rendered under that repo, on a laptop, in CI or by the Pages publisher, takes the same style, so teammates and CI see the same pages. With nothing in the config, `PROOFSTACK_STYLE` sets a default for every repo on a machine or in an organization's CI (set it as an organization variable, the same way as the Pages defaults), and each repo's config overrides it. With neither, the page is the default page, byte for byte as before.
+
+**One page in another style.** `--style NAME` on `plan`, `run`, `evidence`, `serve` and `publish` renders that page, or that publish, in another style without changing the config. The order is `--style`, then the repo's config, then `PROOFSTACK_STYLE`, then the default. A value with a `/` or ending in `.css` is a `.css` file inside the repo, given relative to its root; an absolute path, a path that leaves the repo (symlinks included) or any other kind of file is refused, so a style setting can't pull another file into a page.
+
+**Your own style.** A style is a plain CSS file laid over the page after its own CSS. Every color on the pages is a variable (`--ps-page`, `--ps-text`, `--ps-ok`, `--ps-bad` and so on), so most styles only set variables in a `:root{}` block; any other rule overrides the page's own. `proofstack style eject` copies a built-in into `proofstack-styles/NAME.css`; ejecting `default` gives a file listing every variable with its default value. A file there replaces the built-in of the same name in that repo, and any other name there is a new style. Eject won't overwrite an edited file without `--force`.
+
+**Presets.** `proofstack style add --name NAME --sha256 HEX URL` downloads someone else's style once, over https (or from a local file), checks it against the SHA-256 its author gives, and writes it to `proofstack-styles/NAME.css`, recording the URL and checksum under `presets` in the config. A wrong checksum writes nothing. Commit the file: pages never fetch a style, so CI renders from the pinned copy and works offline.
+
+**What a style can't do.** A style can't load anything from elsewhere or break out of the page: `@import`, `url()` other than a `data:` URI, `image-set()`, `\` escapes outside quoted strings, `</` and HTML comments are refused, and so is a file over 256 KB. A style that doesn't exist, or a URL given as a style, stops the command with exit code 2 and a fix.
 
 ### Sharing the pages
 

@@ -1,0 +1,30 @@
+/* Proofstack built-in style: light.
+   A light, print-friendly look. To change it, run
+   proofstack style eject light, then edit proofstack-styles/light.css:
+   a file there replaces this one. Every color the pages use is a --ps-*
+   variable, so most changes are one line here. */
+:root{
+  --ps-page:#F6F8FA;--ps-text:#1F2328;--ps-text-2:#31363C;--ps-muted:#59636E;--ps-faint:#818B98;
+  --ps-window:#FFFFFF;--ps-bar:#F6F8FA;--ps-body:#FFFFFF;--ps-box:#FFFFFF;--ps-card:#FFFFFF;
+  --ps-hover:#F3F5F7;--ps-panel:#F6F8FA;--ps-pane:#FFFFFF;--ps-line:#D1D9E0;--ps-rule:#E1E6EB;
+  --ps-row-line:#E8ECF0;--ps-line-2:#C8D1DA;--ps-control-line:#C8D1DA;--ps-shadow:rgba(31,35,40,.10);
+  --ps-ok:#1A7F37;--ps-ok-bg:#DAFBE1;--ps-bad:#CF222E;--ps-bad-bg:#FFEBE9;--ps-bad-bg-2:#FFEBE9;
+  --ps-warn:#9A6700;--ps-warn-bg-2:#FFF8C5;--ps-flash:rgba(212,167,44,.30);
+  --ps-gaps-line:#E7C66B;--ps-gaps-bg:#FFF8E1;--ps-gaps-text:#6B4E00;
+  --ps-fails-line:#F5B5B0;--ps-fails-bg:#FFF5F4;--ps-fails-head:#A40E26;--ps-fails-link:#82071E;--ps-fails-text:#6E3B3B;
+  --ps-focus:#0969DA;--ps-accent:#0550AE;--ps-accent-bg:rgba(9,105,218,.10);
+  --ps-capture:#8250DF;--ps-capture-bg:#FBEFFF;--ps-json-string:#116329;--ps-json-number:#953800;
+  --ps-button:#1F883D;--ps-button-hover:#1A7F37;--ps-on-button:#FFFFFF;--ps-primary:#0969DA;--ps-primary-hover:#0860CA;
+  --ps-code-string:#0A3069;--ps-code-number:#0550AE;--ps-code-comment:#6E7781;--ps-code-func:#953800;
+  --ps-chip:#DDF4FF;--ps-ghost-line:#D1D9E0;--ps-ghost-hover:#F3F5F7;--ps-line-number:#8C959F;
+  --ps-plan-key:#0550AE;--ps-plan-string:#116329;--ps-plan-number:#953800;
+  --ps-plan-tag-bg:#DDF4FF;--ps-evidence-tag-bg:#FBEFFF;--ps-recording-tag-bg:#DAFBE1;--ps-recording:#1A7F37;
+}
+.win{box-shadow:0 1px 3px var(--ps-shadow)}
+@media print{
+  body{background:#fff;padding:0}
+  .win{box-shadow:none;border:0;max-width:none}
+  .bar,.chev,.qtool,.rpbtn{display:none}
+  details>summary{break-inside:avoid}
+  .card,.pane,.fails,.gaps{break-inside:avoid}
+}

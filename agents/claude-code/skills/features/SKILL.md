@@ -56,6 +56,14 @@ Plans are test folders or Plan IR files, relative to the folder that holds `feat
 
    It exits 1 while any feature names no requirement or plan, or its plans don't test its requirements. Report the uncovered features; don't invent coverage to make it pass.
 
+6. Ask which look the evidence pages should have: `default` (dark), `light` (also prints cleanly) or `compact`, or their own CSS file. `proofstack style list` shows them. Save the answer for the whole repo, and tell them to commit `proofstack.config.json` so CI and teammates get the same pages:
+
+   ```sh
+   proofstack style use light --json
+   ```
+
+   If they don't care, leave it; the default needs no file. They can change it later with the same command, or edit the look with `proofstack style eject`.
+
 ## When seed data can't support a journey
 
 If a feature's journey needs data the seed doesn't have (two advertisers for one user, an image on a campaign), let the journey fail and write why in that feature's Gotchas. Don't weaken the journey or its checks so it passes. Say in your report what seed data it needs.

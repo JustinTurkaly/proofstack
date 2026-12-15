@@ -1,21 +1,30 @@
-# Deploys a Proofstack site folder to Cloudflare Pages (free plan is enough).
+# Builds Proofstack's own site and publishes it. It needs no secrets.
 #
 # It runs by itself:
-#   - on every push to main, it publishes the run into the site and deploys it
-#     to production (https://PROJECT.pages.dev);
-#   - on every pull request, it deploys that PR's plan and evidence pages to a
-#     preview (https://pr-N.PROJECT.pages.dev) and posts the links on the PR,
-#     with GIFs of the evidence page and of the order form in a browser,
-#     updating the same comment on each push.
+#   - on every pull request, it publishes that PR's plan and evidence pages to
+#     the repo's GitHub Pages site, in pr-N/, with only the built-in token,
+#     and posts the links on the PR, with GIFs of the evidence page and of the
+#     order form in a browser, updating the same comment on each push. A
+#     closed or merged PR's folder is removed, and at most 20 PR folders stay
+#     (HONEY-243). Turn GitHub Pages on once: Settings > Pages > Deploy from
+#     a branch > gh-pages, / (root). Until then the comment says so.
+#   - on every push to main, it deploys the site to Cloudflare Pages
+#     production (https://PROJECT.pages.dev), but only when the two Cloudflare
+#     secrets below are set. Without them that run is skipped, with a note.
 # It can also be started by hand (Actions > Publish to Cloudflare > Run
-# workflow). A Cloudflare Pages site, previews included, is public unless you
-# put Cloudflare Access in front of it (free for up to 50 people).
+# workflow). A Cloudflare Pages site is public unless you put Cloudflare
+# Access in front of it (free for up to 50 people). A GitHub Pages site is
+# public too, except on GitHub Enterprise Cloud, where it can be private.
 #
-# Before the first run, add two repo secrets (Settings > Secrets and
-# variables > Actions):
+# Optional repo variable for PRs:
+#   PROOFSTACK_PR_PAGES    github-pages (default), cloudflare (a Cloudflare
+#                          preview at https://pr-N.PROJECT.pages.dev, which
+#                          needs the secrets), or off
+# Optional repo secrets (Settings > Secrets and variables > Actions), only
+# for Cloudflare:
 #   CLOUDFLARE_API_TOKEN   an API token with Account > Cloudflare Pages > Edit
 #   CLOUDFLARE_ACCOUNT_ID  your account id (shown on the dashboard's overview)
-# Optional repo variables:
+# Optional repo variables for Cloudflare:
 #   CLOUDFLARE_PROJECT     the Pages project name (default: proofstack); the
 #                          workflow creates the project if it doesn't exist
 #   PROOFSTACK_SITE_URL    the site's address (default: https://PROJECT.pages.dev);
@@ -34,7 +43,8 @@ on:
     branches: [main]
   pull_request:
     # ready_for_review deploys the preview when a draft PR is marked ready.
-    types: [opened, synchronize, reopened, ready_for_review]
+    # closed removes the PR's folder from GitHub Pages.
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   workflow_dispatch:
 
 permissions:
@@ -54,11 +64,58 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  where:
+    name: Pick where the pages go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    # PRs from forks and from Dependabot can't push or comment, so they get no
+    # pages. Draft PRs get none either, to save Actions minutes; the pages
+    # come when the PR is marked ready for review.
+    if: >-
+      github.event.action != 'closed' &&
+      (github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft))
+    outputs:
+      target: ${{ steps.pick.outputs.target }}
+    steps:
+      - name: Pick GitHub Pages, Cloudflare or nothing
+        id: pick
+        env:
+          # Only whether the secrets are set; their values stay out of this job.
+          HAS_CLOUDFLARE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          PR_PAGES: ${{ vars.PROOFSTACK_PR_PAGES || 'github-pages' }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            case $PR_PAGES in
+              github-pages | cloudflare | off) t=$PR_PAGES ;;
+              *) echo "::error::PROOFSTACK_PR_PAGES is \"$PR_PAGES\"; use github-pages, cloudflare or off."; exit 1 ;;
+            esac
+            if [ "$t" = cloudflare ] && [ "$HAS_CLOUDFLARE" != true ]; then
+              echo "::notice::PROOFSTACK_PR_PAGES is cloudflare but the Cloudflare secrets aren't set, so this PR's pages go to GitHub Pages."
+              t=github-pages
+            fi
+          elif [ "$HAS_CLOUDFLARE" = true ]; then
+            t=cloudflare
+          else
+            echo "::notice::The Cloudflare secrets aren't set, so the site isn't deployed to Cloudflare. PRs still publish to GitHub Pages."
+            t=none
+          fi
+          echo "target=$t" | tee -a "$GITHUB_OUTPUT"
+
   publish:
     name: Build and deploy
+    needs: where
+    if: needs.where.outputs.target != 'none' && needs.where.outputs.target != 'off'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: write # to push this PR's pages to the gh-pages branch
+      pages: read # to find the GitHub Pages address
+      pull-requests: write # for the comment with the links
+      actions: read # for the PR's Actions minutes in that comment
     env:
+      TARGET: ${{ needs.where.outputs.target }}
       HURL_VERSION: 8.0.1
       WRANGLER_VERSION: 4
       PROJECT: ${{ vars.CLOUDFLARE_PROJECT || 'proofstack' }}
@@ -66,27 +123,12 @@ jobs:
       BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
       # The commit the pages describe: a PR's head, not its test merge.
       COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-    # PRs from forks and from Dependabot get no secrets, so they have no
-    # preview. Draft PRs get none either, to save Actions minutes; the preview
-    # comes when the PR is marked ready for review.
-    if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft)
     steps:
-      - name: Check the Cloudflare secrets
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          missing=""
-          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
-          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
-          if [ -n "$missing" ]; then
-            echo "::error::Add these repo secrets first:$missing (see the top of this workflow)."
-            exit 1
-          fi
-
+      # The token can push here, so checkout doesn't keep it in .git/config;
+      # the GitHub Pages step brings its own.
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v6
         with:
           go-version: stable
@@ -242,7 +284,7 @@ jobs:
           # (HONEY-215), Pages project setup (HONEY-183), Linear links
           # (HONEY-185), shared setup blocks (HONEY-184); one publish each,
           # for the ticket's own pages
-          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes mutation-testing; do
+          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes mutation-testing evidence-styles github-pages; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
             proofstack --json publish --site _site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" | tee "out/published-$d.json"
@@ -268,12 +310,21 @@ jobs:
           # envstack doctor checking a new machine (HONEY-242)
           proofstack plan -o out/plan-envstack-doctor.html examples/envstack-doctor/curl
           proofstack run -o out/run-envstack-doctor.json --html out/evidence-envstack-doctor.html --commit "$COMMIT" examples/envstack-doctor/curl || code=$?
+          # envstack's session start hook for Claude Code (HONEY-246)
+          proofstack plan -o out/plan-envstack-hook.html examples/envstack-hook/curl
+          proofstack run -o out/run-envstack-hook.json --html out/evidence-envstack-hook.html --commit "$COMMIT" examples/envstack-hook/curl || code=$?
+          # envstack recipes and fetched binaries (HONEY-194)
+          proofstack plan -o out/plan-envstack-recipes.html examples/envstack-recipes/curl
+          proofstack run -o out/run-envstack-recipes.json --html out/evidence-envstack-recipes.html --commit "$COMMIT" examples/envstack-recipes/curl || code=$?
           # envstack running a stack without Docker (HONEY-193)
           proofstack plan -o out/plan-envstack-native.html examples/envstack-native/curl
           proofstack run -o out/run-envstack-native.json --html out/evidence-envstack-native.html --commit "$COMMIT" examples/envstack-native/curl || code=$?
           # envstack skills in the Claude Code plugin (HONEY-203)
           proofstack plan -o out/plan-envstack-skills.html examples/envstack-skills/curl
           proofstack run -o out/run-envstack-skills.json --html out/evidence-envstack-skills.html --commit "$COMMIT" examples/envstack-skills/curl || code=$?
+          # envstack onboarding skill (HONEY-220)
+          proofstack plan -o out/plan-envstack-onboard.html examples/envstack-onboard/curl
+          proofstack run -o out/run-envstack-onboard.json --html out/evidence-envstack-onboard.html --commit "$COMMIT" examples/envstack-onboard/curl || code=$?
           # envstack init, lint, guide, schema and mcp (HONEY-202)
           proofstack plan -o out/plan-envstack-init.html examples/envstack-init/curl
           proofstack run -o out/run-envstack-init.json --html out/evidence-envstack-init.html --commit "$COMMIT" examples/envstack-init/curl || code=$?
@@ -354,10 +405,13 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-envstack-cli.html out/evidence-envstack-cli.html | tee out/published-envstack-cli.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-compose.html out/evidence-envstack-compose.html | tee out/published-envstack-compose.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-doctor.html out/evidence-envstack-doctor.html | tee out/published-envstack-doctor.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-hook.html out/evidence-envstack-hook.html | tee out/published-envstack-hook.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-skills.html out/evidence-envstack-skills.html | tee out/published-envstack-skills.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-onboard.html out/evidence-envstack-onboard.html | tee out/published-envstack-onboard.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-init.html out/evidence-envstack-init.html | tee out/published-envstack-init.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-stackfile.html out/evidence-envstack-stackfile.html | tee out/published-envstack-stackfile.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-native.html out/evidence-envstack-native.html | tee out/published-envstack-native.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-recipes.html out/evidence-envstack-recipes.html | tee out/published-envstack-recipes.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-up.html out/evidence-envstack-up.html | tee out/published-envstack-up.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-exec.html out/evidence-envstack-exec.html | tee out/published-envstack-exec.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-health.html out/evidence-envstack-health.html | tee out/published-envstack-health.json
@@ -440,6 +494,19 @@ jobs:
           else
             echo "::warning::The tea shop did not start, so the HONEY-241 pages are not published."
           fi
+          # the built-in page styles side by side, at /styles/ (HONEY-245)
+          rm -rf _site/styles
+          # (the run is the one published with the small fixes above)
+          for s in default light compact; do
+            mkdir -p "_site/styles/$s"
+            proofstack plan --style "$s" -o "_site/styles/$s/plan.html" examples/evidence-styles/curl
+            proofstack evidence --style "$s" -o "_site/styles/$s/evidence.html" --plan examples/evidence-styles/curl out/run-evidence-styles.json
+          done
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Proofstack page styles</title>' \
+            '<h1>Page styles</h1><p>The same plan and run in each built-in style. Pick one with <code>proofstack style use NAME</code>.</p><ul>' \
+            '<li>default: <a href="default/plan.html">plan</a>, <a href="default/evidence.html">evidence</a></li>' \
+            '<li>light: <a href="light/plan.html">plan</a>, <a href="light/evidence.html">evidence</a></li>' \
+            '<li>compact: <a href="compact/plan.html">plan</a>, <a href="compact/evidence.html">evidence</a></li></ul>' > _site/styles/index.html
           # every spec format by every test format, at /formats/
           rm -rf _site/formats
           PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1
@@ -453,6 +520,7 @@ jobs:
           key: cloudflare-site-${{ github.run_id }}
 
       - name: Create the Pages project if it doesn't exist
+        if: env.TARGET == 'cloudflare'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -462,6 +530,7 @@ jobs:
 
       - name: Deploy
         id: deploy
+        if: env.TARGET == 'cloudflare'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -482,15 +551,37 @@ jobs:
           [ -n "$url" ] || { echo "::error::Couldn't find the site's address in wrangler's output."; exit 1; }
           echo "url=${url%/}" >> "$GITHUB_OUTPUT"
 
+      # This PR's pages go to pr-N/ on the gh-pages branch (HONEY-243). The
+      # comment is written below, with the Cloudflare one's layout.
+      - name: Publish to GitHub Pages
+        id: ghpages
+        if: env.TARGET == 'github-pages'
+        uses: ./actions/github-pages
+        with:
+          enabled: "on"
+          site: _site
+          post-comment: "false"
+
       - name: Write the links
         env:
-          SITE: ${{ steps.deploy.outputs.url }}
+          SITE: ${{ steps.deploy.outputs.url || steps.ghpages.outputs.url }}
           # The PR's own ticket, from its branch and title, gets the full report.
           NAMES: ${{ github.head_ref || github.ref_name }} ${{ github.event.pull_request.title }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
+          if [ -z "$SITE" ]; then
+            {
+              echo "<!-- proofstack-pages -->"
+              echo "### Proofstack"
+              echo
+              echo "This PR's pages are on the \`gh-pages\` branch, in \`pr-$PR/\`, but GitHub Pages isn't serving that branch yet."
+              echo "To open them here, set Settings > Pages > Build and deployment to **Deploy from a branch**, \`gh-pages\`, \`/ (root)\`."
+            } > out/links.md
+            cat out/links.md >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           pairs=()
           for f in out/published.json out/published-*.json; do
             name=${f#out/published}
@@ -517,11 +608,11 @@ jobs:
           cat out/links.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Add the links to the PR's Linear tickets
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && (steps.deploy.outputs.url || steps.ghpages.outputs.url) != ''
         env:
           # Optional: without it, this step says so and goes on (HONEY-185).
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
-          SITE: ${{ steps.deploy.outputs.url }}
+          SITE: ${{ steps.deploy.outputs.url || steps.ghpages.outputs.url }}
           PR: ${{ github.event.pull_request.number }}
           NAMES: ${{ github.head_ref || github.ref_name }} ${{ github.event.pull_request.title }}
         run: |
@@ -552,3 +643,25 @@ jobs:
         run: |
           echo "The run exited with code ${{ steps.site.outputs.code }}; its evidence page is published."
           exit 1
+
+  # A closed or merged PR's pages come off GitHub Pages (HONEY-243).
+  prune:
+    name: Remove a closed PR's pages
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]' && vars.PROOFSTACK_PR_PAGES != 'off'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # to push to the gh-pages branch
+      pull-requests: read # to keep the folders of PRs still open
+    steps:
+      # The base branch: a closed PR's own branch may be gone.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+      - uses: ./actions/github-pages
+        with:
+          enabled: "on"
+          closed: "true"

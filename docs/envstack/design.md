@@ -28,8 +28,7 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
 
 ### Non-goals (for v0.x)
 
-- Fetched server binaries and recipes for running without Docker. The native driver itself shipped (HONEY-193): a `native:` block on a dependency says how to run it as a local process, and `--driver auto` uses it when no Docker daemon answers.
-- Our own way to run databases and brokers. Compose and the official images already do that well; Envstack doesn't wrap them in recipes of its own.
+- Our own builds of databases and brokers. Without Docker, the native driver (HONEY-193) runs each dependency from its `native:` block, and recipes (HONEY-194) run Postgres, Redis, Pulsar and WireMock from the system or from their official releases, fetched once and checked against pinned checksums. Envstack doesn't patch or repackage any of them.
 - Checking what a test wrote. That is Proofstack's job, after the test; Envstack starts the environment, seeds it and hands over the connection details.
 - Production or shared deployments, Kubernetes, Helm or Terraform.
 - Load testing, chaos testing and race scenarios. Those can come later on top of a stack Envstack started.
@@ -448,6 +447,7 @@ Built for agents first, with the same rules as Proofstack: `--json` on every com
 | `envstack init` | Draft an `envstack.yaml` from the compose file, config files, `cmd/` folders and `.env` files; with no compose file, also a compose file of official images with healthchecks. It never replaces a stack file without `--force`, and `--dry-run` writes nothing. With `--json` it returns what it found, guessed and couldn't settle, each with the file and line that suggested it, and lints what it wrote. |
 | `envstack compose write` / `compose eject` | Write `compose.envstack.yaml` from the stack file; or hand it over to the repo and switch to the layered mode. |
 | `envstack lint` / `envstack schema [stack\|report]` / `envstack guide` | Check the stack file, print the stack file's or the report's JSON Schema (`schema/envstack/`), print a short how-to for agents. |
+| `envstack explain [TOPIC]` | List everything Envstack can do, by area, each with its command and MCP tool; the same list `proofstack explain` gives for Proofstack. |
 | `envstack version` | The version, commit and schema versions (`envstack.stack/v1`, `envstack.report/v1`). |
 | `envstack mcp` | Serve the commands as MCP tools. |
 
@@ -715,7 +715,7 @@ One Go module and one release: GoReleaser builds both binaries for macOS and Lin
 | M6 | Proofstack integration | Vars, including connection details for every store; pinned tools and `exec`; `ensure` for plans that declare `requires`; the `seed` step in Proofstack; `environment` in evidence; Ad Tracer's E2E job runs on Envstack. |
 | M7 | Generated compose file | Presets, the generated mode, `compose write` and `compose eject`, `init` for a repo with no compose file; the kitchen-sink stack passes in both modes. |
 | M8 | Skills and v0.1.0 | `init`, `guide`, `lint`, `mcp`, the four skills tried end to end, Ad Tracer and a repo with no compose file onboarded from nothing by `stack-onboard`, release pipeline. |
-| Done | Run without Docker | The native driver (HONEY-193): each dependency's `native:` block runs it as a local process, with data and logs under `.envstack/INSTANCE/`. Recipes and fetched binaries are HONEY-194. |
+| Done | Run without Docker | The native driver (HONEY-193): each dependency's `native:` block runs it as a local process, with data and logs under `.envstack/INSTANCE/`. Recipes and fetched binaries (HONEY-194): `recipe: postgres`, `redis`, `pulsar` or `wiremock` is a whole native block. Pulsar and WireMock come from their official releases into the shared cache (`ENVSTACK_CACHE`, or a mirror folder in `ENVSTACK_FETCH_MIRROR`), checked against checksums pinned in envstack; Postgres and Redis publish no binaries, so they come from the system with an install hint when missing. Go services rebuild only when their source changes. |
 | Later | Store plugins | A JSON-over-stdin protocol for stores Envstack doesn't ship, with the same conformance suite. |
 
 ## What changed in this pass

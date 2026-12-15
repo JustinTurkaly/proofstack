@@ -1,0 +1,20 @@
+/* Proofstack built-in style: compact.
+   The default colors with less padding and smaller type, so a long run fits
+   on fewer screens. To change it, run proofstack style eject compact, then
+   edit proofstack-styles/compact.css: a file there replaces this one. */
+body{font-size:12px;line-height:1.35;padding:12px}
+.win{max-width:1400px;border-radius:8px;box-shadow:none}
+.bar{height:32px}
+.head{padding:12px 18px;gap:16px}
+.head h1{font-size:16px}
+.stat b{font-size:16px}
+.body{padding:12px 18px 18px;gap:12px}
+.gaps,.walk,.env,.fails{padding:10px 12px}
+.sch{margin-bottom:6px}.sch h2{font-size:13px}
+summary{padding:6px 12px;min-height:30px;gap:10px}
+.what b{font-size:12.5px}
+.mark{width:18px;height:18px;font-size:11px}
+.panel{gap:10px;padding:10px 12px 12px 40px}
+.pane h3{height:28px;padding:0 10px}
+.checks{padding:6px 10px;gap:6px}
+td{padding:5px 8px}
