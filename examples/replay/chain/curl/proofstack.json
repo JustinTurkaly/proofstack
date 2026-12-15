@@ -1,0 +1,15 @@
+{
+  "title": "Follow a request through the services it reaches",
+  "ticket": "HONEY-241",
+  "spec": "examples/replay/chain/spec.md",
+  "vars": [
+    {
+      "name": "orders_dlv",
+      "value": "127.0.0.1:2346"
+    },
+    {
+      "name": "kitchen_dlv",
+      "value": "127.0.0.1:2347"
+    }
+  ]
+}

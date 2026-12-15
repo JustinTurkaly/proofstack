@@ -238,6 +238,26 @@
             "stops": {
               "type": "integer",
               "minimum": 0
+            },
+            "chain": {
+              "description": "Every hop of the same request across the replayed services, in time order, linked by trace ID (run --replay with more than one service, or --replay-entry). The step's own hop is in it.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "service": {"type": "string"},
+                  "file": {"type": "string"},
+                  "seq": {"type": "integer", "minimum": 1},
+                  "kind": {"type": "string", "enum": ["http", "message"]},
+                  "label": {"type": "string"},
+                  "stops": {"type": "integer", "minimum": 0}
+                },
+                "required": ["service", "file", "seq", "kind", "label", "stops"],
+                "additionalProperties": false
+              }
+            },
+            "trace_id": {
+              "type": "string"
             }
           },
           "required": [

@@ -46,6 +46,9 @@ type Options struct {
 	MaxDuration time.Duration
 	MaxRequests int
 	SkipPaths   []string
+	// Entry, when set, is a pattern of the module's function names that
+	// also start a recording, such as a Pulsar consumer's handler.
+	Entry string
 	// Mask hides the run's secret values wherever they show up.
 	Mask *run.Masker
 	// Log gets one line per problem that doesn't stop the run.
@@ -103,8 +106,17 @@ type Recorder struct {
 	c      *dlv.Client
 	render Renderer
 
-	entry   dlv.Breakpoint
-	modBPs  []dlv.Breakpoint
+	entry dlv.Breakpoint
+	// hasHTTP is false for a service with --replay-entry that serves no
+	// HTTP: then only its entries start a recording.
+	hasHTTP bool
+	// full is set once --replay-max-requests is reached: nothing more is
+	// recorded, so every entry stays off.
+	full   bool
+	modBPs []dlv.Breakpoint
+	// entries are the module breakpoints that start a message recording,
+	// by breakpoint ID.
+	entries map[int]bool
 	stop    atomic.Bool
 	done    chan struct{}
 	mu      sync.Mutex
@@ -114,6 +126,10 @@ type Recorder struct {
 	// the halt and close that end a run make calls fail.
 	errAfterStop bool
 }
+
+// ErrEntry is returned by Start when --replay-entry isn't a pattern or
+// matches no function of the module.
+var ErrEntry = errors.New("bad --replay-entry")
 
 // Start connects to Delve, sets the breakpoints and lets the service run.
 // Call Stop when the run is over.
@@ -125,13 +141,20 @@ func Start(opts Options) (*Recorder, error) {
 	if opts.Module == "" {
 		return nil, errors.New("give the service's Go module path with --replay-module")
 	}
+	var entryRE *regexp.Regexp
+	if opts.Entry != "" {
+		var err error
+		if entryRE, err = regexp.Compile(opts.Entry); err != nil {
+			return nil, fmt.Errorf("%w: %q is not a pattern: %v", ErrEntry, opts.Entry, err)
+		}
+	}
 	c, err := dlv.Dial(opts.Addr, 5*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("could not reach Delve at %s: %w", opts.Addr, err)
 	}
-	r := &Recorder{opts: opts, c: c, render: Renderer{Mask: opts.Mask}, done: make(chan struct{}),
+	r := &Recorder{opts: opts, c: c, render: Renderer{Mask: opts.Mask}, done: make(chan struct{}), entries: map[int]bool{},
 		out: &Replay{Schema: Schema, Service: opts.Service, Module: opts.Module, Requests: []Request{}}}
-	if err := r.setup(); err != nil {
+	if err := r.setup(entryRE); err != nil {
 		r.release()
 		return nil, err
 	}
@@ -139,7 +162,7 @@ func Start(opts Options) (*Recorder, error) {
 	return r, nil
 }
 
-func (r *Recorder) setup() error {
+func (r *Recorder) setup(entryRE *regexp.Regexp) error {
 	st, err := r.c.State()
 	if err != nil {
 		return fmt.Errorf("no answer from Delve: %w", err)
@@ -163,10 +186,12 @@ func (r *Recorder) setup() error {
 		}
 	}
 	entry, err := r.c.CreateBreakpoint(dlv.Breakpoint{Name: namePrefix + "entry", FunctionName: entryFunc})
-	if err != nil {
+	switch {
+	case err == nil:
+		r.entry, r.hasHTTP = *entry, true
+	case entryRE == nil:
 		return fmt.Errorf("could not break on %s (is this a net/http server?): %w", entryFunc, err)
 	}
-	r.entry = *entry
 	funcs, err := r.c.ListFunctions("^(" + regexp.QuoteMeta(r.opts.Module) + `/|main\.)`)
 	if err != nil {
 		return err
@@ -175,14 +200,21 @@ func (r *Recorder) setup() error {
 		if skipFunc(f) {
 			continue
 		}
-		bp, err := r.c.CreateBreakpoint(dlv.Breakpoint{Name: fmt.Sprintf("%sf%d", namePrefix, i), FunctionName: f, Disabled: true})
+		isEntry := entryRE != nil && (entryRE.MatchString(f) || entryRE.MatchString(strings.TrimPrefix(f, r.opts.Module+"/")))
+		bp, err := r.c.CreateBreakpoint(dlv.Breakpoint{Name: fmt.Sprintf("%sf%d", namePrefix, i), FunctionName: f, Disabled: !isEntry})
 		if err != nil {
 			continue // no code for it in this build
 		}
 		r.modBPs = append(r.modBPs, *bp)
+		if isEntry {
+			r.entries[bp.ID] = true
+		}
 	}
 	if len(r.modBPs) == 0 {
 		return fmt.Errorf("found no functions of module %s in the service; check --replay-module and that it was built with -gcflags=all=\"-N -l\"", r.opts.Module)
+	}
+	if entryRE != nil && len(r.entries) == 0 {
+		return fmt.Errorf("%w: no function of module %s matches %q", ErrEntry, r.opts.Module, r.opts.Entry)
 	}
 	return nil
 }
@@ -212,28 +244,91 @@ func (r *Recorder) loop() {
 			return
 		}
 		th := st.CurrentThread
-		if th == nil || th.Breakpoint == nil || th.Breakpoint.ID != r.entry.ID {
+		if th == nil || th.Breakpoint == nil {
 			continue
 		}
-		r.request(th.GoroutineID)
+		switch {
+		case r.hasHTTP && th.Breakpoint.ID == r.entry.ID:
+			r.request(th.GoroutineID, nil)
+		case r.entries[th.Breakpoint.ID]:
+			r.request(th.GoroutineID, th)
+		}
 	}
 }
 
-// request follows one request on goroutine g from ServeHTTP to its return.
-func (r *Recorder) request(g int64) {
+// Fields a consumer's message is read for, tried on each argument. Only the
+// topic and the traceparent property are ever read.
+var (
+	topicFields = []string{"topic", "Topic"}
+	traceFields = []string{`properties["traceparent"]`, `Properties["traceparent"]`, `properties["Traceparent"]`, `Header["Traceparent"][0]`}
+)
+
+// startedTrace is the trace a handler started itself, when the request came
+// with none: the first value of a variable named traceparent that is one.
+func startedTrace(stops []Stop) string {
+	for _, s := range stops {
+		for _, v := range s.Vars {
+			if strings.EqualFold(v.Name, "traceparent") {
+				if id := TraceID(strings.Trim(v.Value, `"`)); id != "" {
+					return id
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// TraceID is the trace ID of a W3C traceparent ("00-TRACE-SPAN-FLAGS"), or
+// "" when it isn't one.
+func TraceID(traceparent string) string {
+	p := strings.Split(strings.TrimSpace(traceparent), "-")
+	// Version 00 has exactly four parts; a later version may add more.
+	// ff is never valid, and neither is an all-zero trace or span ID.
+	if len(p) < 4 || !lowerHex(p[0], 2) || p[0] == "ff" || (p[0] == "00" && len(p) != 4) ||
+		!lowerHex(p[1], 32) || strings.Trim(p[1], "0") == "" ||
+		!lowerHex(p[2], 16) || strings.Trim(p[2], "0") == "" || !lowerHex(p[3], 2) {
+		return ""
+	}
+	return p[1]
+}
+
+// lowerHex says s is n lowercase hex digits.
+func lowerHex(s string, n int) bool {
+	if len(s) != n {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// request follows one request on goroutine g from ServeHTTP to its return,
+// or, when at is the thread stopped at a consumer function (--replay-entry),
+// one message from that function's first line to its return.
+func (r *Recorder) request(g int64, at *dlv.Thread) {
 	scope := dlv.Scope{GoroutineID: g}
 	field := func(expr string) string {
 		v, err := r.c.Eval(scope, expr, loadConfig)
-		if err != nil || v.Unreadable != "" {
+		if err != nil || v.Unreadable != "" || v.Kind != dlv.KindString {
 			return ""
 		}
 		return v.Value
 	}
-	method, path := field("req.Method"), field("req.URL.Path")
-	for _, p := range r.opts.SkipPaths {
-		if path == p {
-			return
+	var method, path, kind, entry, topic, trace string
+	if at == nil {
+		method, path = field("req.Method"), field("req.URL.Path")
+		for _, p := range r.opts.SkipPaths {
+			if path == p {
+				return
+			}
 		}
+		trace = TraceID(field(`req.Header["Traceparent"][0]`))
+	} else {
+		kind, entry = KindMessage, strings.TrimPrefix(at.FuncName(), r.opts.Module+"/")
+		topic, trace = r.message(scope, at.FuncName())
 	}
 	// A path can carry a secret (/orders/{{token}}). A masked segment still
 	// matches the plan's {{var}} segment, so mask it before it is kept.
@@ -243,11 +338,20 @@ func (r *Recorder) request(g int64) {
 	r.mu.Unlock()
 	if n >= r.opts.MaxRequests {
 		r.out.Note = fmt.Sprintf("stopped recording after %d requests", r.opts.MaxRequests)
-		_ = r.c.AmendBreakpoint(withState(r.entry, true, ""))
+		r.full = true
+		r.setHTTP(true)
+		for _, bp := range r.modBPs {
+			if r.entries[bp.ID] {
+				_ = r.c.AmendBreakpoint(withState(bp, true, ""))
+			}
+		}
 		return
 	}
-	req := Request{Seq: n + 1, Method: method, Path: path, StartedAt: time.Now().UTC(), Stops: []Stop{},
-		StepHeader: field(`req.Header["Proofstack-Step"][0]`)}
+	req := Request{Seq: n + 1, Kind: kind, Entry: entry, Topic: MaskText(r.opts.Mask, topic), TraceID: trace,
+		Method: method, Path: path, StartedAt: time.Now().UTC(), Stops: []Stop{}}
+	if at == nil {
+		req.StepHeader = field(`req.Header["Proofstack-Step"][0]`)
+	}
 	frames, err := r.c.Stacktrace(g, 64)
 	if err != nil {
 		return
@@ -258,7 +362,14 @@ func (r *Recorder) request(g int64) {
 
 	start := time.Now()
 	deadline := start.Add(r.opts.MaxDuration)
-	st, err := r.c.StepOut()
+	var st *dlv.State
+	if at == nil {
+		st, err = r.c.StepOut()
+	} else {
+		// Already on the consumer function's first line: keep it and step.
+		r.addStop(&req, g, at, 0)
+		st, err = r.c.Step()
+	}
 	for err == nil && !r.stop.Load() {
 		if st.Exited {
 			req.Note = "the service exited during this request"
@@ -307,16 +418,63 @@ func (r *Recorder) request(g int64) {
 		_ = r.c.CancelNext()
 	}
 	req.DurationMs = time.Since(start).Milliseconds()
+	if req.TraceID == "" {
+		req.TraceID = startedTrace(req.Stops)
+	}
 	normalizeDepth(req.Stops)
 	r.mu.Lock()
 	r.out.Requests = append(r.out.Requests, req)
 	r.mu.Unlock()
 }
 
+// message reads the topic and the traceparent property of the message a
+// consumer function was handed, trying each argument but the receiver.
+// Pulsar's Go client keeps them in its message's topic and properties.
+func (r *Recorder) message(scope dlv.Scope, fn string) (topic, trace string) {
+	args, err := r.c.Args(scope, dlv.LoadConfig{MaxVariableRecurse: 0, MaxStringLen: 1})
+	if err != nil {
+		return "", ""
+	}
+	method := !strings.Contains(fn, ".func") && (strings.Contains(fn, ").") || strings.Count(shortFunc(fn), ".") >= 2)
+	str := func(expr string) string {
+		v, err := r.c.Eval(scope, expr, loadConfig)
+		if err != nil || v.Unreadable != "" || v.Kind != dlv.KindString {
+			return ""
+		}
+		return v.Value
+	}
+	for i, a := range args {
+		if (method && i == 0) || strings.HasPrefix(a.Name, "~") || a.Name == "" {
+			continue
+		}
+		if trace == "" {
+			if a.Name == "traceparent" {
+				trace = TraceID(str(a.Name))
+			}
+			for _, f := range traceFields {
+				if trace == "" {
+					trace = TraceID(str(a.Name + "." + f))
+				}
+			}
+		}
+		if topic == "" {
+			if a.Name == "topic" {
+				topic = str(a.Name)
+			}
+			for _, f := range topicFields {
+				if topic == "" {
+					topic = str(a.Name + "." + f)
+				}
+			}
+		}
+	}
+	return topic, trace
+}
+
 // arm follows goroutine g: module breakpoints on for g only, entry off.
 func (r *Recorder) arm(g int64) {
 	cond := fmt.Sprintf("runtime.curg.goid == %d", g)
-	_ = r.c.AmendBreakpoint(withState(r.entry, true, ""))
+	r.setHTTP(true)
 	for _, bp := range r.modBPs {
 		if err := r.c.AmendBreakpoint(withState(bp, false, cond)); err != nil {
 			fmt.Fprintf(r.opts.Log, "replay: could not arm %s: %v\n", bp.FunctionName, err)
@@ -324,12 +482,20 @@ func (r *Recorder) arm(g int64) {
 	}
 }
 
-// disarm goes back to waiting: module breakpoints off, entry on.
+// disarm goes back to waiting: module breakpoints off but the consumer
+// entries, which wait for the next message, and the HTTP entry on.
 func (r *Recorder) disarm() {
 	for _, bp := range r.modBPs {
-		_ = r.c.AmendBreakpoint(withState(bp, true, ""))
+		_ = r.c.AmendBreakpoint(withState(bp, r.full || !r.entries[bp.ID], ""))
 	}
-	_ = r.c.AmendBreakpoint(withState(r.entry, false, ""))
+	r.setHTTP(r.full)
+}
+
+// setHTTP turns the HTTP entry off (disabled) or on, when there is one.
+func (r *Recorder) setHTTP(disabled bool) {
+	if r.hasHTTP {
+		_ = r.c.AmendBreakpoint(withState(r.entry, disabled, ""))
+	}
 }
 
 func withState(bp dlv.Breakpoint, disabled bool, cond string) dlv.Breakpoint {
