@@ -52,7 +52,8 @@ type ModelUse struct {
 }
 
 // Session is one agent session's work on the branch. A session that
-// switched branches counts only the part spent on this one.
+// switched branches counts only the stretches spent on this one: Seconds
+// adds the gaps between its lines that were both on the branch.
 type Session struct {
 	ID      string     `json:"id"`
 	Started time.Time  `json:"started"`
@@ -143,7 +144,22 @@ func TicketOf(branch string) string {
 type sessAcc struct {
 	s      Session
 	models map[string]*ModelUse
-	seen   map[string]bool
+}
+
+// mark is one log line's time and whether it was on the branch, used to
+// count only the stretches of a session spent on the branch.
+type mark struct {
+	at time.Time
+	on bool
+}
+
+// collector holds what the walk has read so far. seen spans every log,
+// because resuming a session copies its earlier messages into a new file.
+type collector struct {
+	o        Options
+	sessions map[string]*sessAcc
+	marks    map[string][]mark
+	seen     map[string]bool
 }
 
 // Collect reads every .jsonl log under o.Logs and totals the lines on
@@ -160,7 +176,7 @@ func Collect(o Options) (*Record, error) {
 	if r.CollectedAt.IsZero() {
 		r.CollectedAt = time.Now().UTC()
 	}
-	sessions := map[string]*sessAcc{}
+	c := &collector{o: o, sessions: map[string]*sessAcc{}, marks: map[string][]mark{}, seen: map[string]bool{}}
 	info, err := os.Stat(o.Logs)
 	if err != nil || !info.IsDir() {
 		r.Unknown = append(r.Unknown, fmt.Sprintf("model usage: no agent session logs at %s", o.Logs))
@@ -174,11 +190,12 @@ func Collect(o Options) (*Record, error) {
 		if d.IsDir() || !strings.HasSuffix(path, ".jsonl") {
 			return nil
 		}
-		return readLog(path, o, sessions)
+		return c.readLog(path)
 	})
 	if err != nil {
 		return nil, err
 	}
+	sessions := c.sessions
 	ids := make([]string, 0, len(sessions))
 	for id := range sessions {
 		ids = append(ids, id)
@@ -190,18 +207,23 @@ func Collect(o Options) (*Record, error) {
 			a.s.Models = append(a.s.Models, *m)
 		}
 		sortModels(a.s.Models)
-		a.s.Seconds = int64(a.s.Ended.Sub(a.s.Started).Seconds())
+		a.s.Seconds = onBranchSeconds(c.marks[id])
 		r.Sessions = append(r.Sessions, a.s)
 	}
 	sort.SliceStable(r.Sessions, func(i, j int) bool { return r.Sessions[i].Started.Before(r.Sessions[j].Started) })
 	if len(r.Sessions) == 0 {
-		r.Unknown = append(r.Unknown, fmt.Sprintf("model usage: no agent session logs for branch %s under %s", o.Branch, o.Logs))
+		where := ""
+		if len(o.Cwd) > 0 {
+			where = " from " + strings.Join(o.Cwd, ", ")
+		}
+		r.Unknown = append(r.Unknown, fmt.Sprintf("model usage: no agent session logs for branch %s%s under %s", o.Branch, where, o.Logs))
 	}
 	r.finish()
 	return r, nil
 }
 
-func readLog(path string, o Options, sessions map[string]*sessAcc) error {
+func (c *collector) readLog(path string) error {
+	o := c.o
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
@@ -211,20 +233,22 @@ func readLog(path string, o Options, sessions map[string]*sessAcc) error {
 	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
 	for sc.Scan() {
 		var l logLine
-		if json.Unmarshal(sc.Bytes(), &l) != nil || l.GitBranch != o.Branch || l.Timestamp.IsZero() {
-			continue
-		}
-		if len(o.Cwd) > 0 && !under(l.Cwd, o.Cwd) {
+		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Timestamp.IsZero() || l.GitBranch == "" {
 			continue
 		}
 		id := l.SessionID
 		if id == "" {
 			id = strings.TrimSuffix(filepath.Base(path), ".jsonl")
 		}
-		a := sessions[id]
+		on := l.GitBranch == o.Branch && (len(o.Cwd) == 0 || under(l.Cwd, o.Cwd))
+		c.marks[id] = append(c.marks[id], mark{at: l.Timestamp, on: on})
+		if !on {
+			continue
+		}
+		a := c.sessions[id]
 		if a == nil {
-			a = &sessAcc{s: Session{ID: id, Started: l.Timestamp, Ended: l.Timestamp, Measured: true}, models: map[string]*ModelUse{}, seen: map[string]bool{}}
-			sessions[id] = a
+			a = &sessAcc{s: Session{ID: id, Started: l.Timestamp, Ended: l.Timestamp, Measured: true}, models: map[string]*ModelUse{}}
+			c.sessions[id] = a
 		}
 		if l.Timestamp.Before(a.s.Started) {
 			a.s.Started = l.Timestamp
@@ -244,10 +268,10 @@ func readLog(path string, o Options, sessions map[string]*sessAcc) error {
 			key = l.UUID
 		}
 		if key != "" {
-			if a.seen[key] {
+			if c.seen[key] {
 				continue
 			}
-			a.seen[key] = true
+			c.seen[key] = true
 		}
 		a.s.Calls++
 		mu := a.models[m.Model]
@@ -263,6 +287,20 @@ func readLog(path string, o Options, sessions map[string]*sessAcc) error {
 		mu.Tokens.add(Tokens{Input: m.Usage.Input, Output: m.Usage.Output, CacheRead: m.Usage.CacheRead, CacheWrite: m.Usage.CacheWrite})
 	}
 	return nil
+}
+
+// onBranchSeconds adds up the gaps between a session's lines where both
+// lines were on the branch, so time spent on another branch, or in another
+// repo, isn't counted here as well.
+func onBranchSeconds(ms []mark) int64 {
+	sort.SliceStable(ms, func(i, j int) bool { return ms[i].at.Before(ms[j].at) })
+	var secs int64
+	for i := 1; i < len(ms); i++ {
+		if ms[i-1].on && ms[i].on {
+			secs += int64(ms[i].at.Sub(ms[i-1].at).Seconds())
+		}
+	}
+	return secs
 }
 
 func under(dir string, roots []string) bool {

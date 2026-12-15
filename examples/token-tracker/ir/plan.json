@@ -63,7 +63,7 @@
               "subject": "json",
               "op": "equals",
               "path": "$.usage.seconds",
-              "value": 2400
+              "value": 1800
             },
             {
               "subject": "json",
@@ -125,12 +125,12 @@
         {
           "id": "SC-1.2",
           "kind": "cli",
-          "name": "Without the folders, the other repo's session on the same branch name counts too",
+          "name": "With --cwd any, the other repo's session on the same branch name counts too",
           "cli": {
             "command": "sh",
             "args": [
               "-c",
-              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --branch claude/honey-901-price-rounding"
+              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --cwd any --branch claude/honey-901-price-rounding"
             ]
           },
           "expect": [
@@ -149,7 +149,7 @@
               "subject": "json",
               "op": "equals",
               "path": "$.usage.seconds",
-              "value": 2460
+              "value": 1860
             },
             {
               "subject": "json",
@@ -178,7 +178,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --branch claude/honey-902-tax-label"
+              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --cwd any --branch claude/honey-902-tax-label"
             ]
           },
           "expect": [
@@ -226,7 +226,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --branch claude/honey-903-no-logs"
+              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --cwd any --branch claude/honey-903-no-logs"
             ]
           },
           "expect": [
@@ -269,7 +269,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "proofstack usage collect --logs examples/token-tracker/fixtures/logs --branch claude/honey-903-no-logs -o -"
+              "proofstack usage collect --logs examples/token-tracker/fixtures/logs --cwd any --branch claude/honey-903-no-logs -o -"
             ]
           },
           "expect": [
@@ -374,6 +374,18 @@
               "op": "equals",
               "path": "$.groups[1].key",
               "value": "HONEY-902"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].ci_partial",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[1].tokens_partial",
+              "value": true
             },
             {
               "subject": "json",
@@ -521,7 +533,7 @@
             {
               "subject": "stdout",
               "op": "contains",
-              "value": "2, 40m of session time"
+              "value": "2, 30m of session time"
             },
             {
               "subject": "stdout",

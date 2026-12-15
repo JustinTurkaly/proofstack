@@ -66,3 +66,59 @@ func TestTotalsKeepsTheNewestRecordPerBranch(t *testing.T) {
 		t.Fatal("want an error for an unknown grouping")
 	}
 }
+
+func line(sess, branch, at, msg string) string {
+	s := `{"type":"assistant","sessionId":"` + sess + `","gitBranch":"` + branch + `","cwd":"/r","timestamp":"` + at + `"`
+	if msg != "" {
+		s += `,"message":{"id":"` + msg + `","model":"m","usage":{"input_tokens":100,"output_tokens":10}}`
+	}
+	return s + "}"
+}
+
+func TestResumedSessionCountsCopiedMessagesOnce(t *testing.T) {
+	dir := t.TempDir()
+	writeLog(t, dir, "s1.jsonl", line("s1", "feat/x-1", "2026-01-02T09:00:00Z", "a"))
+	writeLog(t, dir, "s2.jsonl", line("s2", "feat/x-1", "2026-01-02T09:00:00Z", "a"), line("s2", "feat/x-1", "2026-01-02T09:05:00Z", "b"))
+	r, err := Collect(Options{Logs: dir, Branch: "feat/x-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Tokens == nil || r.Tokens.Total() != 220 || len(r.Models) != 1 || r.Models[0].Calls != 2 {
+		t.Fatalf("want 2 calls, 220 tokens; got %+v %+v", r.Models, r.Tokens)
+	}
+}
+
+func TestSessionTimeCountsOnlyThisBranch(t *testing.T) {
+	dir := t.TempDir()
+	writeLog(t, dir, "s.jsonl",
+		line("s", "feat/x-1", "2026-01-02T09:00:00Z", ""),
+		line("s", "feat/x-1", "2026-01-02T09:10:00Z", ""),
+		line("s", "feat/y-2", "2026-01-02T12:00:00Z", ""),
+		line("s", "feat/y-2", "2026-01-02T17:00:00Z", ""),
+		line("s", "feat/x-1", "2026-01-02T17:05:00Z", ""),
+		line("s", "feat/x-1", "2026-01-02T17:10:00Z", ""))
+	x, _ := Collect(Options{Logs: dir, Branch: "feat/x-1"})
+	y, _ := Collect(Options{Logs: dir, Branch: "feat/y-2"})
+	if x.Seconds != 15*60 || y.Seconds != 5*3600 {
+		t.Fatalf("want 15m and 5h, got %ds and %ds", x.Seconds, y.Seconds)
+	}
+	other, _ := Collect(Options{Logs: dir, Branch: "feat/x-1", Cwd: []string{"/elsewhere"}})
+	if len(other.Sessions) != 0 {
+		t.Fatalf("cwd filter kept %+v", other.Sessions)
+	}
+}
+
+func TestReportMarksPartialTotals(t *testing.T) {
+	dir := t.TempDir()
+	writeLog(t, dir, "s.jsonl", line("s", "feat/x-1", "2026-01-02T09:00:00Z", "a"),
+		`{"type":"assistant","sessionId":"s","gitBranch":"feat/x-1","timestamp":"2026-01-02T09:01:00Z","message":{"id":"c","model":"m"}}`)
+	r, _ := Collect(Options{Logs: dir, Branch: "feat/x-1"})
+	rep, err := Totals([]*Record{r}, ByTicket, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := rep.Total
+	if !g.TokensPartial || !g.CIPartial || len(g.Unknown) != 2 {
+		t.Fatalf("got %+v", g)
+	}
+}

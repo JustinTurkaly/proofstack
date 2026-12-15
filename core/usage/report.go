@@ -28,7 +28,11 @@ type Group struct {
 	// CI minutes and cost belong to a PR, not a day, so a day has none.
 	CIMinutes *int     `json:"ci_minutes,omitempty"`
 	CICost    *float64 `json:"ci_cost,omitempty"`
-	Unknown   []string `json:"unknown,omitempty"`
+	// TokensPartial and CIPartial mark totals that leave out what couldn't
+	// be measured; Unknown names it.
+	TokensPartial bool     `json:"tokens_partial,omitempty"`
+	CIPartial     bool     `json:"ci_partial,omitempty"`
+	Unknown       []string `json:"unknown,omitempty"`
 }
 
 // Report totals records by one key.
@@ -78,7 +82,11 @@ type groupAcc struct {
 	prs      map[string]bool
 }
 
-func (a *groupAcc) addSession(s Session) {
+func (a *groupAcc) addSession(r *Record, s Session) {
+	if !s.Measured {
+		a.g.TokensPartial = true
+		a.addUnknown(fmt.Sprintf("tokens for some model calls on %s (session %s)", r.Label(), s.ID))
+	}
 	a.g.Sessions++
 	a.g.Calls += s.Calls
 	a.g.Seconds += s.Seconds
@@ -128,6 +136,7 @@ func (a *groupAcc) addRecord(r *Record, withCI bool) {
 		a.ciMin += r.CI.Minutes
 		a.ciCost += r.CI.Cost
 	} else {
+		a.g.CIPartial = true
 		a.addUnknown("CI minutes for " + r.Label())
 	}
 	if len(r.Sessions) == 0 {
@@ -185,13 +194,13 @@ func Totals(rs []*Record, by string, loc *time.Location) (*Report, error) {
 	for _, r := range rs {
 		total.addRecord(r, by != ByDay)
 		for _, s := range r.Sessions {
-			total.addSession(s)
+			total.addSession(r, s)
 		}
 		if by == ByDay {
 			for _, s := range r.Sessions {
 				a := get(s.Started.In(loc).Format("2006-01-02"))
 				a.addRecord(r, false)
-				a.addSession(s)
+				a.addSession(r, s)
 			}
 			continue
 		}
@@ -213,7 +222,7 @@ func Totals(rs []*Record, by string, loc *time.Location) (*Report, error) {
 		a := get(k)
 		a.addRecord(r, true)
 		for _, s := range r.Sessions {
-			a.addSession(s)
+			a.addSession(r, s)
 		}
 	}
 	sort.Strings(order)

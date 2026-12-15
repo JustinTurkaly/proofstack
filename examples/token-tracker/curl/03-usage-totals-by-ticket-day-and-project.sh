@@ -8,7 +8,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-3.1 Report the three PRs by ticket
-# plan: {"id":"SC-3.1","kind":"cli","name":"Report the three PRs by ticket","cli":{"command":"sh","args":["-c","d=$(mktemp -d) && sh examples/token-tracker/fixtures/collect.sh $d && proofstack --json usage report --by ticket $d"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.groups[0].key","op":"equals","value":"HONEY-901"},{"subject":"json","path":"$.groups[0].sessions","op":"equals","value":3},{"subject":"json","path":"$.groups[0].prs","op":"equals","value":["#41","claude/honey-901-rounding-docs"]},{"subject":"json","path":"$.groups[0].tokens","op":"equals","value":{"input":43,"output":630,"cache_read":4100,"cache_write":600}},{"subject":"json","path":"$.groups[0].ci_minutes","op":"equals","value":14},{"subject":"json","path":"$.groups[0].unknown","op":"equals","value":["CI minutes for claude/honey-901-rounding-docs"]},{"subject":"json","path":"$.groups[1].key","op":"equals","value":"HONEY-902"},{"subject":"json","path":"$.total.sessions","op":"equals","value":4}]}
+# plan: {"id":"SC-3.1","kind":"cli","name":"Report the three PRs by ticket","cli":{"command":"sh","args":["-c","d=$(mktemp -d) && sh examples/token-tracker/fixtures/collect.sh $d && proofstack --json usage report --by ticket $d"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.groups[0].key","op":"equals","value":"HONEY-901"},{"subject":"json","path":"$.groups[0].sessions","op":"equals","value":3},{"subject":"json","path":"$.groups[0].prs","op":"equals","value":["#41","claude/honey-901-rounding-docs"]},{"subject":"json","path":"$.groups[0].tokens","op":"equals","value":{"input":43,"output":630,"cache_read":4100,"cache_write":600}},{"subject":"json","path":"$.groups[0].ci_minutes","op":"equals","value":14},{"subject":"json","path":"$.groups[0].unknown","op":"equals","value":["CI minutes for claude/honey-901-rounding-docs"]},{"subject":"json","path":"$.groups[1].key","op":"equals","value":"HONEY-902"},{"subject":"json","path":"$.groups[0].ci_partial","op":"equals","value":true},{"subject":"json","path":"$.groups[1].tokens_partial","op":"equals","value":true},{"subject":"json","path":"$.total.sessions","op":"equals","value":4}]}
 step_1() {
 	ps_cli 'sh' \
 		--arg '-c' \
@@ -22,6 +22,8 @@ step_1() {
 	ps_expect json '.groups[0].ci_minutes' equals '14'
 	ps_expect json '.groups[0].unknown' equals '["CI minutes for claude/honey-901-rounding-docs"]'
 	ps_expect json '.groups[1].key' equals '"HONEY-902"'
+	ps_expect json '.groups[0].ci_partial' equals 'true'
+	ps_expect json '.groups[1].tokens_partial' equals 'true'
 	ps_expect json '.total.sessions' equals '4'
 }
 

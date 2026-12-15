@@ -52,11 +52,22 @@ func gitOut(dir string, args ...string) string {
 	return strings.TrimSpace(string(b))
 }
 
+// worktrees lists the folders of this repo's checkouts.
+func worktrees() []string {
+	var out []string
+	for _, l := range strings.Split(gitOut(".", "worktree", "list", "--porcelain"), "\n") {
+		if p, ok := strings.CutPrefix(l, "worktree "); ok {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (a *app) usageCollect(args []string) error {
 	fs := newFlags("usage collect")
 	logs := fs.String("logs", "", "folder of agent session logs (default $PROOFSTACK_AGENT_LOGS, else ~/.claude/projects)")
 	branch := fs.String("branch", "", "the PR's branch (default: the current git branch)")
-	cwd := fs.String("cwd", "", "keep only log lines from these folders or below, comma separated")
+	cwd := fs.String("cwd", "", "keep only log lines from these folders or below, comma separated (default: this repo's worktrees; any keeps every folder)")
 	project := fs.String("project", "", "project name (default: the git repo's folder name)")
 	pr := fs.Int("pr", 0, "the PR's number")
 	ticket := fs.String("ticket", "", "the ticket (default: the first KEY-123 in the branch name)")
@@ -95,9 +106,17 @@ func (a *app) usageCollect(args []string) error {
 		}
 	}
 	var roots []string
-	for _, c := range strings.Split(*cwd, ",") {
-		if c = strings.TrimSpace(c); c != "" {
-			roots = append(roots, c)
+	switch strings.TrimSpace(*cwd) {
+	case "any":
+	case "":
+		// Another repo can use the same branch name, so by default keep only
+		// this repo's folders: its main checkout and every worktree.
+		roots = worktrees()
+	default:
+		for _, c := range strings.Split(*cwd, ",") {
+			if c = strings.TrimSpace(c); c != "" {
+				roots = append(roots, c)
+			}
 		}
 	}
 	var ci *usage.CI
@@ -235,28 +254,38 @@ func (a *app) usageReport(args []string) error {
 	})
 }
 
-func tokensText(t *usage.Tokens) string {
-	if t == nil {
+func tokensText(g usage.Group) string {
+	if g.Tokens == nil {
 		return "unknown"
 	}
-	return usage.Count(t.Total())
+	if g.TokensPartial {
+		return usage.Count(g.Tokens.Total()) + " (measured only)"
+	}
+	return usage.Count(g.Tokens.Total())
 }
 
 func ciText(g usage.Group) string {
 	if g.CIMinutes == nil {
 		return "unknown"
 	}
-	return fmt.Sprintf("%d min, $%.2f", *g.CIMinutes, *g.CICost)
+	s := fmt.Sprintf("%d min, $%.2f", *g.CIMinutes, *g.CICost)
+	if g.CIPartial {
+		s += " (measured only)"
+	}
+	return s
 }
 
 func printReport(w io.Writer, rep *usage.Report) {
 	rows := append(append([]usage.Group{}, rep.Groups...), rep.Total)
 	for _, g := range rows {
-		fmt.Fprintf(w, "%-24s %3d sessions  %8s  %5d calls  %14s tokens", g.Key, g.Sessions, usage.Duration(g.Seconds), g.Calls, tokensText(g.Tokens))
+		fmt.Fprintf(w, "%-24s %3d sessions  %8s  %5d calls  %14s tokens", g.Key, g.Sessions, usage.Duration(g.Seconds), g.Calls, tokensText(g))
 		if rep.By != usage.ByDay {
 			fmt.Fprintf(w, "  CI %s", ciText(g))
 		}
 		fmt.Fprintln(w)
+	}
+	for _, u := range rep.Total.Unknown {
+		fmt.Fprintf(w, "not measured: %s\n", u)
 	}
 }
 
@@ -275,11 +304,17 @@ func reportMarkdown(rep *usage.Report) string {
 		if i == len(rows)-1 {
 			key = "**total**"
 		}
-		fmt.Fprintf(&b, "| %s | %d | %s | %d | %s |", key, g.Sessions, usage.Duration(g.Seconds), g.Calls, tokensText(g.Tokens))
+		fmt.Fprintf(&b, "| %s | %d | %s | %d | %s |", key, g.Sessions, usage.Duration(g.Seconds), g.Calls, tokensText(g))
 		if rep.By != usage.ByDay {
 			fmt.Fprintf(&b, " %s |", ciText(g))
 		}
 		b.WriteString("\n")
+	}
+	if len(rep.Total.Unknown) > 0 {
+		b.WriteString("\nNot measured:\n\n")
+		for _, u := range rep.Total.Unknown {
+			fmt.Fprintf(&b, "- %s\n", u)
+		}
 	}
 	return b.String()
 }
