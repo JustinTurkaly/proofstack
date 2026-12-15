@@ -20,6 +20,7 @@
 //	proofstack usage collect|report                     what a PR cost to build: model usage and CI minutes
 //	proofstack lock check [--base REF]                  what a PR changed in approved specs and plans
 //	proofstack mutate --src FILE DIR                    change the code on purpose and see which requirements' tests notice
+//	proofstack explain [TOPIC]                          everything it can do, by area
 //	proofstack guide                                    a short how-to for agents
 //	proofstack mcp                                      serve the commands as MCP tools over stdio
 //
@@ -53,7 +54,8 @@ func main() {
 
 const usageText = `usage: proofstack COMMAND [--json] [flags] [args]
 
-New here? proofstack guide prints the whole loop in a few lines.
+New here? proofstack guide prints the whole loop in a few lines, and
+proofstack explain lists everything it can do, by area.
 
 Where things stand:
   status [DIR]                          where the loop stands and the next command to run
@@ -121,6 +123,8 @@ Sharing:
                                         with stable links and an index page per ticket
 
 For agents:
+  explain [TOPIC]                       everything proofstack can do, by area, each with its command;
+                                        a topic such as replay keeps only what matches
   guide                                 a short how-to for the whole loop
   mcp                                   serve these commands as MCP tools over stdio (same answers as --json)
 
@@ -198,6 +202,8 @@ func (a *app) dispatch(args []string) error {
 		return a.formats(args)
 	case "guide":
 		return a.guide(args)
+	case "explain":
+		return a.explain(args)
 	case "mcp":
 		return a.mcp(args)
 	case "lint":

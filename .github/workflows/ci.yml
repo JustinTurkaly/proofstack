@@ -349,6 +349,21 @@ jobs:
           proofstack validate out/run-envstack-recipes.json
           test "$(jq -r .status out/run-envstack-recipes.json)" = passed
           proofstack plan -o out/plan-envstack-recipes.html "$d/curl"
+
+      - name: Explain lists everything both tools can do, tested by Proofstack (HONEY-244)
+        run: |
+          d=examples/explain
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/explain "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/explain
+          proofstack run -o out/run-explain.json --html out/evidence-explain.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-explain.json
+          test "$(jq -r .status out/run-explain.json)" = passed
+          proofstack plan -o out/plan-explain.html "$d/curl"
+
       - name: Envstack runs a stack without Docker, tested by Proofstack (HONEY-193)
         run: |
           d=examples/envstack-native

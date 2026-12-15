@@ -56,6 +56,8 @@ var (
 // mcpTools lists every command. mcp itself is left out: it keeps running.
 var mcpTools = []mcpTool{
 	{Name: "guide", Command: []string{"guide"}, About: "The loop (up, check, fix, exec, down) and its rules in a few lines. Read it first."},
+	{Name: "explain", Command: []string{"explain"}, About: "Everything envstack can do, by area, each with the command that does it and its MCP tool.",
+		Params: []mcpParam{{Name: "topic", Type: "string", About: "keep only what matches, such as data or native"}}},
 	{Name: "help", Command: []string{"help"}, About: "Every command and its flags."},
 	{Name: "version", Command: []string{"version"}, About: "This build's version, commit and schema versions."},
 	{Name: "schema", Command: []string{"schema"}, About: "Print a JSON Schema: the stack file's, the health report's or a factory or dataset file's.",
