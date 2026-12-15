@@ -284,6 +284,14 @@ It exits 1 while any finding is kept, which blocks the merge, 0 when none is, an
 `proofstack usage collect` reads the agent's own session logs for a branch (Claude Code's JSON Lines transcripts under `~/.claude/projects`, or `--logs DIR`) and records each model it ran, the token counts the model API returned (input, output, cache read, cache write) and the session time, totalled over every session and review pass on that branch. A reply counts once, even when it is written over several log lines or copied into a resumed session, and a session's time counts only its stretches on the branch. Lines from other branches are left out, and so are lines from folders outside this repo's checkouts and worktrees; `--cwd` names other folders instead, and `--cwd any` keeps every folder. `--ci FILE` adds the PR's billable minutes from `scripts/actions-cost --pr N --json`. Nothing is estimated: a count the logs don't hold is listed under `unknown`. It writes `usage/BRANCH.json`; commit it with the PR. `--markdown FILE` writes the lines for the PR description's `## Agent usage` section.
 
 `proofstack run --usage FILE` and `proofstack evidence --usage FILE` put that file in the run and show it on the evidence page beside the CI minutes. `proofstack usage report --by pr|ticket|day|project [--tz ZONE] usage/` totals the files, so you can compare cost before and after a change. `examples/token-tracker` checks all of it against made-up logs.
+### Approved specs and plans
+
+Once a person approves a spec and its plan, `proofstack lock approve --by NAME PATH...` fingerprints the files in `proofstack.lock.json` at the repo's root, with each requirement's fingerprint, who approved them and when. The lock's `mode` says how far an agent may change them:
+
+- **flexible** (the default, for day-to-day work): an agent may add requirements and change specs and plans. `proofstack lock check` passes and lists each file added, changed or removed, and which requirements moved, for the PR comment.
+- **strict** (for production): `proofstack lock check` exits 1 while a PR adds, changes or removes an approved spec or plan and no person has approved the change (`--approved-by NAME`).
+
+`overrides` set another mode for a branch glob or an environment (`--env`, default `$PROOFSTACK_ENV`), the last match winning, such as `{"branch": "release/*", "mode": "strict"}`. A file under `watch` (default `**/spec.md`, `**/*.feature`, `**/ir/plan.json`) that isn't approved counts as added. `--base REF` reads the lock as it is on the base branch, so a PR that re-approves its own changes still fails. When the repo has a lock file, `.github/workflows/lock.yml` runs the check on each PR and each review, takes the latest approving review by someone other than the PR's author as the approval, and posts the result as one PR comment. `examples/lock-modes` shows both modes on a made-up library's loan rules.
 
 ### Sharing the pages
 
