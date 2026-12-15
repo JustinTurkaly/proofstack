@@ -581,7 +581,7 @@ jobs:
 
       - name: Upload the kitchen-sink stack's report and log tails
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kitchen-debug
           path: out/kitchen-debug
@@ -887,7 +887,7 @@ jobs:
 
       - name: Upload evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: evidence-campaign-sync
           path: out/
@@ -1173,7 +1173,7 @@ jobs:
 
       - name: Upload evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: evidence-order-form
           path: out/
@@ -1345,7 +1345,7 @@ jobs:
           test "$(jq -r .status out/run-envstack-release.json)" = passed
       - name: Keep the release plan's run and evidence page
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: envstack-release-evidence
           path: |
@@ -1353,7 +1353,7 @@ jobs:
             out/evidence-envstack-release.html
           if-no-files-found: ignore
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-dry-run
           path: |
