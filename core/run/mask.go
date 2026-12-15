@@ -18,7 +18,7 @@ var (
 	reSecretName = regexp.MustCompile(`(?i)(token|secret|passw(or)?d|api[_-]?key|auth|credential|session|cookie|private[_-]?key)`)
 	reBearer     = regexp.MustCompile(`(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{6,}`)
 	// A password in a URL's userinfo, as in postgres://app:pw@db/app.
-	reURLPass    = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://[^\s/?#@:"'\\]*:)[^\s/?#@"'\\]+@`)
+	reURLPass    = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://[^\s/?#@:"'\\]*:)(?:[^\s/?#"'\\]|\\.)+@`)
 	reSecretJSON = regexp.MustCompile(`(?i)("[^"]*(?:token|secret|passw(?:or)?d|api[_-]?key|authorization|credential|private[_-]?key)[^"]*"\s*:\s*)"(?:[^"\\]|\\.)*"`)
 )
 

@@ -571,11 +571,37 @@ jobs:
           proofstack plan -o out/plan-envstack-seed.html "$d/curl"
           if grep -rq notes-pw-212 out/; then echo 'database password leaked'; exit 1; fi
 
+      # The Run IR and evidence page record the environment: the same small
+      # plan on two datasets, then once with the database stopped mid-run.
+      - name: Evidence records the environment a run used, tested by Proofstack (HONEY-213)
+        run: |
+          d=examples/envstack-evidence
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-evidence "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-evidence
+          for f in two five breaks; do
+            proofstack emit --to curl -o "/tmp/envstack-evidence-$f-emit" "$d/fixtures/$f.json"
+            diff -ru --exclude=.proofstack "$d/fixtures/$f" "/tmp/envstack-evidence-$f-emit"
+          done
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-envstack-evidence.json --html out/evidence-envstack-evidence.html --commit "$GITHUB_SHA" "$d/curl" || {
+            # Show what each run recorded, to see why.
+            for f in two five breaks; do jq -c '.environment' "/tmp/envstack-evidence-$f.json" || true; done
+            exit 1
+          }
+          proofstack validate out/run-envstack-evidence.json
+          for f in two five breaks; do proofstack validate "/tmp/envstack-evidence-$f.json"; done
+          test "$(jq -r .status out/run-envstack-evidence.json)" = passed
+          proofstack plan -o out/plan-envstack-evidence.html "$d/curl"
+          if grep -rq notes-pw-212 out/ /tmp/envstack-evidence-*.json; then echo 'database password leaked'; exit 1; fi
+
       - name: Take the notes stack down
         if: always()
         run: |
           envstack down --file examples/envstack-ensure/stack/envstack.yaml || true
           envstack down --file examples/envstack-ensure/stack/broken.yaml --instance broken || true
+          envstack down --file examples/envstack-ensure/stack/envstack.yaml --instance evidence || true
 
       # The Hurl installed above is moved aside, so the plan runs on a
       # machine with no Hurl and exec has to bring the pinned one.

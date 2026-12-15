@@ -31,6 +31,9 @@ type Report struct {
 	Scenarios  []Scenario `json:"scenarios"`
 	// Recordings are walkthroughs of the run, kept beside it (run --record).
 	Recordings []Recording `json:"recordings,omitempty"`
+	// Environment is what the scenarios ran against, when Envstack
+	// brought it up: one block for each environment the plan needed.
+	Environment []Environment `json:"environment,omitempty"`
 }
 
 // Kinds of recording.
@@ -172,4 +175,59 @@ type Attachment struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
 	Type string `json:"type,omitempty"`
+}
+
+// Environment is what one group of a run's scenarios ran against, when
+// Envstack brought it up for the plan.
+type Environment struct {
+	Scenarios []string `json:"scenarios"`
+	Stack     string   `json:"stack,omitempty"`
+	Instance  string   `json:"instance"`
+	// Source is the plan's requires block or the profile that chose the
+	// parts and their modes.
+	Source string `json:"source,omitempty"`
+	// Started says Envstack started or restarted the instance for this
+	// run, and Why says why (or why not).
+	Started bool      `json:"started"`
+	Why     string    `json:"why,omitempty"`
+	Parts   []EnvPart `json:"parts,omitempty"`
+	Commit  string    `json:"commit,omitempty"`
+	Dirty   bool      `json:"dirty,omitempty"`
+	Data    *EnvData  `json:"data,omitempty"`
+	Healthy bool      `json:"healthy"`
+	// Health is Envstack's health report from the start of the run.
+	Health json.RawMessage `json:"health,omitempty"`
+	// Changes are the parts and surfaces whose health was different when
+	// it was checked again after the scenarios ran.
+	Changes []HealthChange `json:"changes,omitempty"`
+}
+
+// EnvPart is one part of the stack: a dependency or a service, how it
+// ran (real, mock or stub) and, for a container, its exact image.
+type EnvPart struct {
+	Name    string `json:"name"`
+	Kind    string `json:"kind,omitempty"`
+	Mode    string `json:"mode"`
+	Reason  string `json:"reason,omitempty"`
+	Image   string `json:"image,omitempty"`
+	ImageID string `json:"image_id,omitempty"`
+}
+
+// EnvData is the data a run's stores held at its start.
+type EnvData struct {
+	// Action is what Envstack did to the stores: loaded, reset or none.
+	Action  string  `json:"action"`
+	Dataset string  `json:"dataset,omitempty"`
+	Seed    *uint64 `json:"seed,omitempty"`
+	// Hash is a hash of every factory and dataset file the stack has.
+	Hash string `json:"hash,omitempty"`
+}
+
+// HealthChange is one part or surface whose health changed during a run.
+type HealthChange struct {
+	Part string `json:"part"`
+	From string `json:"from"`
+	To   string `json:"to"`
+	// At is when the change was seen: the check after the scenarios ran.
+	At time.Time `json:"at"`
 }

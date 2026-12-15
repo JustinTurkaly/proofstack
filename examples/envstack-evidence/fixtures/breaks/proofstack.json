@@ -1,0 +1,16 @@
+{
+  "title": "The database stops during the run",
+  "ticket": "HONEY-213",
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  }
+}

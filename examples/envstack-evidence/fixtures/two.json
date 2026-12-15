@@ -1,0 +1,47 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Count the notes on dataset two",
+  "ticket": "HONEY-213",
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "two"
+  },
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "E-1",
+      "title": "Count the notes on dataset two",
+      "steps": [
+        {
+          "id": "E-1.1",
+          "kind": "http",
+          "name": "Count the notes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/notes"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.count",
+              "value": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

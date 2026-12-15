@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
@@ -26,7 +27,34 @@ type ensured struct {
 	Vars        map[string]string `json:"vars"`
 	Unhealthy   []string          `json:"unhealthy,omitempty"`
 	Report      json.RawMessage   `json:"report,omitempty"`
-	Environment json.RawMessage   `json:"environment,omitempty"`
+	Environment *ensuredEnv       `json:"environment,omitempty"`
+	Record      *envRecord        `json:"record,omitempty"`
+}
+
+// ensuredEnv is the part of envstack's resolved environment a run keeps.
+type ensuredEnv struct {
+	Source string `json:"source"`
+	Parts  []struct {
+		Name   string `json:"name"`
+		Kind   string `json:"kind"`
+		Mode   string `json:"mode"`
+		Reason string `json:"reason"`
+	} `json:"parts"`
+}
+
+// envRecord is what envstack ensure says a run ran against: the stack,
+// the services' commit, the dependencies' images and the data's seed.
+type envRecord struct {
+	Stack  string `json:"stack"`
+	Commit string `json:"commit"`
+	Dirty  bool   `json:"dirty"`
+	Images []struct {
+		Part  string `json:"part"`
+		Image string `json:"image"`
+		ID    string `json:"id"`
+	} `json:"images"`
+	Seed     *uint64 `json:"seed"`
+	DataHash string  `json:"data_hash"`
 }
 
 // envUsed is what a run says about the environment one group of its
@@ -39,6 +67,12 @@ type envUsed struct {
 	Why       string         `json:"why"`
 	Data      string         `json:"data"`
 	Dataset   string         `json:"dataset,omitempty"`
+
+	// For the run's environment block: what ensure printed, and the
+	// health report taken after the scenarios ran.
+	doc   *ensured
+	end   json.RawMessage
+	endAt time.Time
 }
 
 // envUnhealthy stops a run before its first step: the environment a plan
@@ -185,7 +219,7 @@ func runWithEnv(dir string, o runOpts) (*folderRun, []envUsed, error) {
 			}
 			return stoppedRest(p, parts, ran, rest, err.Error()), used, nil
 		}
-		used = append(used, envUsed{Scenarios: g.scenarios, Requires: g.req, Instance: doc.Instance, Started: doc.Started, Why: doc.Why, Data: doc.Data, Dataset: doc.Dataset})
+		used = append(used, envUsed{Scenarios: g.scenarios, Requires: g.req, Instance: doc.Instance, Started: doc.Started, Why: doc.Why, Data: doc.Data, Dataset: doc.Dataset, doc: doc})
 		if doc.Instance != "" {
 			// Seed steps make their data in the instance these tests run on.
 			os.Setenv("ENVSTACK_INSTANCE", doc.Instance)
@@ -221,6 +255,11 @@ func runWithEnv(dir string, o runOpts) (*folderRun, []envUsed, error) {
 		if err != nil {
 			return nil, used, err
 		}
+		if g.req != nil && doc.Instance != "" {
+			// Health again, so the evidence can say if a part changed.
+			last := &used[len(used)-1]
+			last.end, last.endAt = healthNow(bin, doc.Instance, o)
+		}
 		parts = append(parts, res)
 		ran = append(ran, g.scenarios)
 	}
@@ -228,6 +267,140 @@ func runWithEnv(dir string, o runOpts) (*folderRun, []envUsed, error) {
 		return parts[0], used, nil
 	}
 	return mergeRuns(p, parts, ran), used, nil
+}
+
+// healthNow asks envstack for the instance's health report, unhealthy or
+// not. It is nil when envstack couldn't give one.
+func healthNow(bin, instance string, o runOpts) (json.RawMessage, time.Time) {
+	args := []string{"--json", "health", "--instance", instance}
+	if o.stackFile != "" {
+		args = append(args, "--file", o.stackFile)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	_ = cmd.Run()
+	at := time.Now().UTC()
+	if !json.Valid(out.Bytes()) {
+		return nil, at
+	}
+	return json.RawMessage(out.Bytes()), at
+}
+
+// envBlocks turns what envstack said about each environment into the
+// run's environment blocks, with secrets in the health reports masked.
+func envBlocks(used []envUsed, mask *run.Masker) []run.Environment {
+	var out []run.Environment
+	for _, u := range used {
+		if u.Instance == "" || u.doc == nil {
+			continue
+		}
+		d := u.doc
+		e := run.Environment{Scenarios: u.Scenarios, Instance: u.Instance, Started: u.Started, Why: u.Why,
+			Healthy: len(d.Unhealthy) == 0}
+		images := map[string][2]string{}
+		if d.Record != nil {
+			e.Stack, e.Commit, e.Dirty = d.Record.Stack, d.Record.Commit, d.Record.Dirty
+			for _, im := range d.Record.Images {
+				images[im.Part] = [2]string{im.Image, im.ID}
+			}
+		}
+		if d.Environment != nil {
+			e.Source = d.Environment.Source
+			for _, p := range d.Environment.Parts {
+				im := images[p.Name]
+				e.Parts = append(e.Parts, run.EnvPart{Name: p.Name, Kind: p.Kind, Mode: p.Mode, Reason: p.Reason, Image: im[0], ImageID: im[1]})
+			}
+		}
+		if d.Data != "" || d.Dataset != "" {
+			e.Data = &run.EnvData{Action: d.Data, Dataset: d.Dataset}
+			if d.Record != nil {
+				e.Data.Seed, e.Data.Hash = d.Record.Seed, d.Record.DataHash
+			}
+		}
+		if len(d.Report) > 0 {
+			e.Health = mask.JSON(string(d.Report))
+		}
+		if len(u.end) > 0 && len(d.Report) > 0 {
+			e.Changes = healthChanges(d.Report, u.end, u.endAt)
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// partStates reads the state of every dependency, service and surface in
+// an envstack health report, which may be wrapped in a result.
+func partStates(raw json.RawMessage) (map[string]string, []string) {
+	type item struct {
+		Name  string `json:"name"`
+		State string `json:"state"`
+	}
+	var r struct {
+		Dependencies []item `json:"dependencies"`
+		Services     []item `json:"services"`
+		Surfaces     []item `json:"surfaces"`
+		Report       *struct {
+			Dependencies []item `json:"dependencies"`
+			Services     []item `json:"services"`
+			Surfaces     []item `json:"surfaces"`
+		} `json:"report"`
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return nil, nil
+	}
+	if r.Report != nil && len(r.Dependencies)+len(r.Services)+len(r.Surfaces) == 0 {
+		r.Dependencies, r.Services, r.Surfaces = r.Report.Dependencies, r.Report.Services, r.Report.Surfaces
+	}
+	if len(r.Dependencies)+len(r.Services)+len(r.Surfaces) == 0 {
+		return nil, nil // not a health report, such as an error document
+	}
+	m := map[string]string{}
+	var order []string
+	add := func(prefix string, items []item) {
+		for _, it := range items {
+			k := prefix + it.Name
+			if _, ok := m[k]; !ok {
+				order = append(order, k)
+			}
+			m[k] = it.State
+		}
+	}
+	add("", r.Dependencies)
+	add("", r.Services)
+	add("surface ", r.Surfaces)
+	return m, order
+}
+
+// healthChanges lists what is in a different state at the end than at
+// the start, in the start report's order, then anything new.
+func healthChanges(start, end json.RawMessage, at time.Time) []run.HealthChange {
+	before, order := partStates(start)
+	after, endOrder := partStates(end)
+	if before == nil || after == nil {
+		return nil
+	}
+	var out []run.HealthChange
+	seen := map[string]bool{}
+	for _, k := range append(order, endOrder...) {
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		from, to := before[k], after[k]
+		if from == "" {
+			from = "absent"
+		}
+		if to == "" {
+			to = "absent"
+		}
+		if from != to {
+			out = append(out, run.HealthChange{Part: k, From: from, To: to, At: at})
+		}
+	}
+	return out
 }
 
 // stoppedRest merges the groups that ran and adds the scenarios that

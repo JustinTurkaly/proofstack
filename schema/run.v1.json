@@ -53,6 +53,13 @@
       "items": {
         "$ref": "#/$defs/recording"
       }
+    },
+    "environment": {
+      "type": "array",
+      "description": "What the scenarios ran against, when Envstack brought it up (one block per group of scenarios).",
+      "items": {
+        "$ref": "#/$defs/environment"
+      }
     }
   },
   "additionalProperties": false,
@@ -466,6 +473,142 @@
       "required": [
         "kind",
         "format"
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "scenarios": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "stack": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "started": {
+          "type": "boolean"
+        },
+        "why": {
+          "type": "string"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/env_part"
+          }
+        },
+        "commit": {
+          "type": "string"
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "data": {
+          "$ref": "#/$defs/env_data"
+        },
+        "healthy": {
+          "type": "boolean"
+        },
+        "health": {
+          "type": "object",
+          "description": "Envstack's health report at the start of the run, as Envstack wrote it."
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/health_change"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scenarios",
+        "instance",
+        "started",
+        "healthy"
+      ]
+    },
+    "env_part": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string"
+        },
+        "image_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "mode"
+      ]
+    },
+    "env_data": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "dataset": {
+          "type": "string"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hash": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ]
+    },
+    "health_change": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "part",
+        "from",
+        "to",
+        "at"
       ]
     }
   }

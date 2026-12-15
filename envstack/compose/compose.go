@@ -130,9 +130,15 @@ type Container struct {
 	ExitCode int
 	// Ports maps each published container port to its host port.
 	Ports map[int]int
+	// Image is the image the container runs, as Compose names it, and
+	// ID is the container's id.
+	Image string
+	ID    string
 }
 
 type psEntry struct {
+	ID         string `json:"ID"`
+	Image      string `json:"Image"`
 	Service    string `json:"Service"`
 	State      string `json:"State"`
 	Health     string `json:"Health"`
@@ -178,7 +184,7 @@ func parsePs(out []byte) (map[string]*Container, error) {
 	}
 	m := map[string]*Container{}
 	for _, e := range entries {
-		c := &Container{Service: e.Service, State: e.State, Health: e.Health, ExitCode: e.ExitCode, Ports: map[int]int{}}
+		c := &Container{Service: e.Service, State: e.State, Health: e.Health, ExitCode: e.ExitCode, Ports: map[int]int{}, Image: e.Image, ID: e.ID}
 		for _, pub := range e.Publishers {
 			if pub.PublishedPort == 0 || (pub.Protocol != "" && pub.Protocol != "tcp") {
 				continue
@@ -191,6 +197,42 @@ func parsePs(out []byte) (map[string]*Container, error) {
 		m[e.Service] = c
 	}
 	return m, nil
+}
+
+// ImageIDs returns the image id (sha256:...) each running container's
+// image has, by service, so a run can say exactly what it ran against.
+func (p *Project) ImageIDs(ctx context.Context, ps map[string]*Container) (map[string]string, error) {
+	var ids, services []string
+	for name, c := range ps {
+		if c.ID != "" {
+			ids = append(ids, c.ID)
+			services = append(services, name)
+		}
+	}
+	if len(ids) == 0 {
+		return map[string]string{}, nil
+	}
+	cmd := exec.CommandContext(ctx, "docker", append([]string{"inspect", "--type", "container", "--format", "{{.Image}}"}, ids...)...)
+	var errb bytes.Buffer
+	cmd.Stderr = &errb
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker inspect failed: %s", lastLines(errb.String(), 3))
+	}
+	return imageIDs(services, out), nil
+}
+
+// imageIDs pairs docker inspect's lines, one per container, with the
+// services they were asked for in.
+func imageIDs(services []string, out []byte) map[string]string {
+	m := map[string]string{}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	for i, svc := range services {
+		if i < len(lines) && strings.TrimSpace(lines[i]) != "" {
+			m[svc] = strings.TrimSpace(lines[i])
+		}
+	}
+	return m
 }
 
 // Logs returns the last n lines a service's container wrote.

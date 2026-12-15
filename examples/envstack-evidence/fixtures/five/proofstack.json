@@ -1,0 +1,16 @@
+{
+  "title": "Count the notes on dataset five",
+  "ticket": "HONEY-213",
+  "vars": [
+    {
+      "name": "api_url"
+    }
+  ],
+  "requires": {
+    "stack": "notes",
+    "under_test": [
+      "api"
+    ],
+    "dataset": "five"
+  }
+}
