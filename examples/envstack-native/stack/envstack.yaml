@@ -10,6 +10,7 @@ dependencies:
     url: http://${host}:${port.8000}
     native:
       run: [python3, -m, http.server, "${port.8000}", --bind, "${host}", --directory, "${data}"]
+      env: { PYTHONUNBUFFERED: "1" }  # so its log isn't held in a buffer
       ready: { http: /, timeout: 20s }
       setup:
         - "echo hello from setup > ${data}/hello.txt"
