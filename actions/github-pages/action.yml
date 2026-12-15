@@ -1,0 +1,131 @@
+# Publishes a pull request's Proofstack pages to the repo's GitHub Pages site,
+# in a folder of its own (pr-N/), and links them in a PR comment (HONEY-243).
+# On a closed PR it only removes that PR's folder. Off unless `enabled` says
+# on; see docs/publishing.md, "Each PR on private GitHub Pages".
+#
+#   - uses: JustinTurkaly/proofstack/actions/github-pages@main
+#     with:
+#       enabled: ${{ vars.PROOFSTACK_GITHUB_PAGES }}
+#       site: _pr_site          # the folder `proofstack publish --site` wrote
+#       comment-pairs: out/published.json:out/run.json
+#
+# The job needs `contents: write` (to push the Pages branch), `pages: read`
+# (for the site's address) and `pull-requests: write` (for the comment).
+name: Proofstack pages on GitHub Pages
+description: Put each PR's plan and evidence pages on the repo's GitHub Pages site and link them on the PR.
+
+inputs:
+  enabled:
+    description: The switch. on, true, yes or 1 turns it on; anything else, empty included, leaves it off. Pass vars.PROOFSTACK_GITHUB_PAGES.
+    required: true
+  site:
+    description: The folder `proofstack publish --site DIR --base-url ""` wrote for this PR. Not needed on a closed PR.
+    default: ''
+  pr:
+    description: The pull request's number.
+    default: ${{ github.event.pull_request.number }}
+  closed:
+    description: true when the PR was closed or merged, to remove its folder and publish nothing.
+    default: ${{ github.event.action == 'closed' }}
+  branch:
+    description: The branch the Pages site is served from.
+    default: gh-pages
+  path:
+    description: A folder on that branch for the PR folders, when the site has other pages (default its root).
+    default: ''
+  keep:
+    description: Most PR folders kept, newest first; 0 for no limit. Folders of closed PRs are always removed.
+    default: '20'
+  url:
+    description: The site's address. Read from the GitHub API when empty.
+    default: ''
+  comment-pairs:
+    description: Space-separated PUBLISHED.json[:RUN.json] pairs, as tools/pr-comment/pr-comment.sh takes. When empty, no comment is written.
+    default: ''
+  comment-names:
+    description: Text naming the PR's tickets, for the comment.
+    default: ${{ github.head_ref }} ${{ github.event.pull_request.title }}
+  post-comment:
+    description: false writes the comment to a file (output comment-file) without posting it.
+    default: 'true'
+  remote:
+    description: The git remote to push to. Empty means this repo on GitHub, with the token. For tests.
+    default: ''
+  token:
+    description: The token for the push, the Pages API and the comment.
+    default: ${{ github.token }}
+
+outputs:
+  enabled:
+    description: on or off
+    value: ${{ steps.switch.outputs.enabled }}
+  url:
+    description: The PR folder's address, empty when off or when Pages isn't serving the branch yet.
+    value: ${{ steps.publish.outputs.url }}
+  comment-file:
+    description: The comment that was written, when comment-pairs was given.
+    value: ${{ steps.comment.outputs.file }}
+
+runs:
+  using: composite
+  steps:
+    - id: switch
+      shell: bash
+      env:
+        VALUE: ${{ inputs.enabled }}
+      run: |
+        e=$("$GITHUB_ACTION_PATH/../../tools/github-pages/publish.sh" enabled "$VALUE")
+        echo "enabled=$e" >> "$GITHUB_OUTPUT"
+        [ "$e" = on ] || echo "Proofstack GitHub Pages is off (PROOFSTACK_GITHUB_PAGES is \"$VALUE\"); nothing to do."
+
+    - id: publish
+      if: steps.switch.outputs.enabled == 'on'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ inputs.pr }}
+        BRANCH: ${{ inputs.branch }}
+        PAGES_PATH: ${{ inputs.path }}
+        KEEP: ${{ inputs.keep }}
+        PAGES_URL: ${{ inputs.url }}
+        REMOTE: ${{ inputs.remote }}
+        SITE: ${{ inputs.site }}
+        CLOSED: ${{ inputs.closed }}
+        COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      run: |
+        script="$GITHUB_ACTION_PATH/../../tools/github-pages/publish.sh"
+        if [ "$CLOSED" = true ]; then
+          "$script" prune
+        else
+          "$script" publish "$SITE"
+        fi
+
+    - id: comment
+      if: steps.switch.outputs.enabled == 'on' && inputs.closed != 'true' && inputs.comment-pairs != '' && steps.publish.outputs.url != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ inputs.pr }}
+        URL: ${{ steps.publish.outputs.url }}
+        PAIRS: ${{ inputs.comment-pairs }}
+        NAMES: ${{ inputs.comment-names }}
+        POST: ${{ inputs.post-comment }}
+      run: |
+        tools="$GITHUB_ACTION_PATH/../../tools"
+        f="$RUNNER_TEMP/proofstack-github-pages-comment.md"
+        read -r -a pairs <<<"$PAIRS"
+        {
+          echo "<!-- proofstack-github-pages -->"
+          # The comment script's own marker belongs to the Cloudflare
+          # comment, so it is dropped here and the two stay apart.
+          "$tools/pr-comment/pr-comment.sh" "$URL" "$NAMES" "${pairs[@]}" | grep -vxF '<!-- proofstack-pages -->'
+          echo
+          echo "[All of this PR's pages]($URL/) · on this repo's GitHub Pages site, open to whoever can open the site."
+        } > "$f"
+        echo "file=$f" >> "$GITHUB_OUTPUT"
+        if [ "$POST" = true ]; then
+          "$tools/github-pages/publish.sh" comment "$f"
+        else
+          echo "post-comment is false; the comment is in $f:"
+          cat "$f"
+        fi

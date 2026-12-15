@@ -15,7 +15,7 @@
 2. **Requirements to a plan.** The agent writes a test plan in one shared model, Plan IR, and a person reviews it as a page before anything runs.
 3. **Plan to tests.** A back end writes native tests from the plan: Hurl or curl for APIs, Playwright for the browser, SQL checks for the database.
 4. **A healthy stack.** `envstack up` starts what the plan needs and proves it healthy.
-5. **Run to evidence.** `proofstack run` runs the tests and writes the evidence page; CI publishes it to a preview URL, comments on the PR and links it from the Linear ticket.
+5. **Run to evidence.** `proofstack run` runs the tests and writes the evidence page; CI publishes it to the repo's GitHub Pages site with no secrets, comments on the PR and links it from the Linear ticket.
 6. **Merge on proof.** A PR merges once CI, a separate review and its Proofstack plans all pass.
 
 ## Quick start
@@ -125,7 +125,7 @@ At a terminal both tools print in color, with a spinner while they wait. Piped o
 - [docs/cli.md](docs/cli.md): every command, the plan and evidence pages, writing `.hurl` files, conformance
 - [docs/design.md](docs/design.md): the design and the models
 - [docs/plugins.md](docs/plugins.md): adding a test format
-- [docs/publishing.md](docs/publishing.md): sharing the pages on GitHub Pages or Cloudflare Pages
+- [docs/publishing.md](docs/publishing.md): sharing the pages on GitHub Pages (each PR, privately, on Enterprise Cloud) or Cloudflare Pages
 - [docs/releasing.md](docs/releasing.md): cutting a release
 - [docs/replay/design.md](docs/replay/design.md): execution replay, stepping through the Go code a plan step ran (one service now, the chain through Pulsar later)
 - [docs/envstack/design.md](docs/envstack/design.md): Envstack's design and milestones

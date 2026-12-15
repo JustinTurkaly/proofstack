@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# A stand-in for gh, for test.sh: answers the few API calls publish.sh makes
+# and logs each one to $FAKE_GH_LOG.
+echo "$*" >>"${FAKE_GH_LOG:-/dev/null}"
+[ "$1" = api ] || { echo "fake gh: only api" >&2; exit 2; }
+shift
+method=GET
+if [ "$1" = -X ]; then method=$2; shift 2; fi
+path=$1
+case "$method $path" in
+  "GET repos/"*/pages)
+    [ -n "${FAKE_PAGES_URL:-}" ] || { echo '{"message":"Not Found"}'; exit 1; }
+    jq -n --arg u "$FAKE_PAGES_URL" --arg b "${FAKE_PAGES_BRANCH:-gh-pages}" --arg p "${FAKE_PAGES_SOURCE_PATH:-/}" --arg k "${FAKE_PAGES_KIND:-legacy}" \
+      '{html_url: $u, build_type: $k, source: {branch: $b, path: $p}}' ;;
+  "GET repos/"*/pulls\?*)
+    [ -z "${FAKE_PULLS_FAIL:-}" ] || { echo '{"message":"Bad credentials"}' >&2; exit 1; }
+    tr ' ' '\n' <<<"${FAKE_OPEN_PRS:-}" | grep . || true ;;
+  "GET repos/"*/comments\?*)
+    echo "${FAKE_COMMENTS:-[]}" ;;
+  "PATCH repos/"* | "POST repos/"*)
+    echo '{}' ;;
+  *) echo "fake gh: unexpected $method $path" >&2; exit 2 ;;
+esac
