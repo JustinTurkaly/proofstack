@@ -74,7 +74,7 @@ services:
 
 func TestDoctorReady(t *testing.T) {
 	all := map[string]bool{"go": true, "docker": true, "dockerd-up": true, "git": true, "hurl": true, "curl": true, "jq": true, "npx": true, "proofstack": true}
-	doc := runDoctor(context.Background(), fakeMachine(all, map[string]string{"DB_PASSWORD": "x"}, nil), writeDoctorStack(t, doctorStack))
+	doc := runDoctor(context.Background(), fakeMachine(all, map[string]string{"DB_PASSWORD": "x"}, nil), writeDoctorStack(t, doctorStack), false)
 	if doc.Failed != 0 || doc.Warnings != 0 {
 		t.Fatalf("want all passing, got %+v", doc)
 	}
@@ -89,7 +89,7 @@ func TestDoctorReady(t *testing.T) {
 
 func TestDoctorFindsWhatsMissing(t *testing.T) {
 	have := map[string]bool{"go": true, "docker": true, "git": true}
-	doc := runDoctor(context.Background(), fakeMachine(have, nil, map[int]bool{18080: true}), writeDoctorStack(t, doctorStack))
+	doc := runDoctor(context.Background(), fakeMachine(have, nil, map[int]bool{18080: true}), writeDoctorStack(t, doctorStack), false)
 	c := byID(doc)
 	want := map[string]string{"docker": checkFail, "env": checkFail, "hurl": checkWarn, "npx": "", "node": checkWarn, "ports": checkWarn, "go": checkPass, "stack-file": checkPass}
 	for id, st := range want {
@@ -112,7 +112,7 @@ func TestDoctorFindsWhatsMissing(t *testing.T) {
 }
 
 func TestDoctorWithoutStackFile(t *testing.T) {
-	doc := runDoctor(context.Background(), fakeMachine(map[string]bool{"git": true}, nil, nil), filepath.Join(t.TempDir(), "envstack.yaml"))
+	doc := runDoctor(context.Background(), fakeMachine(map[string]bool{"git": true}, nil, nil), filepath.Join(t.TempDir(), "envstack.yaml"), false)
 	c := byID(doc)
 	if c["stack-file"].Status != checkWarn || c["docker"].Status != checkWarn || c["go"].Status != checkWarn {
 		t.Errorf("with no stack file a missing tool warns: %+v %+v %+v", c["stack-file"], c["docker"], c["go"])
@@ -123,7 +123,7 @@ func TestDoctorWithoutStackFile(t *testing.T) {
 }
 
 func TestDoctorBadStackFile(t *testing.T) {
-	doc := runDoctor(context.Background(), fakeMachine(nil, nil, nil), writeDoctorStack(t, "version: 1\nname: x\ndependencies:\n  db: {}\n"))
+	doc := runDoctor(context.Background(), fakeMachine(nil, nil, nil), writeDoctorStack(t, "version: 1\nname: x\ndependencies:\n  db: {}\n"), false)
 	if c := byID(doc)["stack-file"]; c.Status != checkFail || c.Fix == "" {
 		t.Errorf("want a failing stack file with a fix, got %+v", c)
 	}
@@ -137,5 +137,12 @@ func TestVersionAtLeast(t *testing.T) {
 		if got := versionAtLeast(tc.have, tc.want); got != tc.ok {
 			t.Errorf("versionAtLeast(%s, %s) = %v", tc.have, tc.want, got)
 		}
+	}
+}
+
+func TestDoctorNamedFileMissing(t *testing.T) {
+	doc := runDoctor(context.Background(), fakeMachine(map[string]bool{"git": true}, nil, nil), filepath.Join(t.TempDir(), "typo.yaml"), true)
+	if doc.Checks[0].Status != checkFail || doc.Failed == 0 {
+		t.Fatalf("a missing --file should fail, got %+v", doc.Checks[0])
 	}
 }

@@ -334,6 +334,9 @@ func (f *File) EnvNeeded() ([]string, error) {
 		if t := strings.TrimSpace(line); strings.HasPrefix(t, "#") {
 			continue // a comment, not a value
 		}
+		if i := reInlineComment.FindStringIndex(line); i != nil {
+			line = line[:i[0]] // drop a comment after the value
+		}
 		refs, err := parseRefs(line)
 		if err != nil {
 			continue // Load reports malformed references

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -79,7 +80,9 @@ func (a *app) doctor(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	doc := runDoctor(ctx, realMachine(), *file)
+	named := false
+	fs.Visit(func(fl *flag.Flag) { named = named || fl.Name == "file" })
+	doc := runDoctor(ctx, realMachine(), *file, named)
 	err = a.result(doc, func(w io.Writer) { printDoctor(w, doc) })
 	if err == nil && doc.Failed > 0 {
 		return &cliError{Code: exitUnhealthy, shown: true}
@@ -89,7 +92,9 @@ func (a *app) doctor(args []string) error {
 
 // runDoctor checks that this machine can run the stack and its plans. It
 // starts nothing and changes nothing.
-func runDoctor(ctx context.Context, m machine, file string) *doctorDoc {
+// named says the file was passed with --file, so a missing one is a
+// mistake, not a repo without a stack.
+func runDoctor(ctx context.Context, m machine, file string, named bool) *doctorDoc {
 	doc := &doctorDoc{Checks: []*doctorCheck{}}
 	add := func(c *doctorCheck) { doc.Checks = append(doc.Checks, c) }
 
@@ -100,10 +105,13 @@ func runDoctor(ctx context.Context, m machine, file string) *doctorDoc {
 	var nf *stackfile.NotFoundError
 	var se *stackfile.Error
 	switch {
+	case errors.As(err, &nf) && named:
+		sc.Status, sc.Detail = checkFail, file+" doesn't exist"
+		sc.Fix = "check the path passed to --file"
 	case errors.As(err, &nf):
 		sc.Status, sc.Detail = checkWarn, "no "+file+" here, so only the tools are checked"
 		sc.Fix = "run envstack doctor in a repo with a stack file, or pass --file"
-	case errors.As(err, &se):
+	case errors.As(err, &se) && len(se.Problems) > 0:
 		sc.Status, sc.Detail = checkFail, fmt.Sprintf("%s has %d problem(s); the first: %s", file, len(se.Problems), se.Problems[0].Message)
 		sc.Fix = se.Problems[0].Fix
 		if sc.Fix == "" {
