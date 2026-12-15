@@ -1,0 +1,124 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Library loan rules",
+  "ticket": "HONEY-240",
+  "spec": "spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Late fees",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "A book on time costs nothing",
+          "cli": {
+            "command": "python3",
+            "args": [
+              "cli.py",
+              "fee",
+              "0"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fee_cents",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "One day late costs 25 cents",
+          "cli": {
+            "command": "python3",
+            "args": [
+              "cli.py",
+              "fee",
+              "1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fee_cents",
+              "value": 25
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Three days late costs 75 cents",
+          "cli": {
+            "command": "python3",
+            "args": [
+              "cli.py",
+              "fee",
+              "3"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.fee_cents",
+              "value": 75
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Loan length",
+      "covers": [
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "A student borrows a book",
+          "cli": {
+            "command": "python3",
+            "args": [
+              "cli.py",
+              "due",
+              "student"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

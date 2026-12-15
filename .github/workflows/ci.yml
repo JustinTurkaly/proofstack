@@ -253,8 +253,9 @@ jobs:
         run: |
           # cookies in curl, Hurl failure messages, Pages project setup and
           # Linear links (both against stand-in APIs), shared setup blocks and the
-          # feature map, the proven-only review, the token tracker and lock modes
-          for d in curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes; do
+          # feature map, the proven-only review, the token tracker, lock modes
+          # and mutation testing
+          for d in curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes mutation-testing; do
             proofstack spec read --strict "examples/$d/spec.md"
             proofstack validate "examples/$d/ir/plan.json"
             proofstack lint "examples/$d/ir/plan.json"

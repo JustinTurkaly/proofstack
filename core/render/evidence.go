@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/mutate"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/sqlrun"
@@ -70,6 +71,7 @@ type evView struct {
 	Recordings                                    []evRecording // walkthroughs of the whole run
 	Envs                                          []evEnv       // what the scenarios ran against, from Envstack
 	Cost                                          *evCost       // what the PR cost to build (HONEY-238)
+	Mutation                                      *evMutation   // how strongly the tests prove each requirement (HONEY-240)
 	Scenarios                                     []evScenario
 	Replays                                       *pageReplays // data for the Replay viewer, nil without replays
 }
@@ -272,6 +274,43 @@ func costView(u *usage.Record) *evCost {
 	return c
 }
 
+// evMutation is a mutation run: for each requirement, how many deliberate
+// changes to its code a linked test caught, and the changes none did.
+type evMutation struct {
+	Summary string
+	Weak    bool
+	Reqs    []evFact
+	Missed  []string
+	Unknown []string
+}
+
+func mutationView(m *mutate.Result) *evMutation {
+	if m == nil {
+		return nil
+	}
+	v := &evMutation{Unknown: m.Unknown}
+	weak := m.Weak()
+	switch len(weak) {
+	case 0:
+		v.Summary = fmt.Sprintf("A linked test caught at least one of the %d changes made to each requirement's code.", len(m.Mutants))
+	case 1:
+		v.Summary = weak[0] + " is only weakly proven: its tests pass, and they still pass with its code broken."
+		v.Weak = true
+	default:
+		v.Summary = strings.Join(weak, ", ") + " are only weakly proven: their tests pass, and they still pass with their code broken."
+		v.Weak = true
+	}
+	for _, q := range m.Requirements {
+		v.Reqs = append(v.Reqs, evFact{Name: q.ID, Value: q.Strength, Note: fmt.Sprintf("caught %d of %d changes", q.Killed, q.Mutants)})
+		for _, id := range q.Survived {
+			if mu := m.Mutant(id); mu != nil {
+				v.Missed = append(v.Missed, q.ID+": "+mu.Describe())
+			}
+		}
+	}
+	return v
+}
+
 // shortHash cuts a "sha256:..." digest to something a person can compare.
 func shortHash(h string) string {
 	algo, hex, ok := strings.Cut(h, ":")
@@ -303,6 +342,7 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 	v.Verdict = verdict(v)
 	v.Envs = envViews(r.Environment)
 	v.Cost = costView(r.Usage)
+	v.Mutation = mutationView(r.Mutation)
 	clips := map[string]*evRecording{} // a scenario's own clip, shown in its section
 	for _, rec := range r.Recordings {
 		er := evRecording{Path: rec.Path, Note: rec.Note}

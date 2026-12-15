@@ -64,6 +64,10 @@
     "usage": {
       "$ref": "#/$defs/usage",
       "description": "What the PR this run checks cost to build: model usage from the agent's session logs and billable CI minutes (proofstack usage collect, then run or evidence --usage). Nothing in it is estimated."
+    },
+    "mutation": {
+      "$ref": "#/$defs/mutation",
+      "description": "How strongly the tests prove each requirement: deliberate changes to the code each requirement covers, and which a linked test caught (proofstack mutate, then run or evidence --mutation)."
     }
   },
   "additionalProperties": false,
@@ -821,6 +825,144 @@
         "runs",
         "rate",
         "cost"
+      ]
+    },
+    "mutation": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "proofstack.mutation/v1"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "strong",
+            "weak"
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mutants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mutant"
+          }
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mutation_requirement"
+          }
+        },
+        "unknown": {
+          "type": "array",
+          "description": "What wasn't tried, in words.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "status",
+        "files",
+        "mutants",
+        "requirements"
+      ]
+    },
+    "mutant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "killed": {
+          "type": "boolean"
+        },
+        "killed_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timed_out": {
+          "type": "boolean"
+        },
+        "broke": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "file",
+        "line",
+        "from",
+        "to",
+        "requirements",
+        "killed"
+      ]
+    },
+    "mutation_requirement": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "strength": {
+          "type": "string",
+          "enum": [
+            "strong",
+            "partial",
+            "weak",
+            "untested"
+          ]
+        },
+        "mutants": {
+          "type": "integer"
+        },
+        "killed": {
+          "type": "integer"
+        },
+        "survived": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "strength",
+        "mutants",
+        "killed"
       ]
     }
   }

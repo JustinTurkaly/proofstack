@@ -278,6 +278,7 @@ func (a *app) run(args []string) error {
 	stackFile := fs.String("stack", "", "the Envstack stack file for a plan with a requires block (default: envstack's own)")
 	instName := fs.String("instance", "", "the Envstack instance for a plan with a requires block (default: envstack's own)")
 	usageFile := fs.String("usage", "", "a usage file from proofstack usage collect, shown on the evidence page")
+	mutationFile := fs.String("mutation", "", "a file from proofstack mutate, shown on the evidence page")
 	rf := addReplayFlags(fs)
 	pos, err := a.flags(fs, args)
 	if err != nil {
@@ -287,6 +288,10 @@ func (a *app) run(args []string) error {
 		return err
 	}
 	cost, err := readUsageFlag(*usageFile)
+	if err != nil {
+		return err
+	}
+	mutation, err := readMutationFlag(*mutationFile)
 	if err != nil {
 		return err
 	}
@@ -378,6 +383,7 @@ func (a *app) run(args []string) error {
 	}
 	r := res.report
 	r.Usage = cost
+	r.Mutation = mutation
 	if blocks := envBlocks(envs, run.NewMasker(res.secrets)); len(blocks) > 0 {
 		r.Environment = blocks
 	}
@@ -532,6 +538,7 @@ func (a *app) evidence(args []string) error {
 	out := fs.String("o", "", "file to write (default evidence.html beside the run file)")
 	planDir := fs.String("plan", "", "test folder, so steps also show the request they sent")
 	usageFile := fs.String("usage", "", "a usage file from proofstack usage collect, shown on the page")
+	mutationFile := fs.String("mutation", "", "a file from proofstack mutate, shown on the page")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -545,6 +552,11 @@ func (a *app) evidence(args []string) error {
 	}
 	if *usageFile != "" {
 		if r.Usage, err = readUsageFlag(*usageFile); err != nil {
+			return err
+		}
+	}
+	if *mutationFile != "" {
+		if r.Mutation, err = readMutationFlag(*mutationFile); err != nil {
 			return err
 		}
 	}

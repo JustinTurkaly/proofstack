@@ -19,6 +19,7 @@
 //	proofstack lint [--to FORMAT] DIR|PLAN.json         check ids, secrets in files and what a format can run
 //	proofstack usage collect|report                     what a PR cost to build: model usage and CI minutes
 //	proofstack lock check [--base REF]                  what a PR changed in approved specs and plans
+//	proofstack mutate --src FILE DIR                    change the code on purpose and see which requirements' tests notice
 //	proofstack guide                                    a short how-to for agents
 //	proofstack mcp                                      serve the commands as MCP tools over stdio
 //
@@ -92,6 +93,11 @@ Tests:
                                         root causes, drop remarks; exits 1 while any finding is kept
   conformance --format NAME [--keep DIR]
                                         hold a test format to the kitchen-sink suite; exits 1 on a problem
+  mutate --src [REQ-ID,...=]FILE [--max N] [--timeout D] [-o FILE] [--markdown FILE] [--fail-weak] DIR
+                                        make small changes to the code the tests cover, one at a time, and rerun
+                                        the tests after each; a requirement whose linked tests never fail is
+                                        weakly proven (default DIR/.proofstack/mutation.json); run and evidence
+                                        take --mutation FILE to show it
 
 What a PR cost to build:
   usage collect [--logs DIR] [--branch NAME] [--pr N] [--ci FILE] [-o FILE] [--markdown FILE]
@@ -196,6 +202,8 @@ func (a *app) dispatch(args []string) error {
 		return a.mcp(args)
 	case "lint":
 		return a.lint(args)
+	case "mutate":
+		return a.mutateCmd(args)
 	case "findings":
 		return a.findingsCmd(args)
 	case "usage":

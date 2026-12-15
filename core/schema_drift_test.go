@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/mutate"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/replay"
 	"github.com/JustinTurkaly/proofstack/core/run"
@@ -77,6 +78,9 @@ var shapes = []struct {
 	{run.Schema, "model_use", usage.ModelUse{}},
 	{run.Schema, "tokens", usage.Tokens{}},
 	{run.Schema, "usage_ci", usage.CI{}},
+	{run.Schema, "mutation", mutate.Result{}},
+	{run.Schema, "mutant", mutate.Mutant{}},
+	{run.Schema, "mutation_requirement", mutate.Requirement{}},
 	{replay.Schema, "", replay.Replay{}},
 	{replay.Schema, "request", replay.Request{}},
 	{replay.Schema, "stop", replay.Stop{}},

@@ -250,6 +250,19 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
       <p class="note">Read from the agent's own session logs and the CI provider's billing data; nothing here is estimated.</p>
     </section>
     {{end}}
+    {{with .Mutation}}
+    <section class="env mutation" aria-label="How strongly the tests prove each requirement">
+      <h2>How strongly the tests prove each requirement</h2>
+      <p{{if .Weak}} class="unhealthy"{{end}}>{{.Summary}}</p>
+      <dl>
+        {{range .Reqs}}<dt>{{.Name}}</dt><dd>{{.Value}} <span class="note">{{.Note}}</span></dd>
+        {{end}}
+      </dl>
+      {{if .Missed}}<ul class="changes" aria-label="Changes no linked test caught">{{range .Missed}}<li>Not caught: {{.}}</li>{{end}}</ul>{{end}}
+      {{range .Unknown}}<p class="note">Not tried: {{.}}</p>{{end}}
+      <p class="note">Each change was made to the code on its own and the tests were run again; a change is caught when a test linked to the requirement fails.</p>
+    </section>
+    {{end}}
     {{range .Recordings}}
     <section class="walk" aria-label="Recorded walkthrough">
       <h2>Recorded walkthrough</h2>
