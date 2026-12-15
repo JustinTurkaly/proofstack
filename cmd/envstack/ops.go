@@ -71,6 +71,11 @@ func (t *target) project() *compose.Project {
 	if t.f != nil && !t.f.Generated() && len(t.f.Compose) > 0 {
 		return &compose.Project{Name: t.f.Name + "-" + t.inst.Name, Dir: t.dir, Files: t.f.Compose}
 	}
+	if t.f != nil && t.f.Generated() {
+		if _, err := os.Stat(t.f.GeneratedPath()); err == nil {
+			return &compose.Project{Name: t.f.Name + "-" + t.inst.Name, Dir: t.dir, Files: []string{stackfile.GeneratedFile}}
+		}
+	}
 	return nil
 }
 
