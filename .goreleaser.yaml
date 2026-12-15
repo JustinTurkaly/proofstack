@@ -1,5 +1,6 @@
-# GoReleaser config for proofstack. The release workflow runs it when a
-# v* tag is pushed; CI runs it as a snapshot on every PR to catch breakage.
+# GoReleaser config for proofstack and envstack. The release workflow runs it
+# when a v* tag is pushed; CI runs it as a snapshot on every PR to catch
+# breakage.
 version: 2
 
 project_name: proofstack
@@ -15,9 +16,21 @@ builds:
     flags: [-trimpath]
     ldflags:
       - -s -w -X main.version=v{{ .Version }} -X main.commit={{ .ShortCommit }}
+  # Envstack runs on macOS and Linux; Windows is out for v0.1.
+  - id: envstack
+    main: ./cmd/envstack
+    binary: envstack
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }} -X main.commit={{ .ShortCommit }}
 
 archives:
   - id: proofstack
+    ids: [proofstack]
     formats: [tar.gz]
     format_overrides:
       - goos: windows
@@ -26,6 +39,13 @@ archives:
     files:
       - README.md
       - docs/*.md
+  - id: envstack
+    ids: [envstack]
+    formats: [tar.gz]
+    name_template: "envstack_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - docs/envstack/*.md
 
 snapshot:
   version_template: "{{ incpatch .Version }}-SNAPSHOT-{{ .ShortCommit }}"
@@ -56,3 +76,12 @@ release:
     - Run IR: `proofstack.run/v1`
 
     `proofstack version` prints the same list, and `proofstack schema spec|plan|run` prints each schema.
+
+    Envstack (macOS and Linux) reads and writes:
+
+    - Stack file: `envstack.stack/v1`
+    - Report: `envstack.report/v1`
+    - Factory: `envstack.factory/v1`
+    - Dataset: `envstack.dataset/v1`
+
+    `envstack version` prints the same list, and `envstack schema stack|report|factory|dataset` prints each schema.

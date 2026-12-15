@@ -1176,6 +1176,28 @@ jobs:
           /tmp/proofstack version | tee /tmp/version.txt
           grep -q 'SNAPSHOT' /tmp/version.txt
           /tmp/proofstack --json version | jq -e '.schemas.plan == "proofstack.plan/v1"'
+      - name: Envstack release pipeline, tested by Proofstack (HONEY-204)
+        run: |
+          d=examples/envstack-release
+          mkdir -p out
+          /tmp/proofstack spec read --strict "$d/spec.md"
+          /tmp/proofstack validate "$d/ir/plan.json"
+          /tmp/proofstack lint "$d/curl"
+          /tmp/proofstack emit --to curl -o /tmp/envstack-release "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-release
+          /tmp/proofstack run -o out/run-envstack-release.json --html out/evidence-envstack-release.html --commit "$GITHUB_SHA" "$d/curl"
+          /tmp/proofstack validate out/run-envstack-release.json
+          test "$(jq -r .status out/run-envstack-release.json)" = passed
+      - name: Keep the release plan's run and evidence page
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: envstack-release-evidence
+          path: |
+            out/run-envstack-release.json
+            out/evidence-envstack-release.html
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: release-dry-run
