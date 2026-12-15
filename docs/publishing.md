@@ -142,7 +142,8 @@ as one comment that each push updates. It uses the same `actions/github-pages`
 step as above, so closed PRs lose their folder and at most 20 stay. Turn
 GitHub Pages on once, in Settings > Pages > Build and deployment: **Deploy
 from a branch**, `gh-pages`, `/ (root)`. Until then the PR comment says the
-pages are on the branch and how to turn Pages on. Leave
+pages are on the branch and how to turn Pages on. This repo's pages are at
+`https://justinturkaly.github.io/proofstack/pr-N/`. Leave
 `PROOFSTACK_GITHUB_PAGES` unset in this repo, since `github-pages.yml` is the
 copy-ready version of the same publish and both would write the same folders.
 
