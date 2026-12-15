@@ -704,6 +704,15 @@
       "type": "object",
       "description": "How the native driver runs this dependency as a local process, when Docker isn't used. ${port.N} is the host port for container port N, ${data} its data folder.",
       "properties": {
+        "recipe": {
+          "enum": [
+            "postgres",
+            "pulsar",
+            "redis",
+            "wiremock"
+          ],
+          "description": "Run a well-known server without a run: command of your own: postgres (initdb and postgres from the system), redis (redis-server from the system), pulsar (standalone, fetched from the Apache release on Java 17+) or wiremock (the standalone jar, fetched from Maven Central). env, ready and setup still apply; for wiremock, dir is its root folder."
+        },
         "run": {
           "anyOf": [
             {
@@ -772,10 +781,21 @@
           "description": "Commands run in order once the dependency is ready, each to exit 0."
         }
       },
-      "required": [
-        "run"
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "run"
+          ]
+        },
+        {
+          "required": [
+            "recipe"
+          ]
+        }
       ],
-      "additionalProperties": false
+      "x-anyof-message": "has neither run nor recipe",
+      "x-anyof-fix": "add run: with the command, or recipe: postgres (or redis, pulsar, wiremock)"
     }
   }
 }

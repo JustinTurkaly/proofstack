@@ -1,0 +1,5 @@
+{
+  "title": "Envstack recipes and fetched binaries",
+  "ticket": "HONEY-194",
+  "spec": "examples/envstack-recipes/spec.md"
+}

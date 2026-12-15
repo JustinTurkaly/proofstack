@@ -1,0 +1,26 @@
+# The envstack recipes example: a Postgres database and a WireMock mock
+# server, each run from a recipe instead of a run: command, and a small Go
+# service that needs both. Postgres comes from the system; the WireMock
+# jar is fetched once into the shared cache and checked against a
+# checksum pinned in envstack.
+version: 1
+name: recipes-demo
+compose: compose.yaml
+
+dependencies:
+  db:
+    native:
+      recipe: postgres
+      env: { POSTGRES_USER: app, POSTGRES_DB: notes }
+  mocks:
+    native: { recipe: wiremock, dir: mocks }
+
+services:
+  notes:
+    go: ./cmd/notes
+    needs: [db, mocks]
+    env:
+      ADDR: "127.0.0.1:${port}"
+      DB_ADDR: "${db.host}:${db.port.5432}"
+      MOCKS_URL: "http://${mocks.host}:${mocks.port.8080}"
+    ready: { http: /health, expect: { status: 200 }, timeout: 30s }

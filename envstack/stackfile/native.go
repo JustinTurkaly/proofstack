@@ -140,6 +140,10 @@ func (f *File) checkNative(name string) []Problem {
 			continue
 		}
 		base := "$.dependencies." + dn + ".native"
+		if d.Native.Recipe != "" && len(d.Native.Run) > 0 {
+			ps = append(ps, Problem{File: name, Line: f.lines.at(base + ".run"), Path: base + ".run",
+				Message: "has both recipe and run", Fix: "keep recipe: " + d.Native.Recipe + " and drop run:, or drop recipe: to run your own command"})
+		}
 		paths, vals := d.Native.strings(base)
 		for i, s := range vals {
 			_, err := ExpandNative(s, NativeVars{Ports: all[dn], Deps: all})
