@@ -21,7 +21,7 @@
             "command": "bash",
             "args": [
               "-c",
-              "set -o pipefail; rm -rf /tmp/envstack-recipes-cache; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml | jq -c '[.healthy, .driver.name, ([.driver.tools[] | [.part, .tool, .source]] | sort)]'"
+              "set -o pipefail; rm -rf /tmp/envstack-recipes-cache; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml | jq -c 'if .driver.tools then [.healthy, .driver.name, ([.driver.tools[] | [.part, .tool, .source]] | sort)] else . end'"
             ]
           },
           "expect": [
@@ -98,7 +98,7 @@
             "command": "bash",
             "args": [
               "-c",
-              "set -o pipefail; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml 2>/tmp/envstack-recipes-up2.log | jq -c '[.healthy, [.driver.tools[] | select(.tool == \"wiremock\") | .source]]'"
+              "set -o pipefail; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml 2>/tmp/envstack-recipes-up2.log | jq -c 'if .driver.tools then [.healthy, [.driver.tools[] | select(.tool == \"wiremock\") | .source]] else . end'"
             ]
           },
           "expect": [

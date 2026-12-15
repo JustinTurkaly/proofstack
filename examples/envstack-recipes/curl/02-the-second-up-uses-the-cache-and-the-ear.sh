@@ -8,11 +8,11 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-2.1 Bring the stack up again with the same cache
-# plan: {"id":"SC-2.1","kind":"cli","name":"Bring the stack up again with the same cache","cli":{"command":"bash","args":["-c","set -o pipefail; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml 2>/tmp/envstack-recipes-up2.log | jq -c '[.healthy, [.driver.tools[] | select(.tool == \"wiremock\") | .source]]'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"equals","value":"[true,[\"cache\"]]\n"}]}
+# plan: {"id":"SC-2.1","kind":"cli","name":"Bring the stack up again with the same cache","cli":{"command":"bash","args":["-c","set -o pipefail; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml 2>/tmp/envstack-recipes-up2.log | jq -c 'if .driver.tools then [.healthy, [.driver.tools[] | select(.tool == \"wiremock\") | .source]] else . end'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"equals","value":"[true,[\"cache\"]]\n"}]}
 step_1() {
 	ps_cli 'bash' \
 		--arg '-c' \
-		--arg 'set -o pipefail; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml 2>/tmp/envstack-recipes-up2.log | jq -c '\''[.healthy, [.driver.tools[] | select(.tool == "wiremock") | .source]]'\'''
+		--arg 'set -o pipefail; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml 2>/tmp/envstack-recipes-up2.log | jq -c '\''if .driver.tools then [.healthy, [.driver.tools[] | select(.tool == "wiremock") | .source]] else . end'\'''
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' equals '"[true,[\"cache\"]]\n"'

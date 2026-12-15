@@ -8,11 +8,11 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-1.1 Bring the stack up with an empty cache
-# plan: {"id":"SC-1.1","kind":"cli","name":"Bring the stack up with an empty cache","cli":{"command":"bash","args":["-c","set -o pipefail; rm -rf /tmp/envstack-recipes-cache; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml | jq -c '[.healthy, .driver.name, ([.driver.tools[] | [.part, .tool, .source]] | sort)]'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"equals","value":"[true,\"native\",[[\"db\",\"postgres\",\"system\"],[\"mocks\",\"java\",\"system\"],[\"mocks\",\"wiremock\",\"fetched\"]]]\n"}]}
+# plan: {"id":"SC-1.1","kind":"cli","name":"Bring the stack up with an empty cache","cli":{"command":"bash","args":["-c","set -o pipefail; rm -rf /tmp/envstack-recipes-cache; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml | jq -c 'if .driver.tools then [.healthy, .driver.name, ([.driver.tools[] | [.part, .tool, .source]] | sort)] else . end'"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"equals","value":"[true,\"native\",[[\"db\",\"postgres\",\"system\"],[\"mocks\",\"java\",\"system\"],[\"mocks\",\"wiremock\",\"fetched\"]]]\n"}]}
 step_1() {
 	ps_cli 'bash' \
 		--arg '-c' \
-		--arg 'set -o pipefail; rm -rf /tmp/envstack-recipes-cache; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml | jq -c '\''[.healthy, .driver.name, ([.driver.tools[] | [.part, .tool, .source]] | sort)]'\'''
+		--arg 'set -o pipefail; rm -rf /tmp/envstack-recipes-cache; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml | jq -c '\''if .driver.tools then [.healthy, .driver.name, ([.driver.tools[] | [.part, .tool, .source]] | sort)] else . end'\'''
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' equals '"[true,\"native\",[[\"db\",\"postgres\",\"system\"],[\"mocks\",\"java\",\"system\"],[\"mocks\",\"wiremock\",\"fetched\"]]]\n"'

@@ -201,20 +201,45 @@ func open(ctx context.Context, url string) (io.ReadCloser, error) {
 		}
 		return os.Open(p)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
+	// A busy mirror can drop a request or answer 429 or 5xx for a
+	// moment, so those are tried again a few times before giving up.
+	var last error
+	for try := 0; try < len(retryWaits)+1; try++ {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(retryWaits[try-1]):
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "envstack")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, err
+			}
+			last = err
+			continue
+		}
+		if resp.StatusCode == http.StatusOK {
+			return resp.Body, nil
+		}
 		resp.Body.Close()
-		return nil, fmt.Errorf("%s", resp.Status)
+		last = fmt.Errorf("%s", resp.Status)
+		if resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode < 500 {
+			return nil, last
+		}
 	}
-	return resp.Body, nil
+	return nil, last
 }
+
+// retryWaits are the pauses before each new try of a download that
+// failed for a reason that may pass.
+var retryWaits = []time.Duration{time.Second, 3 * time.Second, 8 * time.Second}
 
 // IsChecksum reports whether err is a checksum mismatch.
 func IsChecksum(err error) (*ChecksumError, bool) {

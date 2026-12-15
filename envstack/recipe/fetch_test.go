@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func serve(t *testing.T, body []byte) (*httptest.Server, *atomic.Int32) {
@@ -154,5 +155,45 @@ func TestTwoFetchesAtOnceDownloadOnce(t *testing.T) {
 	}
 	if hits.Load() != 1 {
 		t.Fatalf("%d downloads, want 1", hits.Load())
+	}
+}
+
+func TestFetchTriesAgainAfterABusyAnswer(t *testing.T) {
+	waits := retryWaits
+	retryWaits = []time.Duration{time.Millisecond, time.Millisecond}
+	defer func() { retryWaits = waits }()
+	body := []byte("a jar")
+	sum := sha256.Sum256(body)
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls < 3 {
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+			return
+		}
+		w.Write(body)
+	}))
+	defer srv.Close()
+	t.Setenv("ENVSTACK_CACHE", t.TempDir())
+	a := Artifact{Tool: "busy", Version: "1", URL: srv.URL + "/busy.jar", Sum: "sha256:" + hex.EncodeToString(sum[:])}
+	if _, _, err := Fetch(context.Background(), a, nil); err != nil {
+		t.Fatalf("fetch after two busy answers: %v", err)
+	}
+	if calls != 3 {
+		t.Fatalf("calls = %d, want 3", calls)
+	}
+}
+
+func TestFetchGivesUpAtOnceOnANotFound(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	t.Setenv("ENVSTACK_CACHE", t.TempDir())
+	a := Artifact{Tool: "gone", Version: "1", URL: srv.URL + "/gone.jar", Sum: "sha256:00"}
+	if _, _, err := Fetch(context.Background(), a, nil); err == nil || calls != 1 {
+		t.Fatalf("err = %v, calls = %d, want an error after 1 call", err, calls)
 	}
 }
