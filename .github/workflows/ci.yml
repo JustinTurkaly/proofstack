@@ -1188,6 +1188,16 @@ jobs:
           /tmp/proofstack run -o out/run-envstack-release.json --html out/evidence-envstack-release.html --commit "$GITHUB_SHA" "$d/curl"
           /tmp/proofstack validate out/run-envstack-release.json
           test "$(jq -r .status out/run-envstack-release.json)" = passed
+      - name: Keep the release plan's run and evidence page
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: envstack-release-evidence
+          path: |
+            out/run-envstack-release.json
+            out/evidence-envstack-release.html
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: release-dry-run
