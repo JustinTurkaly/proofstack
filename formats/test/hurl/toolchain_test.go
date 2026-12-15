@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/JustinTurkaly/proofstack/core/backend"
 )
 
 const fakeHurl = "#!/bin/sh\necho 'hurl 8.0.1 (fake)'\n"
@@ -126,18 +128,31 @@ func TestPathVersionWarns(t *testing.T) {
 	}
 }
 
+func TestNoHurlIsAMissingTool(t *testing.T) {
+	if !errors.Is(&NoHurlError{}, backend.ErrToolMissing) {
+		t.Error("NoHurlError should match backend.ErrToolMissing, which conformance skips on")
+	}
+}
+
 func TestContainerMountsPaths(t *testing.T) {
 	plan, tmp := t.TempDir(), t.TempDir()
 	vars := filepath.Join(plan, "vars.env")
 	os.WriteFile(vars, nil, 0o644)
 	h := &Hurl{Way: WayContainer, Path: "docker"}
-	args := strings.Join(h.Command(context.Background(), []string{plan, tmp, vars, ""}, "--test", "x.hurl").Args, " ")
-	for _, want := range []string{"run --rm --network host", "-v " + plan + ":" + plan, "-v " + tmp + ":" + tmp, pinnedImage + " --test x.hurl"} {
+	gone := filepath.Join(tmp, "not-there")
+	args := strings.Join(h.Command(context.Background(), []string{plan, tmp, vars, "", gone, "/"}, "--test", "x.hurl").Args, " ")
+	mount := func(d string) string { return `--mount type=bind,"src=` + d + `","dst=` + d + `"` }
+	for _, want := range []string{"run --rm --network host", mount(plan), mount(tmp), pinnedImage + " --test x.hurl"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("%q lacks %q", args, want)
 		}
 	}
-	if strings.Count(args, "-v "+plan+":") != 1 {
+	if strings.Count(args, mount(plan)) != 1 {
 		t.Errorf("the plan folder is mounted twice: %q", args)
+	}
+	for _, bad := range []string{gone, `"src=/"`} {
+		if strings.Contains(args, bad) {
+			t.Errorf("%q mounts %s", args, bad)
+		}
 	}
 }

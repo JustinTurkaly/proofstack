@@ -711,7 +711,8 @@ jobs:
           /tmp/shop-181 > /tmp/shop-181.log 2>&1 &
           for i in $(seq 1 50); do curl -sf http://127.0.0.1:8191/healthz >/dev/null && break; sleep 0.2; done
           code=0
-          proofstack run -o out/run-hurl-anywhere.json --html out/evidence-hurl-anywhere.html --commit "$GITHUB_SHA" "$d/curl" || code=$?
+          # The cold download and image pull take longer than the usual 30 s.
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-hurl-anywhere.json --html out/evidence-hurl-anywhere.html --commit "$GITHUB_SHA" "$d/curl" || code=$?
           pkill -f /tmp/shop-181 || true
           test "$code" = 0
           proofstack validate out/run-hurl-anywhere.json

@@ -88,8 +88,15 @@ func (h *Hurl) Command(ctx context.Context, paths []string, args ...string) *exe
 		if err != nil {
 			continue
 		}
-		if st, err := os.Stat(abs); err == nil && !st.IsDir() {
+		st, err := os.Stat(abs)
+		if err != nil {
+			continue // Docker would make a missing folder, owned by root
+		}
+		if !st.IsDir() {
 			abs = filepath.Dir(abs)
+		}
+		if abs == filepath.Dir(abs) {
+			continue // the root can't be mounted over the image's own
 		}
 		if !seen[abs] {
 			seen[abs] = true
@@ -98,9 +105,10 @@ func (h *Hurl) Command(ctx context.Context, paths []string, args ...string) *exe
 	}
 	sort.Strings(dirs)
 	for _, d := range dirs {
-		run = append(run, "-v", d+":"+d)
+		// --mount, unlike -v, takes paths with a colon; quotes keep commas.
+		run = append(run, "--mount", `type=bind,"src=`+d+`","dst=`+d+`"`)
 	}
-	if wd != "" {
+	if wd != "" && seen[wd] {
 		run = append(run, "-w", wd)
 	}
 	run = append(run, pinnedImage)
@@ -116,12 +124,20 @@ func (e *NoHurlError) Error() string {
 	return "no Hurl could run: " + strings.Join(e.Tried, "; ")
 }
 
-func (e *NoHurlError) Is(target error) bool { return target == ErrNoHurl }
+// Is matches ErrNoHurl and whatever ErrNoHurl matches, such as the
+// back end's missing-tool error that conformance skips on.
+func (e *NoHurlError) Is(target error) bool {
+	return target == ErrNoHurl || errors.Is(ErrNoHurl, target)
+}
 
 var (
 	findMu   sync.Mutex
 	found    *Hurl
 	foundKey string
+	// A failed lookup is kept for a minute, so serve's Run button doesn't
+	// download and pull again on every click.
+	failed   error
+	failedAt time.Time
 	warned   = map[string]bool{}
 )
 
@@ -131,11 +147,19 @@ var (
 // rest of the process.
 func Find(ctx context.Context) (*Hurl, error) {
 	skip := os.Getenv("PROOFSTACK_HURL_SKIP")
-	key := skip + "|" + os.Getenv("PATH") + "|" + os.Getenv("PROOFSTACK_CACHE_DIR")
+	key := skip
+	for _, v := range []string{"PATH", "PROOFSTACK_CACHE_DIR", "ENVSTACK_CACHE", "XDG_CACHE_HOME", "HOME"} {
+		key += "|" + os.Getenv(v)
+	}
 	findMu.Lock()
 	defer findMu.Unlock()
-	if found != nil && foundKey == key {
-		return found, nil
+	if foundKey == key {
+		if found != nil {
+			return found, nil
+		}
+		if failed != nil && time.Since(failedAt) < time.Minute {
+			return nil, failed
+		}
 	}
 	off := map[string]bool{}
 	for _, w := range strings.Split(skip, ",") {
@@ -154,7 +178,7 @@ func Find(ctx context.Context) (*Hurl, error) {
 		}
 		return h
 	}
-	h := try(WayPath, onPath)
+	h := try(WayPath, func() (*Hurl, error) { return onPath(ctx) })
 	if h == nil {
 		h = try(WayFetch, func() (*Hurl, error) { return fetch(ctx) })
 	}
@@ -162,9 +186,10 @@ func Find(ctx context.Context) (*Hurl, error) {
 		h = try(WayContainer, func() (*Hurl, error) { return container(ctx) })
 	}
 	if h == nil {
-		return nil, &NoHurlError{Tried: tried}
+		found, foundKey, failed, failedAt = nil, key, &NoHurlError{Tried: tried}, time.Now()
+		return nil, failed
 	}
-	found, foundKey = h, key
+	found, foundKey, failed = h, key, nil
 	return h, nil
 }
 
@@ -211,12 +236,12 @@ func firstLine(s string) string {
 	return s
 }
 
-func onPath() (*Hurl, error) {
+func onPath(ctx context.Context) (*Hurl, error) {
 	bin, err := exec.LookPath("hurl")
 	if err != nil {
 		return nil, errors.New("hurl is not on PATH")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	v, err := version(ctx, exec.CommandContext(ctx, bin, "--version"))
 	if err != nil {
