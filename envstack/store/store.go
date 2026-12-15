@@ -178,6 +178,11 @@ func List(ctx context.Context, comps []Component) ([]*Info, error) {
 				out = append(out, &Info{Name: c.Name + "." + n, Kind: k, Component: c.Name})
 			}
 		case "":
+			// A plugin that won't describe itself is left out here; data
+			// schema or insert on that store shows why.
+			if p, err := pluginKind(ctx, c); err == nil && p != nil {
+				out = append(out, &Info{Name: c.Name, Kind: p.Name, Component: c.Name})
+			}
 		default:
 			out = append(out, &Info{Name: c.Name, Kind: k, Component: c.Name})
 		}
@@ -213,7 +218,14 @@ func Open(ctx context.Context, comps []Component, name string) (Store, error) {
 			}
 			return &httpStore{name: name, base: strings.TrimRight(c.URL, "/")}, nil
 		}
-		return nil, &NotFoundError{Name: name, Why: head + " has no store envstack can write to yet"}
+		p, err := pluginKind(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		if p != nil {
+			return &pluginStore{name: name, url: c.URL, path: path, p: p}, nil
+		}
+		return nil, &NotFoundError{Name: name, Why: head + " has no store envstack can write to; a store plugin named " + "envstack-store-SCHEME on PATH adds one, where SCHEME is its address's scheme"}
 	}
 	return nil, &NotFoundError{Name: name, Why: "the stack has no part named " + head}
 }
