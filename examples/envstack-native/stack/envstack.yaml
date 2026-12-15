@@ -1,0 +1,27 @@
+# The envstack native example: a file server and a one-shot job that
+# checks it, both able to run without Docker, and a reader service that
+# needs them. The native: blocks say how each runs as a local process.
+version: 1
+name: native-demo
+compose: compose.yaml
+
+dependencies:
+  files:
+    url: http://${host}:${port.8000}
+    native:
+      run: [python3, -m, http.server, "${port.8000}", --bind, "${host}", --directory, "${data}"]
+      ready: { http: /, timeout: 20s }
+      setup:
+        - "echo hello from setup > ${data}/hello.txt"
+  files-init:
+    wait: completed
+    native:
+      run: [curl, -fsS, "http://${host}:${files.port.8000}/hello.txt"]
+
+services:
+  reader:
+    command: [sh, -c, "echo reader up; sleep 600"]
+    needs: [files, files-init]
+    env:
+      FILES_URL: ${files.url}
+    ready: { command: [sh, -c, "curl -fsS \"$FILES_URL/hello.txt\" | grep -q hello"] }

@@ -28,7 +28,7 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
 
 ### Non-goals (for v0.x)
 
-- Running without Docker. Plain local processes for every dependency are listed under Later, for when a machine has no Docker at all.
+- Fetched server binaries and recipes for running without Docker. The native driver itself shipped (HONEY-193): a `native:` block on a dependency says how to run it as a local process, and `--driver auto` uses it when no Docker daemon answers.
 - Our own way to run databases and brokers. Compose and the official images already do that well; Envstack doesn't wrap them in recipes of its own.
 - Checking what a test wrote. That is Proofstack's job, after the test; Envstack starts the environment, seeds it and hands over the connection details.
 - Production or shared deployments, Kubernetes, Helm or Terraform.
@@ -715,7 +715,7 @@ One Go module and one release: GoReleaser builds both binaries for macOS and Lin
 | M6 | Proofstack integration | Vars, including connection details for every store; pinned tools and `exec`; `ensure` for plans that declare `requires`; the `seed` step in Proofstack; `environment` in evidence; Ad Tracer's E2E job runs on Envstack. |
 | M7 | Generated compose file | Presets, the generated mode, `compose write` and `compose eject`, `init` for a repo with no compose file; the kitchen-sink stack passes in both modes. |
 | M8 | Skills and v0.1.0 | `init`, `guide`, `lint`, `mcp`, the four skills tried end to end, Ad Tracer and a repo with no compose file onboarded from nothing by `stack-onboard`, release pipeline. |
-| Later | Run without Docker | Dependencies as plain local processes for machines with no Docker at all. Only if a real machine needs it. |
+| Done | Run without Docker | The native driver (HONEY-193): each dependency's `native:` block runs it as a local process, with data and logs under `.envstack/INSTANCE/`. Recipes and fetched binaries are HONEY-194. |
 | Later | Store plugins | A JSON-over-stdin protocol for stores Envstack doesn't ship, with the same conformance suite. |
 
 ## What changed in this pass

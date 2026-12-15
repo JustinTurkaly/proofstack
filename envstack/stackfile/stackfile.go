@@ -54,6 +54,16 @@ type Dependency struct {
 	Preset   string         `json:"preset"`
 	Image    string         `json:"image"`
 	Ports    []any          `json:"ports"`
+	Native   *Native        `json:"native"`
+}
+
+// Native is how the native driver runs a dependency as a local process.
+type Native struct {
+	Run   StrList        `json:"run"` // one string runs with sh -c
+	Env   map[string]any `json:"env"`
+	Dir   string         `json:"dir"`
+	Ready *Check         `json:"ready"`
+	Setup []StrList      `json:"setup"`
 }
 
 // Service is one of the repo's own programs, run on the host.
@@ -247,6 +257,7 @@ func Load(path string) (*File, error) {
 	ps = append(ps, f.checkNeeds(name)...)
 	ps = append(ps, f.checkModes(name)...)
 	ps = append(ps, f.checkConfigs(name)...)
+	ps = append(ps, f.checkNative(name)...)
 	if composeOK {
 		// References to published ports mean nothing until the compose
 		// files read cleanly.

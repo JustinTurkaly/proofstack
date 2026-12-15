@@ -47,6 +47,7 @@ type starter struct {
 	tServices   time.Time // when up began building the services
 	cmd         string    // the command, for messages: up, health or restart
 	auto        bool      // up --ports auto
+	driver      string    // up --driver: docker, native or auto
 	old         *instance.State
 	env         *stackfile.Environment
 	// early holds the parts of mock and stub services, filed before the
@@ -82,7 +83,7 @@ func (a *app) progressLive() *term.Live {
 }
 
 // startStack is envstack up without --dry-run.
-func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env *stackfile.Environment, auto bool) error {
+func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env *stackfile.Environment, auto bool, driver string) error {
 	if f.Generated() {
 		return &cliError{Code: exitBadInput,
 			Message: "this stack file has no compose file; starting a generated stack comes in M7",
@@ -91,7 +92,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	s := &starter{a: a, f: f, inst: instance.New(f.Dir, name), start: time.Now(), wait: wait, env: env, auto: auto}
+	s := &starter{a: a, f: f, inst: instance.New(f.Dir, name), start: time.Now(), wait: wait, env: env, auto: auto, driver: driver}
 	if err := s.inst.Prepare(); err != nil {
 		return err
 	}
@@ -171,18 +172,58 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		composeSvcs = append(composeSvcs, m.Service)
 	}
 	s.state.Deps = composeSvcs
+	driverName, reason, err := s.pickDriver(ctx, s.driver, deps, len(mocks))
+	if err != nil {
+		return err
+	}
+	if driverName != "" {
+		s.report.Driver = &health.Driver{Name: driverName, Reason: reason}
+		s.state.Driver, s.state.DriverReason = driverName, reason
+	}
+	native := driverName == driverNative
+	if native {
+		// Nothing of this instance runs in Compose.
+		composeSvcs, s.state.Deps, s.state.Compose = nil, nil, nil
+	}
 	// Saved before anything starts, so down can clean up even if this up
 	// is interrupted part way.
 	if err := s.inst.SaveState(s.state); err != nil {
 		return err
 	}
 	s.project = &compose.Project{Name: draft.Project, Dir: f.Dir, Files: f.Compose}
-	if old != nil {
+	if old != nil && (len(old.Deps) > 0 && (!native || docker.Answers(ctx))) {
 		s.stopUnneeded(ctx, old, composeSvcs)
+	}
+	if old != nil && old.Driver == driverNative {
+		keep := map[string]bool{}
+		if native {
+			for _, n := range deps {
+				keep[n] = true
+			}
+		}
+		if stopped := stopNative(old.Native, keep); len(stopped) > 0 {
+			a.progress("stopped %s: not needed now", strings.Join(stopped, ", "))
+		}
 	}
 
 	// Docker and the dependencies.
-	if len(composeSvcs) > 0 {
+	if native {
+		ok, err := s.runNative(ctx, deps, ports, old)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			blocker := s.firstFailed()
+			for _, sv := range draft.Services {
+				p := s.servicePart(sv, sv.URL)
+				if p.State == health.NotStarted {
+					p.BlockedBy = blocker
+				}
+				s.report.Services = append(s.report.Services, p)
+			}
+			return s.finish(ctx, draft, nil)
+		}
+	} else if len(composeSvcs) > 0 {
 		info, err := docker.Ensure(ctx, docker.Options{LogDir: filepath.Join(f.Dir, instance.Root), Euid: os.Geteuid()})
 		if err != nil {
 			return dockerError(err)
@@ -218,7 +259,10 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 	}
 
 	// Every port is known now, so the real plan can resolve.
-	ps := s.ps(ctx, deps)
+	var ps map[string]*compose.Container
+	if !native {
+		ps = s.ps(ctx, deps)
+	}
 	for _, n := range deps {
 		if c := ps[n]; c != nil && len(c.Ports) > 0 {
 			if s.state.Published == nil {
@@ -237,6 +281,9 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 			return h, ok
 		}
 		return 0, false
+	}
+	if native {
+		published = nativePublished(s.state)
 	}
 	ports.replay()
 	real, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published, Reveal: true, Env: env, AutoPorts: auto})
@@ -961,6 +1008,9 @@ func printReport(w io.Writer, r *health.Report, inst *instance.Instance) {
 	}
 	took := (time.Duration(r.TookMS) * time.Millisecond).Round(100 * time.Millisecond)
 	fmt.Fprintf(w, "%s%s (instance %s) is %s, after %s.\n", st.Mark(map[bool]string{true: "healthy", false: "failed"}[r.Healthy]), st.Bold(r.Stack), r.Instance, verdict, took)
+	if r.Driver != nil && r.Driver.Name == driverNative {
+		fmt.Fprintf(w, "Dependencies run as local processes (native driver): %s.\n", r.Driver.Reason)
+	}
 	if r.Docker != nil && r.Docker.StartedByEnvstack {
 		fmt.Fprintf(w, "Docker %s: Envstack started the daemon.\n", r.Docker.Version)
 	}

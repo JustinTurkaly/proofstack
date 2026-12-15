@@ -1,0 +1,15 @@
+# What the stack runs in Docker. The native driver runs the same parts as
+# local processes instead, from each dependency's native: block.
+services:
+  files:
+    image: python:3.12-alpine
+    command: [python3, -m, http.server, "8000", --directory, /srv]
+    ports: ["8000"]
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"]
+      interval: 1s
+  files-init:
+    image: curlimages/curl:8.11.1
+    command: [curl, -fsS, http://files:8000/]
+    restart: "no"
+    depends_on: [files]

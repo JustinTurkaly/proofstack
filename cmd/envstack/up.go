@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/envstack/health"
 	"github.com/JustinTurkaly/proofstack/envstack/instance"
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 )
@@ -22,6 +24,7 @@ func (a *app) up(args []string) error {
 	dry := fs.Bool("dry-run", false, "check the files and print what up would start, without starting anything")
 	wait := fs.Duration("wait", 5*time.Minute, "how long Compose may take to make the dependencies ready")
 	portsMode := fs.String("ports", "", "fixed keeps the ports the stack and compose files fix; auto gives every part a free port, so instances run side by side (default: what the instance last used, else fixed)")
+	driver := fs.String("driver", driverAuto, "how the dependencies run: docker (Compose), native (local processes, from each dependency's native: block) or auto (docker when the daemon answers, else native when every dependency has a native: block)")
 	ef := addEnvFlags(fs)
 	pos, err := a.flags(fs, args)
 	if err != nil {
@@ -37,6 +40,9 @@ func (a *app) up(args []string) error {
 		return badInput("use --ports fixed or --ports auto", "--ports %q isn't fixed or auto", *portsMode)
 	}
 	auto := *portsMode == "auto"
+	if *driver != driverDocker && *driver != driverNative && *driver != driverAuto {
+		return badInput("use --driver docker, native or auto", "--driver %q isn't docker, native or auto", *driver)
+	}
 	if *wait <= 0 {
 		return badInput("use a positive duration, like --wait 5m", "--wait %s isn't a usable time", *wait)
 	}
@@ -54,7 +60,7 @@ func (a *app) up(args []string) error {
 		}
 	}
 	if !*dry {
-		return a.startStack(f, *instName, *wait, env, auto)
+		return a.startStack(f, *instName, *wait, env, auto, *driver)
 	}
 	p, err := f.Plan(stackfile.PlanOptions{Instance: *instName, FreePort: freePorts(f, nil, nil), Env: env, AutoPorts: auto})
 	if err != nil {
@@ -63,11 +69,42 @@ func (a *app) up(args []string) error {
 	for _, w := range p.Warnings {
 		fmt.Fprintf(a.log, "envstack: warning: %s\n", w)
 	}
+	var real []string
+	mocks := 0
+	for _, d := range p.Dependencies {
+		switch d.Mode {
+		case stackfile.Real:
+			real = append(real, d.Name)
+		case stackfile.Mock:
+			mocks++
+		}
+	}
+	for _, sv := range p.Services {
+		if sv.Mode == stackfile.Mock {
+			mocks++
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	name, why, err := (&starter{f: f}).pickDriver(ctx, *driver, real, mocks)
+	if err != nil {
+		return err
+	}
+	var drv *health.Driver
+	if name != "" {
+		drv = &health.Driver{Name: name, Reason: why}
+	}
 	doc := struct {
-		DryRun bool `json:"dry_run"`
+		DryRun bool           `json:"dry_run"`
+		Driver *health.Driver `json:"driver,omitempty"`
 		*stackfile.Plan
-	}{true, p}
-	return a.result(doc, func(w io.Writer) { printPlan(w, p) })
+	}{true, drv, p}
+	return a.result(doc, func(w io.Writer) {
+		printPlan(w, p)
+		if drv != nil {
+			fmt.Fprintf(w, "\nDriver: %s (%s)\n", drv.Name, drv.Reason)
+		}
+	})
 }
 
 // freePorts returns a picker that hands out free host ports, never the

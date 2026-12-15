@@ -139,6 +139,26 @@
       },
       "additionalProperties": false
     },
+    "driver": {
+      "type": "object",
+      "description": "How the dependencies run: docker (Compose) or native (local processes), and why that one.",
+      "properties": {
+        "name": {
+          "enum": [
+            "docker",
+            "native"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
     "dependencies": {
       "type": "array",
       "items": {

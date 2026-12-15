@@ -231,6 +231,9 @@ jobs:
           # envstack doctor checking a new machine (HONEY-242)
           proofstack plan -o out/plan-envstack-doctor.html examples/envstack-doctor/curl
           proofstack run -o out/run-envstack-doctor.json --html out/evidence-envstack-doctor.html --commit "$COMMIT" examples/envstack-doctor/curl || code=$?
+          # envstack running a stack without Docker (HONEY-193)
+          proofstack plan -o out/plan-envstack-native.html examples/envstack-native/curl
+          proofstack run -o out/run-envstack-native.json --html out/evidence-envstack-native.html --commit "$COMMIT" examples/envstack-native/curl || code=$?
           # envstack reading, checking and planning a stack file (HONEY-187)
           proofstack plan -o out/plan-envstack-stackfile.html examples/envstack-stackfile/curl
           proofstack run -o out/run-envstack-stackfile.json --html out/evidence-envstack-stackfile.html --commit "$COMMIT" examples/envstack-stackfile/curl || code=$?
@@ -305,6 +308,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-envstack-cli.html out/evidence-envstack-cli.html | tee out/published-envstack-cli.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-doctor.html out/evidence-envstack-doctor.html | tee out/published-envstack-doctor.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-stackfile.html out/evidence-envstack-stackfile.html | tee out/published-envstack-stackfile.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-native.html out/evidence-envstack-native.html | tee out/published-envstack-native.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-up.html out/evidence-envstack-up.html | tee out/published-envstack-up.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-exec.html out/evidence-envstack-exec.html | tee out/published-envstack-exec.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-health.html out/evidence-envstack-health.html | tee out/published-envstack-health.json

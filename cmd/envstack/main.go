@@ -155,6 +155,10 @@ Works now:
                                      and runs each real, as a mock or as a stub;
                                      --ports auto gives every part a free port, so
                                      instances run side by side
+  envstack up --driver auto|docker|native
+                                     native runs the dependencies as local processes
+                                     from their native: blocks; auto picks native when
+                                     no Docker daemon answers and every one has a block
   envstack up --dry-run              check the stack file and print what up would start
   envstack plan [--profile P | --requires FILE]
                                      the parts an environment needs, each with its mode and

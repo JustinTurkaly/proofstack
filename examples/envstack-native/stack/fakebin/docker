@@ -1,0 +1,6 @@
+#!/bin/sh
+# A stand-in for a docker whose daemon answers, so the plan can show what
+# --driver auto picks on a machine with Docker.
+if [ "$1" = version ]; then echo 27.3.1; exit 0; fi
+echo "fake docker: only version works" >&2
+exit 1

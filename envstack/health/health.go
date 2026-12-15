@@ -27,6 +27,7 @@ type Report struct {
 	Environment  string     `json:"environment,omitempty"`
 	Timings      *Timings   `json:"timings,omitempty"`
 	Docker       *Docker    `json:"docker,omitempty"`
+	Driver       *Driver    `json:"driver,omitempty"`
 	Dependencies []*Part    `json:"dependencies"`
 	Services     []*Part    `json:"services"`
 	Surfaces     []*Surface `json:"surfaces"`
@@ -47,6 +48,12 @@ type Timings struct {
 type Docker struct {
 	StartedByEnvstack bool   `json:"started_by_envstack"`
 	Version           string `json:"version,omitempty"`
+}
+
+// Driver says how the dependencies run, and why that way.
+type Driver struct {
+	Name   string `json:"name"` // docker or native
+	Reason string `json:"reason"`
 }
 
 // Part is a dependency or a service.

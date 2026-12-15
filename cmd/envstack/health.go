@@ -85,6 +85,12 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 		}
 		s.report.Dependencies = append(s.report.Dependencies, s.depNow(ctx, n, ps[n]))
 	}
+	for _, n := range t.state.Native {
+		s.report.Dependencies = append(s.report.Dependencies, s.nativeNow(ctx, n))
+	}
+	if t.state.Driver != "" {
+		s.report.Driver = &health.Driver{Name: t.state.Driver, Reason: t.state.DriverReason}
+	}
 	s.times.DependenciesMS = time.Since(tDeps).Milliseconds()
 
 	// The ports up picked, so every address comes out as up resolved it.
@@ -107,6 +113,9 @@ func (a *app) attach(ctx context.Context, cmd string, args []string) (*checked, 
 			return h, ok
 		}
 		return 0, false
+	}
+	if t.state.Driver == driverNative {
+		published = nativePublished(t.state)
 	}
 	opts := stackfile.PlanOptions{Instance: *name, FreePort: ports.next, PublishedPort: published, Reveal: true, Env: env, AutoPorts: t.state.AutoPorts}
 	if c.real, err = t.f.Plan(opts); err == nil {

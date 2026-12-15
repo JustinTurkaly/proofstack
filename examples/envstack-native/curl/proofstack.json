@@ -1,0 +1,5 @@
+{
+  "title": "Envstack without Docker",
+  "ticket": "HONEY-193",
+  "spec": "examples/envstack-native/spec.md"
+}

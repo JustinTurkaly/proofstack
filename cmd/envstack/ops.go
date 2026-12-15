@@ -94,9 +94,11 @@ func (a *app) down(args []string) error {
 	doc := struct {
 		Instance string   `json:"instance"`
 		Stopped  []string `json:"stopped_services"`
-		Compose  string   `json:"compose"` // removed, not running or skipped
-		Project  string   `json:"project,omitempty"`
-		KeptData bool     `json:"kept_data"`
+		// StoppedDeps are the native driver's dependency processes.
+		StoppedDeps []string `json:"stopped_dependencies,omitempty"`
+		Compose     string   `json:"compose"` // removed, not running or skipped
+		Project     string   `json:"project,omitempty"`
+		KeptData    bool     `json:"kept_data"`
 	}{Instance: *name, Stopped: []string{}, KeptData: *keep, Compose: "skipped"}
 	p := t.project()
 	if t.state == nil {
@@ -119,6 +121,12 @@ func (a *app) down(args []string) error {
 		if proc.Stop(s.Pid, s.Ident, 5*time.Second) {
 			doc.Stopped = append(doc.Stopped, s.Name)
 			a.progress("stopped %s (pid %d)", s.Name, s.Pid)
+		}
+	}
+	for _, n := range t.state.Native {
+		if proc.Stop(n.Pid, n.Ident, 10*time.Second) {
+			doc.StoppedDeps = append(doc.StoppedDeps, n.Name)
+			a.progress("stopped %s (pid %d)", n.Name, n.Pid)
 		}
 	}
 	if p != nil {
@@ -153,9 +161,17 @@ func (a *app) down(args []string) error {
 		if err := t.inst.Remove(datasetFile); err != nil {
 			return err
 		}
+		// The native driver's data, like a volume.
+		if err := os.RemoveAll(t.inst.Path("data")); err != nil {
+			return err
+		}
 	}
 	return a.result(doc, func(w io.Writer) {
-		fmt.Fprintf(w, "%sInstance %s is down: %s stopped, Compose project %s.", term.For(w).Mark("done"), *name, plural(len(doc.Stopped), "service"), doc.Compose)
+		if t.state.Driver == driverNative {
+			fmt.Fprintf(w, "%sInstance %s is down: %s and %s stopped.", term.For(w).Mark("done"), *name, plural(len(doc.Stopped), "service"), nativeCount(len(doc.StoppedDeps)))
+		} else {
+			fmt.Fprintf(w, "%sInstance %s is down: %s stopped, Compose project %s.", term.For(w).Mark("done"), *name, plural(len(doc.Stopped), "service"), doc.Compose)
+		}
 		if *keep {
 			fmt.Fprint(w, " Volumes and saved points kept.")
 		}
@@ -308,7 +324,7 @@ func (a *app) logs(args []string) error {
 	*name = t.inst.Name
 	doc := struct {
 		Name  string   `json:"name"`
-		Kind  string   `json:"kind"` // service (a host process) or container
+		Kind  string   `json:"kind"` // service (a host process), process (a native dependency) or container
 		Lines []string `json:"lines"`
 	}{Name: part}
 	// A host service's own log file.
@@ -323,6 +339,18 @@ func (a *app) logs(args []string) error {
 		for svc, p := range t.state.Mocks {
 			if p == part {
 				mockOf = svc
+			}
+		}
+	}
+	if t.state != nil {
+		for _, n := range t.state.Native {
+			if n.Name == part {
+				doc.Kind, doc.Lines = "process", docker.Tail(filepath.Join(t.dir, n.Log), *tail)
+				return a.result(doc, func(w io.Writer) {
+					for _, l := range doc.Lines {
+						fmt.Fprintln(w, l)
+					}
+				})
 			}
 		}
 	}
@@ -404,6 +432,15 @@ func (t *target) check() (deps, services []*health.Part, all bool) {
 			}
 		}
 		if p.State == health.Stopped || p.State == health.Failed {
+			all = false
+		}
+		deps = append(deps, p)
+	}
+	for _, n := range st.Native {
+		wantDone := t.f != nil && t.f.Dependencies[n.Name] != nil && t.f.Dependencies[n.Name].Wait == "completed"
+		p := nativePart(t.dir, n, wantDone, 5)
+		p.URL = st.URLs[n.Name]
+		if p.State == health.Failed {
 			all = false
 		}
 		deps = append(deps, p)
