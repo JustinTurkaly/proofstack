@@ -17,6 +17,7 @@
 //	proofstack validate FILE...                         check Spec, Plan or Run IR files against their schemas
 //	proofstack schema NAME                              print a schema: spec, plan or run
 //	proofstack lint [--to FORMAT] DIR|PLAN.json         check ids, secrets in files and what a format can run
+//	proofstack usage collect|report                     what a PR cost to build: model usage and CI minutes
 //	proofstack guide                                    a short how-to for agents
 //	proofstack mcp                                      serve the commands as MCP tools over stdio
 //
@@ -90,6 +91,15 @@ Tests:
                                         root causes, drop remarks; exits 1 while any finding is kept
   conformance --format NAME [--keep DIR]
                                         hold a test format to the kitchen-sink suite; exits 1 on a problem
+
+What a PR cost to build:
+  usage collect [--logs DIR] [--branch NAME] [--pr N] [--ci FILE] [-o FILE] [--markdown FILE]
+                                        the agent's model calls, tokens and session time for a branch, read from
+                                        its session logs (default ~/.claude/projects), with the PR's CI minutes
+                                        from scripts/actions-cost --pr N --json; never estimates (default
+                                        usage/BRANCH.json); run and evidence take --usage FILE to show it
+  usage report [--by pr|ticket|day|project] [--tz ZONE] [--markdown] [FILE|DIR...]
+                                        total usage files (default folder usage) to compare before and after a change
 
 Sharing:
   publish [--site DIR] [--ticket KEY] [--base-url URL] PAGE...
@@ -180,6 +190,8 @@ func (a *app) dispatch(args []string) error {
 		return a.lint(args)
 	case "findings":
 		return a.findingsCmd(args)
+	case "usage":
+		return a.usageCmd(args)
 	case "publish":
 		return a.publish(args)
 	case "validate":

@@ -238,6 +238,18 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
       {{if .HealthOK}}<details><summary>Full health report</summary>{{.Health}}</details>{{end}}
     </section>
     {{end}}
+    {{with .Cost}}
+    <section class="env cost" aria-label="What this PR cost to build">
+      <h2>What {{.Title}} cost to build</h2>
+      <dl>
+        {{range .Facts}}<dt>{{.Name}}</dt><dd>{{.Value}}{{if .Note}} <span class="note">{{.Note}}</span>{{end}}</dd>
+        {{end}}{{range .Models}}<dt>{{.Name}}</dt><dd>{{.Value}}</dd>
+        {{end}}
+      </dl>
+      {{if .Unknown}}<ul class="changes" aria-label="Not measured">{{range .Unknown}}<li>Not measured: {{.}}</li>{{end}}</ul>{{end}}
+      <p class="note">Read from the agent's own session logs and the CI provider's billing data; nothing here is estimated.</p>
+    </section>
+    {{end}}
     {{range .Recordings}}
     <section class="walk" aria-label="Recorded walkthrough">
       <h2>Recorded walkthrough</h2>

@@ -1,0 +1,183 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack generated compose file",
+  "ticket": "HONEY-219",
+  "spec": "examples/envstack-compose/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Show prints the generated file",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Show the generated file as JSON",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "compose",
+              "show",
+              "--json",
+              "--file",
+              "examples/envstack-compose/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.path",
+              "value": "compose.envstack.yaml"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.content",
+              "value": "image: postgres:16-alpine"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.content",
+              "value": "image: redis:7.4"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.content",
+              "value": "image: wiremock/wiremock:3.9.1"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.content",
+              "value": "pg_isready"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.content",
+              "value": "db-data:/var/lib/postgresql/data"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.content",
+              "value": "# envstack-stack-sha256: "
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.content",
+              "value": "# envstack-body-sha256: "
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Write is safe to run again and never overwrites an edit",
+      "covers": [
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Write twice",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; d=$(mktemp -d); cp examples/envstack-compose/stack/envstack.yaml \"$d/\"; f=\"$d/envstack.yaml\"; envstack compose write --json --file \"$f\" | jq -r .result; envstack compose write --json --file \"$f\" | jq -r .result"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "written\nunchanged\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Edit by hand, then write",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; d=$(mktemp -d); cp examples/envstack-compose/stack/envstack.yaml \"$d/\"; f=\"$d/envstack.yaml\"; envstack compose write --file \"$f\" >/dev/null; echo \"# mine\" >> \"$d/compose.envstack.yaml\"; set +e; envstack compose write --file \"$f\" >/dev/null 2>\"$d/err\"; echo \"exit $?\"; tail -1 \"$d/compose.envstack.yaml\"; grep -c \"compose eject\" \"$d/err\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "exit 2\n# mine\n1\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Eject hands the file to the repo",
+      "covers": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Eject, then read both files",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; d=$(mktemp -d); cp examples/envstack-compose/stack/envstack.yaml \"$d/\"; f=\"$d/envstack.yaml\"; envstack compose eject --json --file \"$f\" | jq -c .trimmed; grep -c \"^compose: compose.envstack.yaml$\" \"$f\"; grep -c \"preset:\\|image:\" \"$f\" || true; grep -c \"envstack-body-sha256\" \"$d/compose.envstack.yaml\" || true"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "[\"db\",\"cache\",\"payments\"]\n1\n0\n0\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Show after eject",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; d=$(mktemp -d); cp examples/envstack-compose/stack/envstack.yaml \"$d/\"; f=\"$d/envstack.yaml\"; envstack compose eject --file \"$f\" >/dev/null; set +e; envstack compose show --file \"$f\" >/dev/null 2>\"$d/err\"; echo \"exit $?\"; grep -c \"names its own compose file\" \"$d/err\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "exit 2\n1\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

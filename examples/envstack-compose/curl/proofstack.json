@@ -1,0 +1,5 @@
+{
+  "title": "Envstack generated compose file",
+  "ticket": "HONEY-219",
+  "spec": "examples/envstack-compose/spec.md"
+}

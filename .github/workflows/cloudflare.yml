@@ -199,13 +199,35 @@ jobs:
           key: cloudflare-site-${{ github.run_id }}
           restore-keys: cloudflare-site-
 
+      # What this PR cost to build (HONEY-238): the usage file the agent
+      # committed for its branch (proofstack usage collect), with the PR's
+      # Actions minutes so far, shown on the main evidence page. The token
+      # stays in this step, away from the example's tests.
+      - name: Add this PR's Actions minutes to its usage file
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          f="usage/${HEAD_REF//\//-}.json"
+          if [ ! -f "$f" ]; then echo "No $f in this PR."; exit 0; fi
+          if scripts/actions-cost --repo "$GITHUB_REPOSITORY" --pr "$PR" > /tmp/actions-ci.json; then
+            proofstack usage collect --from "$f" --pr "$PR" --ci /tmp/actions-ci.json -o /tmp/pr-usage.json
+          else
+            echo "Couldn't read this PR's Actions minutes; the page shows them as unknown."
+            proofstack usage collect --from "$f" --pr "$PR" -o /tmp/pr-usage.json
+          fi
+
       - name: Build the site
         id: site
         run: |
           mkdir -p out
           proofstack plan -o out/plan.html examples/campaign-sync
           code=0
-          proofstack run -o out/run.json --html out/evidence.html --record gif --commit "$COMMIT" examples/campaign-sync || code=$?
+          cost=()
+          if [ -f /tmp/pr-usage.json ]; then cost=(--usage /tmp/pr-usage.json); fi
+          proofstack run -o out/run.json --html out/evidence.html --record gif --commit "$COMMIT" "${cost[@]}" examples/campaign-sync || code=$?
           # The recording is dropped, with a note in the run, when it is too big.
           recording=()
           if [ -f examples/campaign-sync/.proofstack/recordings/walkthrough.gif ]; then
@@ -220,7 +242,7 @@ jobs:
           # (HONEY-215), Pages project setup (HONEY-183), Linear links
           # (HONEY-185), shared setup blocks (HONEY-184); one publish each,
           # for the ticket's own pages
-          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review; do
+          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
             proofstack --json publish --site _site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" | tee "out/published-$d.json"
@@ -228,9 +250,15 @@ jobs:
           # envstack's command line, tested by Proofstack (HONEY-186)
           proofstack plan -o out/plan-envstack-cli.html examples/envstack-cli/curl
           proofstack run -o out/run-envstack-cli.json --html out/evidence-envstack-cli.html --commit "$COMMIT" examples/envstack-cli/curl || code=$?
+          # envstack writing a compose file for a repo without one (HONEY-219)
+          proofstack plan -o out/plan-envstack-compose.html examples/envstack-compose/curl
+          proofstack run -o out/run-envstack-compose.json --html out/evidence-envstack-compose.html --commit "$COMMIT" examples/envstack-compose/curl || code=$?
           # envstack doctor checking a new machine (HONEY-242)
           proofstack plan -o out/plan-envstack-doctor.html examples/envstack-doctor/curl
           proofstack run -o out/run-envstack-doctor.json --html out/evidence-envstack-doctor.html --commit "$COMMIT" examples/envstack-doctor/curl || code=$?
+          # envstack skills in the Claude Code plugin (HONEY-203)
+          proofstack plan -o out/plan-envstack-skills.html examples/envstack-skills/curl
+          proofstack run -o out/run-envstack-skills.json --html out/evidence-envstack-skills.html --commit "$COMMIT" examples/envstack-skills/curl || code=$?
           # envstack reading, checking and planning a stack file (HONEY-187)
           proofstack plan -o out/plan-envstack-stackfile.html examples/envstack-stackfile/curl
           proofstack run -o out/run-envstack-stackfile.json --html out/evidence-envstack-stackfile.html --commit "$COMMIT" examples/envstack-stackfile/curl || code=$?
@@ -291,6 +319,9 @@ jobs:
           proofstack plan -o out/plan-data-checks.html examples/data-checks/curl
           PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-data-checks.json --html out/evidence-data-checks.html --commit "$COMMIT" examples/data-checks/curl || code=$?
           envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datachecks || true
+          # Store plugins with conformance (HONEY-214).
+          proofstack plan -o out/plan-store-plugins.html examples/store-plugins/curl
+          proofstack run -o out/run-store-plugins.json --html out/evidence-store-plugins.html --commit "$COMMIT" examples/store-plugins/curl || code=$?
           # envstack env, exec and pinned tools (HONEY-200), with the
           # installed Hurl moved aside so exec has to bring the pinned one.
           proofstack plan -o out/plan-envstack-exec.html examples/envstack-exec/curl
@@ -303,7 +334,9 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html "${recording[@]}" | tee out/published.json
           proofstack --json publish --site _site --base-url "" out/plan-cli-steps.html out/evidence-cli-steps.html | tee out/published-cli-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-cli.html out/evidence-envstack-cli.html | tee out/published-envstack-cli.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-compose.html out/evidence-envstack-compose.html | tee out/published-envstack-compose.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-doctor.html out/evidence-envstack-doctor.html | tee out/published-envstack-doctor.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-skills.html out/evidence-envstack-skills.html | tee out/published-envstack-skills.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-stackfile.html out/evidence-envstack-stackfile.html | tee out/published-envstack-stackfile.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-up.html out/evidence-envstack-up.html | tee out/published-envstack-up.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-exec.html out/evidence-envstack-exec.html | tee out/published-envstack-exec.json
@@ -335,6 +368,7 @@ jobs:
             proofstack --json publish --site _site --base-url "" out/evidence-data-checks-checks.html | tee out/published-data-checks-checks.json
           fi
           proofstack --json publish --site _site --base-url "" out/plan-data-checks.html out/evidence-data-checks.html | tee out/published-data-checks.json
+          proofstack --json publish --site _site --base-url "" out/plan-store-plugins.html out/evidence-store-plugins.html | tee out/published-store-plugins.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui
           proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?

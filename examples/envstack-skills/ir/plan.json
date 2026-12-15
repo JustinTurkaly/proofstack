@@ -1,0 +1,415 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack skills in the Claude Code plugin",
+  "ticket": "HONEY-203",
+  "spec": "examples/envstack-skills/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "The plugin ships the stack skills",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "List the skills and their names",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; for f in agents/claude-code/skills/*/SKILL.md; do d=$(basename $(dirname $f)); n=$(sed -n 2p $f | sed 's/^name: //'); echo \"$d $n\"; done | jq -Rsc 'split(\"\\n\") | map(select(. != \"\") | split(\" \")) | {skills: map(.[0]), named: all(.[0] == .[1])}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": [
+                "features",
+                "plan",
+                "review",
+                "scope",
+                "stack-data",
+                "stack-debug",
+                "stack-up",
+                "verify"
+              ],
+              "path": "$.skills"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": true,
+              "path": "$.named"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Read the plugin file",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; jq -c '{name, stack: (.description | test(\"stack-up, stack-debug and stack-data\"))}' agents/claude-code/.claude-plugin/plugin.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "proofstack",
+              "path": "$.name"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": true,
+              "path": "$.stack"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "The skills call only envstack commands the CLI has",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run the stack skills test",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; go test -count=1 -run '^TestPluginStackSkills$' -v ./cmd/envstack 2>&1 | grep -E '^(--- |ok|FAIL)'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "--- PASS: TestPluginStackSkills"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Run the Proofstack skills test",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; go test -count=1 -run '^TestPluginSkills$' -v ./cmd/proofstack 2>&1 | grep -E '^(--- |ok|FAIL)'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "--- PASS: TestPluginSkills"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "stack-up proves the stack healthy before tests",
+      "covers": [
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Read the stack-up skill",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; jq -nc --argjson doctor $(grep -cF \"envstack doctor --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson dry $(grep -cF \"envstack up --dry-run --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson up $(grep -cF \"envstack up --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson health $(grep -cF \"envstack health --json\" agents/claude-code/skills/stack-up/SKILL.md) --argjson refuse $(grep -cF \"Don't run tests against a stack that isn't healthy\" agents/claude-code/skills/stack-up/SKILL.md) --argjson top $(grep -cF \"The top-level\" agents/claude-code/skills/stack-up/SKILL.md) --argjson fine $(grep -cF \"(a job that finished)\" agents/claude-code/skills/stack-up/SKILL.md) --argjson surface $(grep -cF \"the check that failed is in its\" agents/claude-code/skills/stack-up/SKILL.md) '{doctor: $doctor, dry: $dry, up: $up, health: $health, refuse: $refuse, top: $top, fine: $fine, surface: $surface}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.doctor"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.dry"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.up"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.health"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.refuse"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.top"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.fine"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.surface"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Run doctor on a small stack file",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "doctor",
+              "--json",
+              "--file",
+              "examples/envstack-ensure/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "notes",
+              "path": "$.stack"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "stack-file",
+              "path": "$.checks[0].id"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "pass",
+              "path": "$.checks[0].status"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Dry-run up on the same stack file",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--dry-run",
+              "--json",
+              "--file",
+              "examples/envstack-ensure/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": "notes",
+              "path": "$.stack"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "value": true,
+              "path": "$.dry_run"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "stack-debug fixes the cause and stops at a cap",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Read the stack-debug skill",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; jq -nc --argjson report $(grep -cF \"envstack health --json\" agents/claude-code/skills/stack-debug/SKILL.md) --argjson logs $(grep -cF \"envstack logs <part> --tail 200 --json\" agents/claude-code/skills/stack-debug/SKILL.md) --argjson code $(grep -cF \"**The service's code:**\" agents/claude-code/skills/stack-debug/SKILL.md) --argjson compose $(grep -cF \"**The repo's compose file:**\" agents/claude-code/skills/stack-debug/SKILL.md) --argjson stackfile $(grep -cF \"**The stack file (\" agents/claude-code/skills/stack-debug/SKILL.md) --argjson cap $(grep -cF \"Stop after 5 tries\" agents/claude-code/skills/stack-debug/SKILL.md) --argjson summary $(grep -cF \"each fix you tried with what happened\" agents/claude-code/skills/stack-debug/SKILL.md) --argjson person $(grep -cF \"Stop at once and say exactly what's needed\" agents/claude-code/skills/stack-debug/SKILL.md) '{report: $report, logs: $logs, code: $code, compose: $compose, stackfile: $stackfile, cap: $cap, summary: $summary, person: $person}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.report"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.logs"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.code"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.compose"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.stackfile"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.cap"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.summary"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.person"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "stack-data drafts, builds and lints",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Read the stack-data skill",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; jq -nc --argjson infer $(grep -cF \"envstack data infer --json\" agents/claude-code/skills/stack-data/SKILL.md) --argjson datasets $(grep -cF \"3. Build the datasets the requirements need\" agents/claude-code/skills/stack-data/SKILL.md) --argjson load $(grep -cF \"envstack data load <dataset> --json\" agents/claude-code/skills/stack-data/SKILL.md) --argjson lint $(grep -cF \"envstack data lint --json\" agents/claude-code/skills/stack-data/SKILL.md) --argjson before $(grep -cF \"Lint the factories before you finish\" agents/claude-code/skills/stack-data/SKILL.md) --argjson reload $(grep -cF \"load every dataset you built once more\" agents/claude-code/skills/stack-data/SKILL.md) --argjson skipped $(grep -cF \"It lists what it couldn't check under\" agents/claude-code/skills/stack-data/SKILL.md) '{infer: $infer, datasets: $datasets, load: $load, lint: $lint, before: $before, reload: $reload, skipped: $skipped}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.infer"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.datasets"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.load"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.lint"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.before"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.reload"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "value": 1,
+              "path": "$.skipped"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
