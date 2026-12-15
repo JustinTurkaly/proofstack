@@ -288,11 +288,17 @@ func (l *Lock) Check(root, branch, env, approvedBy string, reqs Reqs) (*Result, 
 		return nil, err
 	}
 	sort.SliceStable(r.Changes, func(i, j int) bool { return r.Changes[i].Path < r.Changes[j].Path })
-	if len(r.Changes) > 0 && strings.TrimSpace(approvedBy) != "" {
-		r.ApprovedBy = approvedBy
-	}
+	r.ApprovedBy = strings.TrimSpace(approvedBy)
 	r.Blocked = r.Mode == Strict && len(r.Changes) > 0 && r.ApprovedBy == ""
 	return r, nil
+}
+
+// Add records another change, such as to the lock file itself, and
+// updates Blocked.
+func (r *Result) Add(c Change) {
+	r.Changes = append(r.Changes, c)
+	sort.SliceStable(r.Changes, func(i, j int) bool { return r.Changes[i].Path < r.Changes[j].Path })
+	r.Blocked = r.Mode == Strict && r.ApprovedBy == ""
 }
 
 // Markdown is the PR comment's section on spec and plan changes.

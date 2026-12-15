@@ -145,7 +145,7 @@
         {
           "id": "SC-2.1",
           "kind": "cli",
-          "name": "Change the spec on a release branch",
+          "name": "A PR into a release branch changes the spec",
           "cli": {
             "command": "sh",
             "args": [
@@ -339,6 +339,12 @@
               "value": [
                 "REQ-3"
               ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[1].path",
+              "value": "proofstack.lock.json"
             }
           ]
         },
@@ -364,6 +370,42 @@
               "op": "equals",
               "path": "$.changes",
               "value": []
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "A PR that only switches the strict lock to flexible still fails",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && cd \"$d\" && g=\"git -c user.name=Pat -c user.email=pat@example.com\" && sed -i '0,/\"mode\": \"flexible\"/s//\"mode\": \"strict\"/' proofstack.lock.json && git init -q -b main && $g add -A && $g commit -qm approved && git checkout -qb agent/relax && sed -i '0,/\"mode\": \"strict\"/s//\"mode\": \"flexible\"/' proofstack.lock.json && $g commit -qam relax && proofstack --json lock check --base main --branch main"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mode",
+              "value": "strict"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes",
+              "value": [
+                {
+                  "path": "proofstack.lock.json",
+                  "change": "changed"
+                }
+              ]
             }
           ]
         }
@@ -465,7 +507,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "grep -n -e 'pull_request_review' -e 'lock check --base' -e 'proofstack-lock' .github/workflows/lock.yml"
+              "grep -n -e 'pull_request_target:' -e 'persist-credentials: false' -e 'lock check --root /tmp/pr --base refs/lock/base' -e 'commit_id ==' -e 'proofstack-lock -->' .github/workflows/lock.yml"
             ]
           },
           "expect": [
@@ -477,12 +519,22 @@
             {
               "subject": "stdout",
               "op": "contains",
-              "value": "pull_request_review:"
+              "value": "pull_request_target:"
             },
             {
               "subject": "stdout",
               "op": "contains",
-              "value": "lock check --base FETCH_HEAD"
+              "value": "persist-credentials: false"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "lock check --root /tmp/pr --base refs/lock/base --branch \"$BASE_REF\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": ".commit_id == \\\"$HEAD_SHA\\\""
             },
             {
               "subject": "stdout",

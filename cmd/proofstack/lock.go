@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -90,7 +91,7 @@ func (a *app) lockCheck(args []string) error {
 	file := fs.String("lock", lock.File, "the lock file")
 	root := fs.String("root", ".", "the repo's root")
 	base := fs.String("base", "", "read the lock file as it is on this git ref (such as origin/main), so a PR can't approve its own changes")
-	branch := fs.String("branch", "", "the branch, for the lock's overrides (default: the current git branch)")
+	branch := fs.String("branch", "", "the branch the PR merges into, for the lock's overrides (default: the current git branch)")
 	env := fs.String("env", os.Getenv("PROOFSTACK_ENV"), "the environment, for the lock's overrides (default $PROOFSTACK_ENV)")
 	approvedBy := fs.String("approved-by", "", "the person who approved this PR's spec and plan changes, such as from an approving review")
 	md := fs.String("markdown", "", "also write the PR comment's section to this file")
@@ -122,10 +123,22 @@ func (a *app) lockCheck(args []string) error {
 			*branch = strings.TrimSpace(string(out))
 		}
 	}
-	// The lock file itself is not a spec or plan; only the base's copy counts.
 	res, err := l.Check(*root, *branch, *env, *approvedBy, specReqs)
 	if err != nil {
 		return err
+	}
+	if *base != "" {
+		// Only the base's lock counts, so a change to the lock file itself
+		// (its mode, overrides or fingerprints) is a change to approve too.
+		head, err := os.ReadFile(filepath.Join(*root, *file))
+		switch {
+		case os.IsNotExist(err):
+			res.Add(lock.Change{Path: filepath.ToSlash(*file), Change: "removed"})
+		case err != nil:
+			return err
+		case !bytes.Equal(head, b):
+			res.Add(lock.Change{Path: filepath.ToSlash(*file), Change: "changed"})
+		}
 	}
 	if *md != "" {
 		if err := os.WriteFile(*md, []byte(lock.Markdown(res)), 0o644); err != nil {

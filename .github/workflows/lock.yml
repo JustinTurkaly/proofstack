@@ -1,18 +1,21 @@
 # Approved specs and plans (HONEY-239).
 #
-# When the repo has a proofstack.lock.json, this checks each PR against the
-# lock as it is on the base branch, so a PR can't approve its own changes.
-# In flexible mode it only lists what moved; in strict mode it fails until a
-# person other than the PR's author approves the PR in a review. A review
-# reruns it. It posts its section as one PR comment, updated on each run.
-# Without a lock file it does nothing.
+# When the base branch has a proofstack.lock.json, this checks each PR
+# against that lock, so a PR can't approve its own changes, delete the lock
+# or change its mode. In flexible mode it only lists what moved; in strict
+# mode it fails until a person other than the PR's author approves the PR's
+# latest commit in a review, then re-runs this check. It posts its section
+# as one PR comment, updated on each run.
+#
+# It runs on pull_request_target, so the workflow and the checker both come
+# from the base branch: the PR's code is never built or run here, and its
+# files are only read. That way an agent's PR can't change the check that
+# grades it.
 name: Approved specs and plans
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
-  pull_request_review:
-    types: [submitted, dismissed]
 
 permissions:
   contents: read
@@ -28,42 +31,55 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The base branch, as pull_request_target checks out by default.
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - name: Is there a lock file?
+          persist-credentials: false
+      - name: Does the base branch have a lock file?
         id: has
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          if [ -f proofstack.lock.json ]; then echo lock=yes >> "$GITHUB_OUTPUT"; else echo "No proofstack.lock.json; nothing to check."; fi
+          git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY" "+refs/heads/$BASE_REF:refs/lock/base" "+refs/pull/$PR/head:refs/lock/head"
+          if git cat-file -e refs/lock/base:proofstack.lock.json 2>/dev/null; then
+            echo lock=yes >> "$GITHUB_OUTPUT"
+          else
+            echo "The base branch has no proofstack.lock.json; nothing to check."
+          fi
       - uses: actions/setup-go@v6
         if: steps.has.outputs.lock == 'yes'
         with:
           go-version: stable
-      # The token stays out of the step that builds and runs the PR's code.
-      - name: Find a person's approval
+      - name: Find a person's approval of the latest commit
         id: review
         if: steps.has.outputs.lock == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # The latest approving review by someone other than the PR's author.
-          approver=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" \
-            --jq "[.[] | select(.state == \"APPROVED\" and .user.type == \"User\" and .user.login != \"$AUTHOR\")] | last | .user.login // empty")
+          # Each person's latest approving or blocking review; an approval
+          # counts only if it is on the PR's latest commit and not withdrawn.
+          approver=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" --jq "
+            [.[] | select(.user.type == \"User\" and .user.login != \"$AUTHOR\" and (.state == \"APPROVED\" or .state == \"CHANGES_REQUESTED\" or .state == \"DISMISSED\"))]
+            | group_by(.user.login) | map(last)
+            | map(select(.state == \"APPROVED\" and .commit_id == \"$HEAD_SHA\")) | last | .user.login // empty")
           echo "approver=$approver" >> "$GITHUB_OUTPUT"
-      - name: Check the PR against the base branch's lock
+      - name: Check the PR's files against the base branch's lock
         id: check
         if: steps.has.outputs.lock == 'yes'
         env:
           APPROVER: ${{ steps.review.outputs.approver }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
+          # The checker is built from the base branch; the PR is only read.
           go build -o /tmp/proofstack ./cmd/proofstack
-          git fetch -q --depth=1 origin "$BASE_REF"
+          git worktree add -q --detach /tmp/pr refs/lock/head
           code=0
-          /tmp/proofstack lock check --base FETCH_HEAD --branch "$HEAD_REF" --approved-by "$APPROVER" --markdown /tmp/lock.md || code=$?
+          /tmp/proofstack lock check --root /tmp/pr --base refs/lock/base --branch "$BASE_REF" --approved-by "$APPROVER" --markdown /tmp/lock.md || code=$?
+          if [ ! -f /tmp/lock.md ]; then echo "The lock check couldn't run." > /tmp/lock.md; [ "$code" = 0 ] && code=2; fi
           cat /tmp/lock.md >> "$GITHUB_STEP_SUMMARY"
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Post the result on the PR
@@ -71,6 +87,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          CODE: ${{ steps.check.outputs.code }}
         run: |
           { echo '<!-- proofstack-lock -->'; cat /tmp/lock.md; } > /tmp/comment.md
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
@@ -80,4 +97,4 @@ jobs:
           else
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@/tmp/comment.md > /dev/null
           fi
-          exit "${{ steps.check.outputs.code }}"
+          exit "${CODE:-2}"

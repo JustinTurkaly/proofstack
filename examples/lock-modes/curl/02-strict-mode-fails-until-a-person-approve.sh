@@ -7,8 +7,8 @@
 # plan: {"id":"SC-2","title":"Strict mode fails until a person approves","covers":["REQ-2","REQ-3","REQ-4"],"steps":null}
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
-# step: SC-2.1 Change the spec on a release branch
-# plan: {"id":"SC-2.1","kind":"cli","name":"Change the spec on a release branch","cli":{"command":"sh","args":["-c","d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' \"$d/loans/spec.md\" && proofstack --json lock check --root \"$d\" --branch release/2.0"]},"expect":[{"subject":"exit_code","op":"equals","value":1},{"subject":"json","path":"$.mode","op":"equals","value":"strict"},{"subject":"json","path":"$.blocked","op":"equals","value":true},{"subject":"json","path":"$.changes[0].requirements_changed","op":"equals","value":["REQ-2"]}]}
+# step: SC-2.1 A PR into a release branch changes the spec
+# plan: {"id":"SC-2.1","kind":"cli","name":"A PR into a release branch changes the spec","cli":{"command":"sh","args":["-c","d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' \"$d/loans/spec.md\" && proofstack --json lock check --root \"$d\" --branch release/2.0"]},"expect":[{"subject":"exit_code","op":"equals","value":1},{"subject":"json","path":"$.mode","op":"equals","value":"strict"},{"subject":"json","path":"$.blocked","op":"equals","value":true},{"subject":"json","path":"$.changes[0].requirements_changed","op":"equals","value":["REQ-2"]}]}
 step_1() {
 	ps_cli 'sh' \
 		--arg '-c' \
