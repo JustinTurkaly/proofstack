@@ -185,6 +185,11 @@
           "type": "integer",
           "minimum": 1
         },
+        "waited_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How long a step with eventually kept reading."
+        },
         "duration_ms": {
           "type": "integer",
           "minimum": 0

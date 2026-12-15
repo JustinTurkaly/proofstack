@@ -150,15 +150,7 @@ func Step(ctx context.Context, st plan.Step, vars map[string]string, mask *run.M
 	for i := range shown {
 		shown[i] = mask.Text(shown[i])
 	}
-	tries, interval := 1, DefaultWaitMs
-	if st.Retry != nil {
-		tries += st.Retry.Count
-		if st.Retry.IntervalMs > 0 {
-			interval = st.Retry.IntervalMs
-		}
-	}
-	for try := 1; try <= tries; try++ {
-		out.Tries = try
+	keepTrying(ctx, st, &out, func() {
 		out.Error, out.Expects, out.Captures, captured = "", nil, nil, nil
 		qctx, cancel := context.WithTimeout(ctx, QueryTimeout)
 		rows, err := q(qctx, conn, st.SQL.Query, params, st.SQL.Write)
@@ -169,15 +161,65 @@ func Step(ctx context.Context, st plan.Step, vars map[string]string, mask *run.M
 		} else {
 			captured = judge(&out, st, rows, mask)
 		}
-		if out.Status == run.Passed || try == tries || ctx.Err() != nil {
+	})
+	return out, captured
+}
+
+// keepTrying runs once, then again while the step hasn't passed: up to its
+// retry count, or until its eventually time runs out. With eventually it
+// records how long it waited; the last try's result is the one kept.
+func keepTrying(ctx context.Context, st plan.Step, out *run.Step, once func()) {
+	tries, interval := 1, DefaultWaitMs
+	var deadline time.Time
+	start := time.Now()
+	switch {
+	case st.Eventually != nil:
+		tries = 0 // as many as fit before the deadline
+		if st.Eventually.IntervalMs > 0 {
+			interval = st.Eventually.IntervalMs
+		} else if half := st.Eventually.TimeoutMs / 2; half > 0 && half < interval {
+			interval = half // a short timeout still reads more than once
+		}
+		deadline = start.Add(time.Duration(st.Eventually.TimeoutMs) * time.Millisecond)
+	case st.Retry != nil:
+		tries += st.Retry.Count
+		if st.Retry.IntervalMs > 0 {
+			interval = st.Retry.IntervalMs
+		}
+	}
+	wait := time.Duration(interval) * time.Millisecond
+	for try := 1; ; try++ {
+		out.Tries = try
+		once()
+		if out.Status == run.Passed || ctx.Err() != nil {
 			break
+		}
+		w := wait
+		if deadline.IsZero() {
+			if try >= tries {
+				break
+			}
+		} else {
+			left := time.Until(deadline)
+			if left <= 0 {
+				break
+			}
+			w = min(w, left) // the last read lands at the deadline
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Duration(interval) * time.Millisecond):
+		case <-time.After(w):
 		}
 	}
-	return out, captured
+	if st.Eventually != nil {
+		waited := time.Since(start)
+		if out.Tries > 1 {
+			out.WaitedMs = waited.Milliseconds()
+		}
+		if out.Status != run.Passed && out.Error == "" {
+			out.Error = fmt.Sprintf("still failing after waiting %s (%s)", waited.Round(100*time.Millisecond), plural(out.Tries, "read"))
+		}
+	}
 }
 
 // judge records the rows in the step's query and runs its expects and,
@@ -295,6 +337,9 @@ func subject(subj string, row *int, column string, rows *Rows) (any, error) {
 
 // Expect checks one expect against the rows.
 func Expect(e plan.Expect, rows *Rows, mask *run.Masker) run.ExpectResult {
+	if e.Subject == "rows" {
+		return rowsExpect(e, rows, mask)
+	}
 	res := run.ExpectResult{Subject: e.Subject, Name: e.Name, Path: describeWhere(e.Row, e.Column), Op: e.Op}
 	if len(e.Value) > 0 {
 		res.Expected = mask.JSON(string(e.Value))

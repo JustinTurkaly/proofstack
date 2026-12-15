@@ -57,15 +57,7 @@ func DataStep(ctx context.Context, st plan.Step, vars map[string]string, mask *r
 		out.Status, out.Error = run.Errored, mask.Text(err.Error())
 		return out, nil
 	}
-	tries, interval := 1, DefaultWaitMs
-	if st.Retry != nil {
-		tries += st.Retry.Count
-		if st.Retry.IntervalMs > 0 {
-			interval = st.Retry.IntervalMs
-		}
-	}
-	for try := 1; try <= tries; try++ {
-		out.Tries = try
+	keepTrying(ctx, st, &out, func() {
 		out.Error, out.Expects, out.Captures, captured = "", nil, nil, nil
 		qctx, cancel := context.WithTimeout(ctx, QueryTimeout)
 		recs, err := read(qctx, conn, d)
@@ -82,14 +74,7 @@ func DataStep(ctx context.Context, st plan.Step, vars map[string]string, mask *r
 		default:
 			captured = judge(&out, st, recordRows(where(recs, d.Where)), mask)
 		}
-		if out.Status == run.Passed || try == tries || ctx.Err() != nil {
-			break
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(time.Duration(interval) * time.Millisecond):
-		}
-	}
+	})
 	return out, captured
 }
 

@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -73,12 +74,16 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 				}
 			}
 			for _, e := range st.Expect {
-				if e.Subject != "row_count" && e.Subject != "row" && e.Subject != "column" {
-					add(path+".expect", fmt.Sprintf("a sql step has no %s to check", e.Subject), "check row_count, row or column")
+				if !rowSubject(e.Subject) {
+					add(path+".expect", fmt.Sprintf("a sql step has no %s to check", e.Subject), "check rows, row_count, row or column")
 					break
 				}
 			}
+			if st.SQL.Write && st.Eventually != nil {
+				add(path+".eventually", "would run the write again on every read", "wait only in read-only sql steps; split the write and the check into two steps")
+			}
 		}
+		checkRows(path, st, add)
 		if st.Seed != nil {
 			checkSeed(path, st, add)
 		}
@@ -87,7 +92,7 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 		}
 		if st.Kind != KindSQL && st.Kind != KindData {
 			for _, e := range st.Expect {
-				if e.Subject == "row_count" || e.Subject == "row" || e.Subject == "column" {
+				if rowSubject(e.Subject) {
 					add(path+".expect", fmt.Sprintf("%s is checked only on a sql or data step", e.Subject), "check it in a sql or data step")
 					break
 				}
@@ -205,9 +210,80 @@ func checkData(path string, st Step, p *Plan, add func(path, msg, fix string)) {
 		}
 	}
 	for _, e := range st.Expect {
-		if e.Subject != "row_count" && e.Subject != "row" && e.Subject != "column" {
-			add(path+".expect", fmt.Sprintf("a data step has no %s to check", e.Subject), "check row_count, row or column")
+		if !rowSubject(e.Subject) {
+			add(path+".expect", fmt.Sprintf("a data step has no %s to check", e.Subject), "check rows, row_count, row or column")
 			break
 		}
 	}
+}
+
+// rowSubject says whether a subject is one only a sql or data step has.
+func rowSubject(s string) bool {
+	return s == "rows" || s == "row_count" || s == "row" || s == "column"
+}
+
+// checkRows checks a step's rows checks and its eventually.
+func checkRows(path string, st Step, add func(path, msg, fix string)) {
+	if ev := st.Eventually; ev != nil {
+		switch {
+		case st.Kind != KindSQL && st.Kind != KindData:
+			add(path+".eventually", "waits only in a sql or data step", "give this step a retry instead")
+		case st.Retry != nil:
+			add(path+".eventually", "is set with retry, and a step waits one way", "keep eventually, which waits for a time, or retry, which counts tries")
+		case ev.TimeoutMs <= 0:
+			add(path+".eventually.timeout_ms", "must be more than 0", "say how long to keep reading, in milliseconds, such as 10000")
+		case ev.IntervalMs < 0 || ev.IntervalMs > ev.TimeoutMs:
+			add(path+".eventually.interval_ms", "must be between 0 and timeout_ms", "read again every few hundred milliseconds, such as 500")
+		}
+	}
+	for i, e := range st.Expect {
+		ep := fmt.Sprintf("%s.expect[%d]", path, i)
+		if len(e.Where) > 0 && e.Subject != "rows" {
+			add(ep+".where", "narrows rows only for subject rows", "check subject rows, or drop where")
+		}
+		if e.Subject != "rows" {
+			if e.Op == "match" || e.Op == "absent" {
+				add(ep+".op", fmt.Sprintf("%s checks only subject rows", e.Op), "check subject rows")
+			}
+			continue
+		}
+		if !contains(RowsOps, e.Op) {
+			add(ep+".op", fmt.Sprintf("%q is not a check on rows", e.Op), "use match, exists, absent, count or is_empty")
+			continue
+		}
+		if e.Column != "" {
+			add(ep+".column", "is not used by a rows check", "name the fields in value (match) or where")
+		}
+		if e.Row != nil && e.Op != "match" {
+			add(ep+".row", "is used only by match", "drop row, or narrow with where")
+		}
+		if e.Row != nil && *e.Row < 0 {
+			add(ep+".row", "must be 0 or more", "count rows from 0")
+		}
+		switch e.Op {
+		case "match":
+			var obj map[string]json.RawMessage
+			if json.Unmarshal(e.Value, &obj) != nil || len(obj) == 0 {
+				add(ep+".value", "must be an object of the fields a row holds", `give the fields, such as {"status": "sent"}`)
+			}
+		case "count":
+			var n float64
+			if json.Unmarshal(e.Value, &n) != nil || n < 0 || n != float64(int(n)) {
+				add(ep+".value", "must be a whole number of rows", "give the number of rows, such as 1")
+			}
+		case "exists", "absent":
+			if len(e.Value) > 0 {
+				add(ep+".value", fmt.Sprintf("is not used by %s", e.Op), "narrow the rows with where instead")
+			}
+		}
+	}
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }

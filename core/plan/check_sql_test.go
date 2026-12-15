@@ -124,3 +124,37 @@ func TestCheckData(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckRows(t *testing.T) {
+	p := &Plan{Schema: Schema, Title: "t", Vars: []Var{{Name: "db"}}, Scenarios: []Scenario{{ID: "S", Title: "s", Steps: []Step{
+		{ID: "S.1", Kind: KindSQL, Name: "n", SQL: &SQL{Connection: "db", Query: "select 1"},
+			Eventually: &Eventually{TimeoutMs: 0},
+			Expect: []Expect{
+				{Subject: "rows", Op: "match", Value: json.RawMessage(`[1]`)},
+				{Subject: "rows", Op: "equals", Value: json.RawMessage(`1`)},
+				{Subject: "rows", Op: "count", Value: json.RawMessage(`1.5`)},
+				{Subject: "rows", Op: "absent", Value: json.RawMessage(`1`)},
+				{Subject: "row_count", Op: "equals", Value: json.RawMessage(`1`), Where: map[string]json.RawMessage{"a": json.RawMessage(`1`)}},
+			}},
+		{ID: "S.2", Kind: KindSQL, Name: "n", SQL: &SQL{Connection: "db", Query: "select 1"},
+			Retry: &Retry{Count: 2}, Eventually: &Eventually{TimeoutMs: 100}},
+	}}}}
+	var msgs []string
+	for _, pr := range Check(p) {
+		msgs = append(msgs, pr.Message)
+	}
+	all := strings.Join(msgs, "\n")
+	for _, want := range []string{
+		"must be more than 0",
+		"must be an object of the fields a row holds",
+		`"equals" is not a check on rows`,
+		"must be a whole number of rows",
+		"is not used by absent",
+		"narrows rows only for subject rows",
+		"a step waits one way",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no problem says %q; got:\n%s", want, all)
+		}
+	}
+}

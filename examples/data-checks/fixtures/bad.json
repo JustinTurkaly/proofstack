@@ -1,0 +1,60 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Malformed checks",
+  "ticket": "HONEY-210",
+  "vars": [
+    {
+      "name": "db_url"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "B-1",
+      "title": "Malformed checks",
+      "steps": [
+        {
+          "id": "B-1.1",
+          "kind": "sql",
+          "name": "An unknown operator and a match with no fields",
+          "sql": {
+            "connection": "db_url",
+            "query": "select 1"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {}
+            }
+          ]
+        },
+        {
+          "id": "B-1.2",
+          "kind": "sql",
+          "name": "Retry and eventually together",
+          "sql": {
+            "connection": "db_url",
+            "query": "select 1"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "exists"
+            }
+          ],
+          "eventually": {
+            "timeout_ms": 1000
+          },
+          "retry": {
+            "count": 2
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -45,6 +45,9 @@ func Uses(sc Scenario) []string {
 		if st.Retry != nil {
 			set["feature retry"] = true
 		}
+		if st.Eventually != nil {
+			set["feature eventually"] = true
+		}
 		for _, e := range st.Expect {
 			set["subject "+e.Subject] = true
 			set["op "+e.Op] = true

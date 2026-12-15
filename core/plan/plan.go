@@ -154,7 +154,10 @@ type Step struct {
 	Expect   []Expect  `json:"expect,omitempty"`
 	Capture  []Capture `json:"capture,omitempty"`
 	Retry    *Retry    `json:"retry,omitempty"`
-	Source   *Source   `json:"source,omitempty"`
+	// Eventually reads again until a sql or data step passes or the time
+	// runs out.
+	Eventually *Eventually `json:"eventually,omitempty"`
+	Source     *Source     `json:"source,omitempty"`
 }
 
 // Pair is a name and value, kept in order (headers can repeat).
@@ -308,7 +311,14 @@ type Expect struct {
 	Value   json.RawMessage `json:"value,omitempty"`
 	Not     bool            `json:"not,omitempty"`
 	Raw     string          `json:"raw,omitempty"` // the native check, when subject or op is native
+	// Where narrows the rows a rows check looks at to those whose fields
+	// equal these values (dotted paths reach into JSON).
+	Where map[string]json.RawMessage `json:"where,omitempty"`
 }
+
+// RowsOps are the checks on subject rows, the rows of a sql or data step:
+// match (some row holds these fields), exists, absent, count, is_empty.
+var RowsOps = []string{"match", "exists", "absent", "count", "is_empty"}
 
 // Capture saves a value from a step for later steps.
 type Capture struct {
@@ -318,6 +328,13 @@ type Capture struct {
 	Row     *int   `json:"row,omitempty"`    // a sql row, from 0
 	Column  string `json:"column,omitempty"` // a sql column
 	Raw     string `json:"raw,omitempty"`
+}
+
+// Eventually reads a sql or data step again until it passes or TimeoutMs
+// runs out, for data that lands a moment after the request that wrote it.
+type Eventually struct {
+	TimeoutMs  int `json:"timeout_ms"`
+	IntervalMs int `json:"interval_ms,omitempty"`
 }
 
 // Retry repeats a step until its expects pass.

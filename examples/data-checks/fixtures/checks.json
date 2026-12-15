@@ -1,0 +1,162 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Orders written now and later",
+  "ticket": "HONEY-210",
+  "requires": {
+    "stack": "kitchen",
+    "under_test": [
+      "writer"
+    ]
+  },
+  "vars": [
+    {
+      "name": "writer_url"
+    },
+    {
+      "name": "db_url"
+    },
+    {
+      "name": "bus_admin"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "C-1",
+      "title": "Orders written now and later pass the same checks",
+      "steps": [
+        {
+          "id": "C-1.1",
+          "kind": "http",
+          "name": "Place order 210 for a kettle",
+          "request": {
+            "method": "POST",
+            "url": "{{writer_url}}/orders?id=210&item=kettle"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.written",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "C-1.2",
+          "kind": "sql",
+          "name": "Order 210 is in the orders table",
+          "sql": {
+            "connection": "db_url",
+            "query": "select id, item from orders where id in (210, 211) order by id"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "id": 210,
+                "item": "kettle"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "count",
+              "value": 1,
+              "where": {
+                "id": 210
+              }
+            }
+          ]
+        },
+        {
+          "id": "C-1.3",
+          "kind": "http",
+          "name": "Place order 211 for a mug, written in 2.5 seconds",
+          "request": {
+            "method": "POST",
+            "url": "{{writer_url}}/orders?id=211&item=mug&later_ms=2500"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.queued",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "C-1.4",
+          "kind": "sql",
+          "name": "Order 211 lands in the orders table",
+          "sql": {
+            "connection": "db_url",
+            "query": "select id, item from orders where id = 211"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "id": 211,
+                "item": "mug"
+              }
+            }
+          ],
+          "eventually": {
+            "timeout_ms": 20000,
+            "interval_ms": 500
+          }
+        },
+        {
+          "id": "C-1.5",
+          "kind": "data",
+          "name": "The orders topic has order 211 and order 210, and nothing keyed 999",
+          "data": {
+            "store": "pulsar",
+            "connection": "bus_admin",
+            "topic": "orders"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "exists",
+              "where": {
+                "key": "211"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "absent",
+              "where": {
+                "key": "999"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "key": "210",
+                "value": "kettle"
+              }
+            }
+          ],
+          "eventually": {
+            "timeout_ms": 20000,
+            "interval_ms": 500
+          }
+        }
+      ]
+    }
+  ]
+}

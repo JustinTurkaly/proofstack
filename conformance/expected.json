@@ -31,6 +31,9 @@
       "captures": {
         "seen_url": "/pass/json"
       }
+    },
+    "KS-19.1": {
+      "status": "passed"
     }
   },
   "fail": {
@@ -426,6 +429,23 @@
       "expects": [
         {
           "status": "failed"
+        },
+        {
+          "status": "failed"
+        }
+      ]
+    },
+    "KS-19.1": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "failed"
+        },
+        {
+          "status": "failed"
+        },
+        {
+          "status": "passed"
         },
         {
           "status": "failed"

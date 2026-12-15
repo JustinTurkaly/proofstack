@@ -43,6 +43,8 @@ type sqlBody struct {
 	Expect  []plan.Expect  `json:"expect,omitempty"`
 	Capture []plan.Capture `json:"capture,omitempty"`
 	Retry   *plan.Retry    `json:"retry,omitempty"`
+	// Eventually keeps reading until the step passes.
+	Eventually *plan.Eventually `json:"eventually,omitempty"`
 }
 
 func emitSQL(b *bytes.Buffer, st plan.Step) []string {
@@ -60,7 +62,7 @@ func emitSQL(b *bytes.Buffer, st plan.Step) []string {
 	} else if st.SQL == nil {
 		return []string{"a sql step needs sql"}
 	}
-	body, err := json.MarshalIndent(sqlBody{SQL: st.SQL, Seed: st.Seed, Data: st.Data, Expect: st.Expect, Capture: st.Capture, Retry: st.Retry}, "", "  ")
+	body, err := json.MarshalIndent(sqlBody{SQL: st.SQL, Seed: st.Seed, Data: st.Data, Expect: st.Expect, Capture: st.Capture, Retry: st.Retry, Eventually: st.Eventually}, "", "  ")
 	if err != nil {
 		return []string{err.Error()}
 	}
@@ -124,7 +126,7 @@ func extractSQL(file string, src []string) ([]sqlStep, error) {
 		case opener == dataStart:
 			kind = plan.KindData
 		}
-		st := plan.Step{Kind: kind, SQL: body.SQL, Seed: body.Seed, Data: body.Data, Expect: body.Expect, Capture: body.Capture, Retry: body.Retry,
+		st := plan.Step{Kind: kind, SQL: body.SQL, Seed: body.Seed, Data: body.Data, Expect: body.Expect, Capture: body.Capture, Retry: body.Retry, Eventually: body.Eventually,
 			Source: &plan.Source{File: file, Line: i + 1}}
 		s := sqlStep{line: i, step: st}
 		// The name is the comment line above the block, and the @step line

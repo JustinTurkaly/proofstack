@@ -234,6 +234,9 @@
         "retry": {
           "$ref": "#/$defs/retry"
         },
+        "eventually": {
+          "$ref": "#/$defs/eventually"
+        },
         "source": {
           "$ref": "#/$defs/source"
         }
@@ -698,6 +701,7 @@
             "stdout",
             "stderr",
             "duration",
+            "rows",
             "row_count",
             "row",
             "column",
@@ -736,6 +740,8 @@
             "ends_with",
             "is_type",
             "is_empty",
+            "match",
+            "absent",
             "native"
           ]
         },
@@ -745,6 +751,11 @@
         },
         "raw": {
           "type": "string"
+        },
+        "where": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "For subject rows: keep only the rows whose fields equal these values. A dotted name reaches into JSON."
         }
       },
       "additionalProperties": false,
@@ -768,7 +779,8 @@
                   "at_most",
                   "starts_with",
                   "ends_with",
-                  "is_type"
+                  "is_type",
+                  "match"
                 ]
               }
             },
@@ -1155,6 +1167,24 @@
       },
       "additionalProperties": false,
       "description": "The environment the plan runs in, for Envstack to bring up before the first step: the services under test, modes that differ from the stack's defaults, the dataset and the surfaces to check."
+    },
+    "eventually": {
+      "type": "object",
+      "description": "Read a sql or data step again until it passes or timeout_ms runs out.",
+      "properties": {
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "interval_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "timeout_ms"
+      ]
     }
   }
 }

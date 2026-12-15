@@ -1,0 +1,21 @@
+{
+  "title": "Checks that fail and say why",
+  "ticket": "HONEY-210",
+  "vars": [
+    {
+      "name": "writer_url"
+    },
+    {
+      "name": "db_url"
+    },
+    {
+      "name": "bus_admin"
+    }
+  ],
+  "requires": {
+    "stack": "kitchen",
+    "under_test": [
+      "writer"
+    ]
+  }
+}
