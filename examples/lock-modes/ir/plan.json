@@ -507,7 +507,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "grep -n -e 'pull_request_target:' -e 'persist-credentials: false' -e 'lock check --root /tmp/pr --base refs/lock/base' -e 'commit_id ==' -e 'proofstack-lock -->' .github/workflows/lock.yml"
+              "grep -n -e 'pull_request.base.sha' -e 'persist-credentials: false' -e 'lock check --root /tmp/pr --base refs/lock/base' -e 'commit_id ==' -e 'proofstack-lock -->' .github/workflows/lock.yml"
             ]
           },
           "expect": [
@@ -519,7 +519,7 @@
             {
               "subject": "stdout",
               "op": "contains",
-              "value": "pull_request_target:"
+              "value": "pull_request.base.sha"
             },
             {
               "subject": "stdout",

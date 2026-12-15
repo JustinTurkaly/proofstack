@@ -7,15 +7,18 @@
 # latest commit in a review, then re-runs this check. It posts its section
 # as one PR comment, updated on each run.
 #
-# It runs on pull_request_target, so the workflow and the checker both come
-# from the base branch: the PR's code is never built or run here, and its
-# files are only read. That way an agent's PR can't change the check that
-# grades it.
+# The checker and the lock both come from the base branch: the PR's code is
+# never built or run here, and its files are only read. It runs on
+# pull_request, because pull_request_target runs never started in this repo
+# (every one ended in startup_failure). So a PR could edit this file; such an
+# edit shows in the PR's diff for the reviewer to see.
 name: Approved specs and plans
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions:
   contents: read
@@ -31,9 +34,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # The base branch, as pull_request_target checks out by default.
+      # The base branch, not the PR: the checker is built from it.
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
       - name: Does the base branch have a lock file?
         id: has
