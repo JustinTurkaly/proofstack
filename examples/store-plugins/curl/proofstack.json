@@ -1,0 +1,5 @@
+{
+  "title": "Store plugins",
+  "ticket": "HONEY-214",
+  "spec": "examples/store-plugins/spec.md"
+}

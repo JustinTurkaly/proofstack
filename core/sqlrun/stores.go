@@ -19,6 +19,7 @@ import (
 
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/internal/resp"
+	"github.com/JustinTurkaly/proofstack/internal/storeplugin"
 )
 
 // Read reads a data step's records with plain clients: Redis over its
@@ -35,7 +36,23 @@ func Read(ctx context.Context, conn string, d plan.Data) ([]Record, error) {
 	case plan.StoreWireMock:
 		return readWireMock(ctx, conn, d.Method, d.Path)
 	}
-	return nil, fmt.Errorf("a data step can't read %q; use redis, aerospike, pulsar or wiremock", d.Store)
+	return readPlugin(ctx, conn, d)
+}
+
+// readPlugin reads through the store plugin envstack-store-STORE on PATH.
+func readPlugin(ctx context.Context, conn string, d plan.Data) ([]Record, error) {
+	p, err := storeplugin.Find(ctx, d.Store)
+	if errors.Is(err, storeplugin.ErrNotFound) {
+		return nil, fmt.Errorf("%q isn't a built-in store, and no %s%s is on PATH to read it", d.Store, storeplugin.Prefix, d.Store)
+	}
+	if err != nil {
+		return nil, err
+	}
+	recs, err := p.Read(ctx, storeplugin.Request{URL: conn, Path: d.Path, Key: d.Key})
+	if err != nil {
+		return nil, err
+	}
+	return recs, nil
 }
 
 func readRedis(ctx context.Context, conn string, cmd []string) ([]Record, error) {

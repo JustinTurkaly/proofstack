@@ -3,6 +3,7 @@ package plan
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/JustinTurkaly/proofstack/internal/storeplugin"
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/schema"
@@ -198,8 +199,13 @@ func checkData(path string, st Step, p *Plan, add func(path, msg, fix string)) {
 	case StoreWireMock:
 		need["method"], need["path"] = true, true
 	default:
-		add(path+".data.store", fmt.Sprintf("%q is not a store a data step reads", d.Store), "use redis, aerospike, pulsar or wiremock; read Postgres with a sql step")
-		return
+		if !storeplugin.Valid(d.Store) {
+			add(path+".data.store", fmt.Sprintf("%q is not a store a data step reads", d.Store), "use redis, aerospike, pulsar or wiremock, or a store plugin's name (lowercase letters, digits and -); read Postgres with a sql step")
+			return
+		}
+		// Any other name is a store plugin, envstack-store-NAME on PATH
+		// when the step runs. It reads a path, or one key.
+		need["path"], need["key"] = true, true
 	}
 	for _, f := range []struct {
 		name string

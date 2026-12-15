@@ -1,0 +1,23 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Price rounding fixture",
+  "ticket": "HONEY-901",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Prices round to the cent",
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Round a price",
+          "cli": {"command": "sh", "args": ["-c", "echo 'total: 10.50'"]},
+          "expect": [
+            {"subject": "exit_code", "op": "equals", "value": 0},
+            {"subject": "stdout", "op": "contains", "value": "total: 10.50"}
+          ]
+        }
+      ]
+    }
+  ]
+}

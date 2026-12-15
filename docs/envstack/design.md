@@ -471,7 +471,7 @@ Every run belongs to an instance, `main` by default, or named after the git work
 - **Any Compose service is a dependency.** A new database, broker or mock needs no Envstack code: add it to the compose file with a healthcheck and list it under `dependencies`.
 - **Any program is a service.** `go:` covers Go packages; `command:` runs anything else with a readiness check.
 - **Any check is a Hurl file or a command.** Surface checks and `ready` checks take Hurl files and commands as well as plain HTTP.
-- **Stores are built in for v0.1** (Postgres, Aerospike, Redis, Pulsar, WireMock, HTTP). A store plugin protocol, for data in something else, is listed under Later; it would use the same JSON-over-stdin shape as Proofstack's plugins.
+- **Stores:** Postgres, Aerospike, Redis, Pulsar, WireMock and HTTP are built in. Data in anything else plugs in as a store plugin, `envstack-store-NAME` on PATH, with the same JSON-over-stdin shape as Proofstack's plugins and a conformance suite. See [docs/store-plugins.md](../store-plugins.md).
 
 ## Seed data
 

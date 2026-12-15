@@ -249,12 +249,12 @@ jobs:
           if grep -q not-a-real-token-221 out/run-cli-steps.json out/evidence-cli-steps.html; then echo 'secret leaked'; exit 1; fi
           proofstack plan -o out/plan-cli-steps.html "$d/curl"
 
-      - name: Small fixes tested by Proofstack (HONEY-230, HONEY-215, HONEY-183, HONEY-185, HONEY-184, HONEY-225, HONEY-226)
+      - name: Small fixes tested by Proofstack (HONEY-230, HONEY-215, HONEY-183, HONEY-185, HONEY-184, HONEY-225, HONEY-226, HONEY-238)
         run: |
           # cookies in curl, Hurl failure messages, Pages project setup and
           # Linear links (both against stand-in APIs), shared setup blocks and the
-          # feature map and the proven-only review
-          for d in curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review; do
+          # feature map, the proven-only review and the token tracker
+          for d in curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker; do
             proofstack spec read --strict "examples/$d/spec.md"
             proofstack validate "examples/$d/ir/plan.json"
             proofstack lint "examples/$d/ir/plan.json"
@@ -322,6 +322,18 @@ jobs:
           proofstack validate out/run-envstack-native.json
           test "$(jq -r .status out/run-envstack-native.json)" = passed
           proofstack plan -o out/plan-envstack-native.html "$d/curl"
+      - name: Envstack skills in the Claude Code plugin, tested by Proofstack (HONEY-203)
+        run: |
+          d=examples/envstack-skills
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-skills "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-skills
+          proofstack run -o out/run-envstack-skills.json --html out/evidence-envstack-skills.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-skills.json
+          test "$(jq -r .status out/run-envstack-skills.json)" = passed
+          proofstack plan -o out/plan-envstack-skills.html "$d/curl"
 
       - name: Envstack reads, checks and plans a stack file, tested by Proofstack (HONEY-187)
         run: |
@@ -670,6 +682,24 @@ jobs:
           for f in checks failing; do proofstack validate "/tmp/data-checks-$f.json"; done
           test "$(jq -r .status out/run-data-checks.json)" = passed
           proofstack plan -o out/plan-data-checks.html "$d/curl"
+
+      # Store plugins: conformance on the sample and a broken plugin, and a
+      # data step that reads through the sample.
+      - name: Store plugins with conformance, tested by Proofstack (HONEY-214)
+        run: |
+          d=examples/store-plugins
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack validate "$d/fixtures/read.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/store-plugins-emit "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/store-plugins-emit
+          proofstack emit --to curl -o /tmp/store-plugins-read-emit "$d/fixtures/read.json"
+          diff -ru --exclude=.proofstack "$d/fixtures/read" /tmp/store-plugins-read-emit
+          proofstack run -o out/run-store-plugins.json --html out/evidence-store-plugins.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-store-plugins.json
+          test "$(jq -r .status out/run-store-plugins.json)" = passed
+          proofstack plan -o out/plan-store-plugins.html "$d/curl"
 
       - name: Take the data-steps stack down
         if: always()

@@ -291,7 +291,7 @@ func TestMCPToolsMatchCommands(t *testing.T) {
 			}
 		}
 	}
-	re := regexp.MustCompile(`(?m)^  ([a-z]+)\b(?: (read|write|show)\b)?`)
+	re := regexp.MustCompile(`(?m)^  ([a-z]+)\b(?: (read|write|show|collect|report)\b)?`)
 	for _, m := range re.FindAllStringSubmatch(usageText, -1) {
 		cmd := m[1]
 		if m[2] != "" {
@@ -324,7 +324,14 @@ func TestPluginSkills(t *testing.T) {
 			t.Errorf("%s: %v", f, err)
 		}
 	}
-	skills, _ := filepath.Glob(filepath.Join(root, "skills", "*", "SKILL.md"))
+	all, _ := filepath.Glob(filepath.Join(root, "skills", "*", "SKILL.md"))
+	var skills []string
+	for _, s := range all {
+		// The stack-* skills run envstack and are checked in cmd/envstack.
+		if !strings.HasPrefix(filepath.Base(filepath.Dir(s)), "stack-") {
+			skills = append(skills, s)
+		}
+	}
 	if len(skills) != 5 {
 		t.Fatalf("want the scope, plan, verify, features and review skills, got %v", skills)
 	}
@@ -349,7 +356,7 @@ func TestPluginSkills(t *testing.T) {
 				}
 				// Check the command and its flags exist: same command, --help.
 				cmd := []string{fields[1]}
-				if fields[1] == "spec" {
+				if fields[1] == "spec" || fields[1] == "usage" {
 					cmd = []string{fields[1], fields[2]}
 				}
 				_, help, _ := call(append(append([]string{}, cmd...), "--help")...)

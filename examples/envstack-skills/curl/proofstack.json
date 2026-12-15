@@ -1,0 +1,5 @@
+{
+  "title": "Envstack skills in the Claude Code plugin",
+  "ticket": "HONEY-203",
+  "spec": "examples/envstack-skills/spec.md"
+}
