@@ -17,6 +17,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/sqlrun"
+	"github.com/JustinTurkaly/proofstack/core/usage"
 )
 
 //go:embed templates/evidence.html
@@ -68,6 +69,7 @@ type evView struct {
 	Failures                                      []evFailure
 	Recordings                                    []evRecording // walkthroughs of the whole run
 	Envs                                          []evEnv       // what the scenarios ran against, from Envstack
+	Cost                                          *evCost       // what the PR cost to build (HONEY-238)
 	Scenarios                                     []evScenario
 	Replays                                       *pageReplays // data for the Replay viewer, nil without replays
 }
@@ -221,6 +223,55 @@ func envViews(envs []run.Environment) []evEnv {
 	return out
 }
 
+// evCost is what the PR this run checks cost to build: model usage from
+// the agent's session logs and the PR's CI minutes, with what wasn't
+// measured named, never estimated.
+type evCost struct {
+	Title   string
+	Facts   []evFact
+	Models  []evFact
+	Unknown []string
+}
+
+func costView(u *usage.Record) *evCost {
+	if u == nil {
+		return nil
+	}
+	c := &evCost{Title: u.Branch}
+	if u.PR > 0 {
+		c.Title = fmt.Sprintf("PR #%d", u.PR)
+	}
+	if u.Ticket != "" {
+		c.Facts = append(c.Facts, evFact{Name: "Ticket", Value: u.Ticket})
+	}
+	if len(u.Sessions) > 0 {
+		calls := 0
+		for _, s := range u.Sessions {
+			calls += s.Calls
+		}
+		c.Facts = append(c.Facts, evFact{Name: "Agent sessions", Value: fmt.Sprintf("%d, %s of session time", len(u.Sessions), usage.Duration(u.Seconds)), Note: fmt.Sprintf("%d model calls", calls)})
+	}
+	if u.Tokens != nil {
+		val := usage.Count(u.Tokens.Total())
+		if u.Partial() {
+			val += " (measured calls only)"
+		}
+		c.Facts = append(c.Facts, evFact{Name: "Tokens", Value: val, Note: fmt.Sprintf("%s in, %s out, %s cache read, %s cache write", usage.Count(u.Tokens.Input), usage.Count(u.Tokens.Output), usage.Count(u.Tokens.CacheRead), usage.Count(u.Tokens.CacheWrite))})
+	} else {
+		c.Facts = append(c.Facts, evFact{Name: "Tokens", Value: "unknown"})
+	}
+	if u.CI != nil {
+		c.Facts = append(c.Facts, evFact{Name: "CI", Value: fmt.Sprintf("%d billable minutes over %d runs", u.CI.Minutes, u.CI.Runs), Note: fmt.Sprintf("about $%.2f at $%g a minute", u.CI.Cost, u.CI.Rate)})
+	} else {
+		c.Facts = append(c.Facts, evFact{Name: "CI", Value: "unknown"})
+	}
+	for _, m := range u.Models {
+		c.Models = append(c.Models, evFact{Name: m.Model, Value: fmt.Sprintf("%d calls, %s tokens", m.Calls, usage.Count(m.Tokens.Total()))})
+	}
+	c.Unknown = u.Unknown
+	return c
+}
+
 // shortHash cuts a "sha256:..." digest to something a person can compare.
 func shortHash(h string) string {
 	algo, hex, ok := strings.Cut(h, ":")
@@ -251,6 +302,7 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 	v.Total = v.Passed + v.Failed + v.Errored + v.Skipped
 	v.Verdict = verdict(v)
 	v.Envs = envViews(r.Environment)
+	v.Cost = costView(r.Usage)
 	clips := map[string]*evRecording{} // a scenario's own clip, shown in its section
 	for _, rec := range r.Recordings {
 		er := evRecording{Path: rec.Path, Note: rec.Note}

@@ -278,12 +278,17 @@ func (a *app) run(args []string) error {
 	recordMB := fs.Int("record-max-mb", int(record.DefaultMaxBytes>>20), "largest recording to keep, in MB; a bigger one is made smaller or dropped")
 	stackFile := fs.String("stack", "", "the Envstack stack file for a plan with a requires block (default: envstack's own)")
 	instName := fs.String("instance", "", "the Envstack instance for a plan with a requires block (default: envstack's own)")
+	usageFile := fs.String("usage", "", "a usage file from proofstack usage collect, shown on the evidence page")
 	rf := addReplayFlags(fs)
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
 	}
 	if err := checkRecordFormat(*recordAs); err != nil {
+		return err
+	}
+	cost, err := readUsageFlag(*usageFile)
+	if err != nil {
 		return err
 	}
 	if *recordMB <= 0 {
@@ -373,6 +378,7 @@ func (a *app) run(args []string) error {
 		res.shotsDir = shotsDir
 	}
 	r := res.report
+	r.Usage = cost
 	if blocks := envBlocks(envs, run.NewMasker(res.secrets)); len(blocks) > 0 {
 		r.Environment = blocks
 	}
@@ -526,6 +532,7 @@ func (a *app) evidence(args []string) error {
 	fs := newFlags("evidence")
 	out := fs.String("o", "", "file to write (default evidence.html beside the run file)")
 	planDir := fs.String("plan", "", "test folder, so steps also show the request they sent")
+	usageFile := fs.String("usage", "", "a usage file from proofstack usage collect, shown on the page")
 	pos, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -536,6 +543,11 @@ func (a *app) evidence(args []string) error {
 	var r run.Report
 	if err := readJSONFile(pos[0], run.Schema, &r); err != nil {
 		return err
+	}
+	if *usageFile != "" {
+		if r.Usage, err = readUsageFlag(*usageFile); err != nil {
+			return err
+		}
 	}
 	var p *plan.Plan
 	var gaps []string
