@@ -1,0 +1,549 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Lock modes",
+  "ticket": "HONEY-239",
+  "spec": "examples/lock-modes/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Flexible mode lists what moved",
+      "covers": [
+        "REQ-1",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Check the untouched copy on a feature branch",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && proofstack --json lock check --root \"$d\" --branch feat/renewals"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mode",
+              "value": "flexible"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes",
+              "value": []
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.blocked",
+              "value": false
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Change the late fee and add a requirement on a feature branch",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' \"$d/loans/spec.md\" && proofstack --json lock check --root \"$d\" --branch feat/renewals"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.blocked",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[0].path",
+              "value": "loans/spec.md"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[0].change",
+              "value": "changed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[0].requirements_changed",
+              "value": [
+                "REQ-2"
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[0].requirements_added",
+              "value": [
+                "REQ-3"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "The PR comment's section names what moved",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' \"$d/loans/spec.md\" && proofstack lock check --root \"$d\" --branch feat/renewals"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "(flexible mode): this PR changes them"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "`loans/spec.md` changed: adds REQ-3; changes REQ-2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Strict mode fails until a person approves",
+      "covers": [
+        "REQ-2",
+        "REQ-3",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "A PR into a release branch changes the spec",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' \"$d/loans/spec.md\" && proofstack --json lock check --root \"$d\" --branch release/2.0"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mode",
+              "value": "strict"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.blocked",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[0].requirements_changed",
+              "value": [
+                "REQ-2"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "The PR comment's section says it fails",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' \"$d/loans/spec.md\" && proofstack lock check --root \"$d\" --branch release/2.0"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Strict mode: this PR changes approved specs or plans without a new approval."
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "In production, remove the plan and add a spec",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && rm \"$d/loans/ir/plan.json\" && mkdir -p \"$d/holds\" && cp \"$d/loans/spec.md\" \"$d/holds/spec.md\" && proofstack --json lock check --root \"$d\" --branch feat/holds --env production"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mode",
+              "value": "strict"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[0].path",
+              "value": "holds/spec.md"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[0].change",
+              "value": "added"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[0].requirements_added",
+              "value": [
+                "REQ-1",
+                "REQ-2"
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[1].path",
+              "value": "loans/ir/plan.json"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[1].change",
+              "value": "removed"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.4",
+          "kind": "cli",
+          "name": "A person's approval lets the release branch pass",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' \"$d/loans/spec.md\" && proofstack --json lock check --root \"$d\" --branch release/2.0 --approved-by \"Pat Example\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.blocked",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.approved_by",
+              "value": "Pat Example"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A PR can't approve its own changes",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Re-approve in the PR's own lock, then check against the base branch",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && cd \"$d\" && g=\"git -c user.name=Pat -c user.email=pat@example.com\" && git init -q -b main && $g add -A && $g commit -qm approved && git checkout -qb release/2.0 && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' loans/spec.md && proofstack lock approve --by \"an agent\" loans/spec.md >/dev/null && $g commit -qam \"re-approve\" && proofstack --json lock check --base main"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.blocked",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.branch",
+              "value": "release/2.0"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[0].requirements_added",
+              "value": [
+                "REQ-3"
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes[1].path",
+              "value": "proofstack.lock.json"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Without the base branch the PR's own lock would pass it",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && cd \"$d\" && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' loans/spec.md && proofstack lock approve --by \"an agent\" loans/spec.md >/dev/null && proofstack --json lock check --branch release/2.0"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes",
+              "value": []
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "A PR that only switches the strict lock to flexible still fails",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && cd \"$d\" && g=\"git -c user.name=Pat -c user.email=pat@example.com\" && sed -i '0,/\"mode\": \"flexible\"/s//\"mode\": \"strict\"/' proofstack.lock.json && git init -q -b main && $g add -A && $g commit -qm approved && git checkout -qb agent/relax && sed -i '0,/\"mode\": \"strict\"/s//\"mode\": \"flexible\"/' proofstack.lock.json && $g commit -qam relax && proofstack --json lock check --base main --branch main"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mode",
+              "value": "strict"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.changes",
+              "value": [
+                {
+                  "path": "proofstack.lock.json",
+                  "change": "changed"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "A person's approval is fingerprinted",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Approve the changed spec",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && cd \"$d\" && sed -i -e 's/25 cents a day/50 cents a day/' -e '/REQ-2/a - **REQ-3** When a member renews a book, the system shall add two weeks.' loans/spec.md && proofstack --json lock approve --by \"Pat Example\" loans/spec.md"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.approved[1].path",
+              "value": "loans/spec.md"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.approved[1].approved_by",
+              "value": "Pat Example"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.approved[1].sha256"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.approved[0].approved_by",
+              "value": "Pat Example"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"REQ-3\": "
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "An approval with no name is refused",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/lock-modes/fixtures/repo/. \"$d\" && cd \"$d\" && proofstack --json lock approve loans/spec.md"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.message",
+              "value": "no approver given"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "CI runs the check on each PR",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Read the lock workflow",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -n -e 'pull_request_target:' -e 'persist-credentials: false' -e 'lock check --root /tmp/pr --base refs/lock/base' -e 'commit_id ==' -e 'proofstack-lock -->' .github/workflows/lock.yml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "pull_request_target:"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "persist-credentials: false"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "lock check --root /tmp/pr --base refs/lock/base --branch \"$BASE_REF\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": ".commit_id == \\\"$HEAD_SHA\\\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "<!-- proofstack-lock -->"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
