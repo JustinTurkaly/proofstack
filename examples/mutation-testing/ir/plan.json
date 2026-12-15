@@ -1,0 +1,319 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Mutation testing",
+  "ticket": "HONEY-240",
+  "spec": "examples/mutation-testing/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Exact tests are strong, loose ones weak",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Change the fee and loan code and rerun the tests after each change",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/mutation-testing/fixtures/library/. \"$d\" && cd \"$d\" && proofstack --json mutate --src REQ-1=fees.py --src REQ-2=loans.py tests/curl"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.status",
+              "value": "weak"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.requirements[0].id",
+              "value": "REQ-1"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.requirements[0].strength",
+              "value": "strong"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.requirements[0].killed",
+              "value": 5
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.requirements[0].mutants",
+              "value": 5
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.requirements[1].id",
+              "value": "REQ-2"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.requirements[1].strength",
+              "value": "weak"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.requirements[1].killed",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.requirements[1].mutants",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.mutants[5].from",
+              "value": "=="
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.mutants[5].to",
+              "value": "!="
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.requirements[1].survived[0]",
+              "value": "M6"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "The code is as it was afterwards, with no copies left behind",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/mutation-testing/fixtures/library/. \"$d\" && cd \"$d\" && cp fees.py /tmp/fees-240.py && cp loans.py /tmp/loans-240.py && proofstack mutate --src REQ-1=fees.py --src REQ-2=loans.py tests/curl >/dev/null && cmp fees.py /tmp/fees-240.py && cmp loans.py /tmp/loans-240.py && test ! -e tests/curl/.proofstack/mutate-backup && test ! -e __pycache__ && echo unchanged"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "unchanged"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A weak proof can fail the build",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run with --fail-weak",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/mutation-testing/fixtures/library/. \"$d\" && cd \"$d\" && proofstack --json mutate --src REQ-1=fees.py --src REQ-2=loans.py --fail-weak tests/curl"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.mutation.status",
+              "value": "weak"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "The page and the PR comment show it",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Write the evidence page with the mutation result",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/mutation-testing/fixtures/library/. \"$d\" && cd \"$d\" && proofstack mutate --src REQ-1=fees.py --src REQ-2=loans.py -o /tmp/mutation-240.json tests/curl >/dev/null && proofstack run --mutation /tmp/mutation-240.json --html /tmp/evidence-240.html tests/curl >/dev/null && cat /tmp/evidence-240.html"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "How strongly the tests prove each requirement"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "REQ-2 is only weakly proven"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Not caught: REQ-2: loans.py line 6: 42 to 43"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "caught 5 of 5 changes"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Write the PR comment",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/mutation-testing/fixtures/library/. \"$d\" && cd \"$d\" && proofstack mutate --src REQ-1=fees.py --src REQ-2=loans.py --markdown /tmp/mutation-240.md tests/curl >/dev/null && cat /tmp/mutation-240.md"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "<!-- proofstack-mutation -->"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "REQ-2 is only weakly proven"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "| REQ-1 | strong | 5 of 5 |"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "| REQ-2 | weak | 0 of 3 |"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "- REQ-2: `loans.py` line 7, `21` to `22`"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "Bad input is refused",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "No source file",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/mutation-testing/fixtures/library/. \"$d\" && cd \"$d\" && proofstack --json mutate tests/curl"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.message",
+              "value": "no source file given"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "A requirement no test covers",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && cp -r examples/mutation-testing/fixtures/library/. \"$d\" && cd \"$d\" && proofstack --json mutate --src REQ-9=fees.py tests/curl"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.error.message",
+              "value": "no test covers REQ-9"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
