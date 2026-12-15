@@ -237,6 +237,9 @@
             "pattern": "^[a-z][a-z0-9_-]*$",
             "x-fix": "use lower case letters, digits, - and _, starting with a letter"
           }
+        },
+        "native": {
+          "$ref": "#/$defs/native"
         }
       },
       "additionalProperties": false
@@ -696,6 +699,83 @@
           "description": "The program's path inside the archive, when the download is a .tar.gz, .tgz or .zip."
         }
       }
+    },
+    "native": {
+      "type": "object",
+      "description": "How the native driver runs this dependency as a local process, when Docker isn't used. ${port.N} is the host port for container port N, ${data} its data folder.",
+      "properties": {
+        "run": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            }
+          ],
+          "x-anyof-message": "is not a string or a list of strings",
+          "x-anyof-fix": "use one string, or a list like [a, b]",
+          "description": "The command, kept in the foreground. A string runs with sh -c."
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "x-anyof-message": "is not a plain value",
+            "x-anyof-fix": "use a string, number or true/false"
+          }
+        },
+        "dir": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the command runs, from the stack file's folder."
+        },
+        "ready": {
+          "$ref": "#/$defs/check"
+        },
+        "setup": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ],
+            "x-anyof-message": "is not a string or a list of strings",
+            "x-anyof-fix": "use one string, or a list like [a, b]"
+          },
+          "description": "Commands run in order once the dependency is ready, each to exit 0."
+        }
+      },
+      "required": [
+        "run"
+      ],
+      "additionalProperties": false
     }
   }
 }

@@ -131,7 +131,7 @@ func (a *app) ensure(args []string) error {
 		doc.Started = true
 		a.progress("starting %s: %s", *instName, doc.Why)
 		auto := st != nil && st.AutoPorts
-		rep, err := a.subRun(func(s *app) error { return s.startStack(f, *instName, *wait, env, auto) })
+		rep, err := a.subRun(func(s *app) error { return s.startStack(f, *instName, *wait, env, auto, driverAuto) })
 		doc.Report = rep.Report
 		if err != nil {
 			return a.ensureFailed(doc, err)

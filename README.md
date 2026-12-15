@@ -96,6 +96,7 @@ Envstack starts a repo's running environment from one stack file and proves it h
 - **Real, mock or stub per part:** a profile or a plan's `requires` block picks what starts and how, and `envstack plan` shows why, starting nothing.
 - **Config written for you:** each service gets its own config file pointing at what's running; the committed one never changes (`config show NAME --diff`).
 - **Side by side:** `--ports auto` gives every part a free port, so parallel agents don't collide.
+- **No Docker needed:** give a dependency a `native:` block and `--driver native` (or `auto`, when no Docker daemon answers) runs it as a local process, with its data and log under `.envstack/`.
 - **Fast resets and data:** `envstack reset` puts every store back to the point saved once the stack was healthy, with no restart; `data snapshot`, `data restore`, `data insert` and `data schema` work the same way across stores.
 - **Seed data:** factories and datasets in YAML make records in every store; `data infer` drafts factories from the live schemas and `data lint` checks them.
 - **Proofstack's partner:** a plan that declares `requires` is brought up by `proofstack run` itself, through `envstack ensure`, and gets the stack's outputs as variables. `envstack exec -- proofstack run ...` does the same for any plan, with pinned tools such as Hurl first on `PATH`.

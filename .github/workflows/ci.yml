@@ -323,6 +323,18 @@ jobs:
           test "$(jq -r .status out/run-envstack-doctor.json)" = passed
           proofstack plan -o out/plan-envstack-doctor.html "$d/curl"
 
+      - name: Envstack runs a stack without Docker, tested by Proofstack (HONEY-193)
+        run: |
+          d=examples/envstack-native
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-native "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-native
+          proofstack run -o out/run-envstack-native.json --html out/evidence-envstack-native.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-native.json
+          test "$(jq -r .status out/run-envstack-native.json)" = passed
+          proofstack plan -o out/plan-envstack-native.html "$d/curl"
       - name: Envstack skills in the Claude Code plugin, tested by Proofstack (HONEY-203)
         run: |
           d=examples/envstack-skills

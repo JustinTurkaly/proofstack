@@ -75,6 +75,12 @@ type State struct {
 	// for; Stubs maps each stub listener to the log of what callers sent.
 	Mocks map[string]string `json:"mocks,omitempty"`
 	Stubs map[string]string `json:"stubs,omitempty"`
+	// Driver is how up ran the dependencies: docker (the default when
+	// empty) or native. Native holds the processes the native driver
+	// started for them, so down stops them even after up was killed.
+	Driver       string          `json:"driver,omitempty"`
+	DriverReason string          `json:"driver_reason,omitempty"`
+	Native       []*ServiceState `json:"native,omitempty"`
 }
 
 // ServiceState is one host service.
@@ -84,6 +90,12 @@ type ServiceState struct {
 	Ident string `json:"ident,omitempty"` // the process's start time, so a reused pid isn't mistaken for it
 	Log   string `json:"log"`             // relative to the stack file's folder
 	URL   string `json:"url,omitempty"`
+	// Exit is the file a native process's exit code is written to when
+	// it ends, relative to the stack file's folder.
+	Exit string `json:"exit,omitempty"`
+	// Spec sums up what a native process was started with (command,
+	// env, folder, ports), so a later up keeps it only if nothing changed.
+	Spec string `json:"spec,omitempty"`
 }
 
 // Service returns the named service's state, or nil.

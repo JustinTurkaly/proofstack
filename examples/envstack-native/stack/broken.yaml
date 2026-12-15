@@ -1,0 +1,12 @@
+# Like envstack.yaml, but the file server dies three seconds after it starts
+# serving, so status can show how it exited.
+version: 1
+name: native-broken
+compose: compose.yaml
+
+dependencies:
+  files:
+    url: http://${host}:${port.8000}
+    native:
+      run: "python3 -m http.server ${port.8000} --bind ${host} --directory ${data} & pid=$!; sleep 3; echo 'disk full, giving up' >&2; kill $pid; exit 7"
+      ready: { http: /, timeout: 20s }

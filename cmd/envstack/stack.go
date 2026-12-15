@@ -47,11 +47,15 @@ type starter struct {
 	tServices   time.Time // when up began building the services
 	cmd         string    // the command, for messages: up, health or restart
 	auto        bool      // up --ports auto
+	driver      string    // up --driver: docker, native or auto
 	old         *instance.State
 	env         *stackfile.Environment
 	// early holds the parts of mock and stub services, filed before the
 	// services are reported.
 	early map[string]*health.Part
+	// warnMu guards report.Warnings: native dependencies are waited on
+	// side by side.
+	warnMu sync.Mutex
 }
 
 // progress notes a finished step on stderr. On a terminal it gets a check
@@ -82,7 +86,7 @@ func (a *app) progressLive() *term.Live {
 }
 
 // startStack is envstack up without --dry-run.
-func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env *stackfile.Environment, auto bool) error {
+func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env *stackfile.Environment, auto bool, driver string) error {
 	if f.Generated() {
 		// No compose file of its own: write Envstack's, then run it like
 		// any other.
@@ -101,7 +105,7 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	s := &starter{a: a, f: f, inst: instance.New(f.Dir, name), start: time.Now(), wait: wait, env: env, auto: auto}
+	s := &starter{a: a, f: f, inst: instance.New(f.Dir, name), start: time.Now(), wait: wait, env: env, auto: auto, driver: driver}
 	if err := s.inst.Prepare(); err != nil {
 		return err
 	}
@@ -181,18 +185,76 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		composeSvcs = append(composeSvcs, m.Service)
 	}
 	s.state.Deps = composeSvcs
+	driverName, reason, err := s.pickDriver(ctx, s.driver, deps, len(mocks))
+	if err != nil {
+		return err
+	}
+	if driverName != "" {
+		s.report.Driver = &health.Driver{Name: driverName, Reason: reason}
+		s.state.Driver, s.state.DriverReason = driverName, reason
+	}
+	native := driverName == driverNative
+	// Native processes from the last up that are still running and still
+	// needed stay recorded from the first save on, so down can stop them
+	// even if this up fails or is killed before it gets to them.
+	keep := map[string]bool{}
+	if native && old != nil && old.Driver == driverNative {
+		want := map[string]bool{}
+		for _, n := range deps {
+			if f.Dependencies[n].Wait != "completed" {
+				want[n] = true
+			}
+		}
+		for _, n := range old.Native {
+			if want[n.Name] && proc.Running(n.Pid, n.Ident) {
+				keep[n.Name] = true
+				s.state.Native = append(s.state.Native, n)
+			}
+		}
+	}
+	if native {
+		// Nothing of this instance runs in Compose.
+		composeSvcs, s.state.Deps = nil, nil
+		// A Compose project from an earlier docker up stays recorded, so a
+		// later down removes its containers and volumes.
+		s.state.Compose = nil
+		if old != nil {
+			s.state.Compose = old.Compose
+		}
+	}
 	// Saved before anything starts, so down can clean up even if this up
 	// is interrupted part way.
 	if err := s.inst.SaveState(s.state); err != nil {
 		return err
 	}
 	s.project = &compose.Project{Name: draft.Project, Dir: f.Dir, Files: f.Compose}
-	if old != nil {
+	if old != nil && (len(old.Deps) > 0 && (!native || docker.Answers(ctx))) {
 		s.stopUnneeded(ctx, old, composeSvcs)
+	}
+	if old != nil && old.Driver == driverNative {
+		if stopped := stopNative(old.Native, keep); len(stopped) > 0 {
+			a.progress("stopped %s: not needed now", strings.Join(stopped, ", "))
+		}
 	}
 
 	// Docker and the dependencies.
-	if len(composeSvcs) > 0 {
+	if native {
+		ok, err := s.runNative(ctx, deps, ports, old)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			blocker := s.firstFailed()
+			for _, sv := range draft.Services {
+				p := s.servicePart(sv, sv.URL)
+				if p.State == health.NotStarted {
+					p.BlockedBy = blocker
+				}
+				s.report.Services = append(s.report.Services, p)
+			}
+			return s.finish(ctx, draft, nil)
+		}
+	} else if len(composeSvcs) > 0 {
 		info, err := docker.Ensure(ctx, docker.Options{LogDir: filepath.Join(f.Dir, instance.Root), Euid: os.Geteuid()})
 		if err != nil {
 			return dockerError(err)
@@ -228,7 +290,10 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 	}
 
 	// Every port is known now, so the real plan can resolve.
-	ps := s.ps(ctx, deps)
+	var ps map[string]*compose.Container
+	if !native {
+		ps = s.ps(ctx, deps)
+	}
 	for _, n := range deps {
 		if c := ps[n]; c != nil && len(c.Ports) > 0 {
 			if s.state.Published == nil {
@@ -247,6 +312,9 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 			return h, ok
 		}
 		return 0, false
+	}
+	if native {
+		published = nativePublished(s.state)
 	}
 	ports.replay()
 	real, err := f.Plan(stackfile.PlanOptions{Instance: name, FreePort: ports.next, PublishedPort: published, Reveal: true, Env: env, AutoPorts: auto})
@@ -959,6 +1027,8 @@ func (s *starter) surfaceOptions() *health.SurfaceOptions {
 }
 
 func (s *starter) warn(part, msg, fix string) {
+	s.warnMu.Lock()
+	defer s.warnMu.Unlock()
 	s.report.Warnings = append(s.report.Warnings, &health.Warning{Part: part, Message: msg, Fix: fix})
 	s.a.progressLive().Warn(msg)
 }
@@ -971,6 +1041,9 @@ func printReport(w io.Writer, r *health.Report, inst *instance.Instance) {
 	}
 	took := (time.Duration(r.TookMS) * time.Millisecond).Round(100 * time.Millisecond)
 	fmt.Fprintf(w, "%s%s (instance %s) is %s, after %s.\n", st.Mark(map[bool]string{true: "healthy", false: "failed"}[r.Healthy]), st.Bold(r.Stack), r.Instance, verdict, took)
+	if r.Driver != nil && r.Driver.Name == driverNative {
+		fmt.Fprintf(w, "Dependencies run as local processes (native driver): %s.\n", r.Driver.Reason)
+	}
 	if r.Docker != nil && r.Docker.StartedByEnvstack {
 		fmt.Fprintf(w, "Docker %s: Envstack started the daemon.\n", r.Docker.Version)
 	}

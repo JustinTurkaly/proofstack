@@ -141,3 +141,26 @@ func TestStopKillsTheGroupAfterTheLeaderExits(t *testing.T) {
 		t.Fatal("the child should be gone")
 	}
 }
+
+func TestStartRecordedKeepsTheExitCode(t *testing.T) {
+	dir := t.TempDir()
+	exit := filepath.Join(dir, "job.exit")
+	if err := os.WriteFile(exit, []byte("99\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := StartRecorded(dir, []string{"sh", "-c", "echo working; exit 7"}, nil, filepath.Join(dir, "job.log"), exit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, ok := ReadExit(exit); ok && code == 99 {
+		t.Fatal("StartRecorded kept the exit file from the last run")
+	}
+	<-p.Exited
+	code, ok := ReadExit(exit)
+	if !ok || code != 7 {
+		t.Fatalf("ReadExit = %d, %v; want 7, true", code, ok)
+	}
+	if _, ok := ReadExit(filepath.Join(dir, "missing")); ok {
+		t.Fatal("ReadExit found a code in a missing file")
+	}
+}
