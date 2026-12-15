@@ -19,6 +19,7 @@
 //	proofstack lint [--to FORMAT] DIR|PLAN.json         check ids, secrets in files and what a format can run
 //	proofstack usage collect|report                     what a PR cost to build: model usage and CI minutes
 //	proofstack lock check [--base REF]                  what a PR changed in approved specs and plans
+//	proofstack style list|use|eject|add                 pick, edit or download the look of the pages
 //	proofstack mutate --src FILE DIR                    change the code on purpose and see which requirements' tests notice
 //	proofstack explain [TOPIC]                          everything it can do, by area
 //	proofstack guide                                    a short how-to for agents
@@ -118,9 +119,19 @@ Approved specs and plans:
                                         mode exits 1 until a person approves them
 
 Sharing:
-  publish [--site DIR] [--ticket KEY] [--base-url URL] PAGE...
+  publish [--site DIR] [--ticket KEY] [--base-url URL] [--style NAME] PAGE...
                                         copy plan and evidence pages into a static site folder (default site),
-                                        with stable links and an index page per ticket
+                                        with stable links and an index page per ticket; --style restyles the
+                                        pages for this publish only
+
+Page styles (plan, run --html, evidence, serve and publish all take --style NAME for one run):
+  style list                            the styles this repo can use, and which one it uses
+  style use NAME|FILE.css               set the repo's style in proofstack.config.json (commit it)
+  style eject [NAME] [--force]          copy a built-in style into proofstack-styles/ to edit; it then
+                                        replaces the built-in in this repo
+  style add --name NAME --sha256 HEX [--use] URL|FILE
+                                        download a preset into proofstack-styles/, pinned by its checksum;
+                                        pages never fetch anything
 
 For agents:
   explain [TOPIC]                       everything proofstack can do, by area, each with its command;
@@ -218,6 +229,8 @@ func (a *app) dispatch(args []string) error {
 		return a.lockCmd(args)
 	case "publish":
 		return a.publish(args)
+	case "style":
+		return a.styleCmd(args)
 	case "validate":
 		return a.validate(args)
 	case "schema":

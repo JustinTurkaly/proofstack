@@ -452,6 +452,19 @@ jobs:
           else
             echo "::warning::The tea shop did not start, so the HONEY-241 pages are not published."
           fi
+          # the built-in page styles side by side, at /styles/ (HONEY-245)
+          rm -rf _site/styles
+          proofstack run -o out/run-evidence-styles.json --html out/evidence-styles.html --commit "$COMMIT" examples/evidence-styles/curl || code=$?
+          for s in default light compact; do
+            mkdir -p "_site/styles/$s"
+            proofstack plan --style "$s" -o "_site/styles/$s/plan.html" examples/evidence-styles/curl
+            proofstack evidence --style "$s" -o "_site/styles/$s/evidence.html" --plan examples/evidence-styles/curl out/run-evidence-styles.json
+          done
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Proofstack page styles</title>' \
+            '<h1>Page styles</h1><p>The same plan and run in each built-in style. Pick one with <code>proofstack style use NAME</code>.</p><ul>' \
+            '<li>default: <a href="default/plan.html">plan</a>, <a href="default/evidence.html">evidence</a></li>' \
+            '<li>light: <a href="light/plan.html">plan</a>, <a href="light/evidence.html">evidence</a></li>' \
+            '<li>compact: <a href="compact/plan.html">plan</a>, <a href="compact/evidence.html">evidence</a></li></ul>' > _site/styles/index.html
           # every spec format by every test format, at /formats/
           rm -rf _site/formats
           PATH="$PATH:$PWD/examples/plugins/pyhttp" go run ./tools/docsite -proofstack "$(command -v proofstack)" -o _site/formats || code=1

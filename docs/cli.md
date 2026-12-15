@@ -303,6 +303,29 @@ Once a person approves a spec and its plan, `proofstack lock approve --by NAME P
 
 `overrides` set another mode for the branch a PR merges into (`--branch`, a glob in the lock) or an environment (`--env`, default `$PROOFSTACK_ENV`), the last match winning, such as `{"branch": "release/*", "mode": "strict"}`. A file under `watch` (default `**/spec.md`, `**/*.feature`, `**/ir/plan.json`) that isn't approved counts as added. `--base REF` judges the PR by the lock as it is on the base branch, so a PR that re-approves its own changes still fails, and a change to the lock file itself, or its removal, is a change to approve. When the base branch has a lock file, `.github/workflows/lock.yml` checks each PR with a checker built from the base branch, and the PR's files are only read. It runs on `pull_request`, since `pull_request_target` runs never started in this repo, so a PR that edits the workflow itself can skip the check; that edit shows in its diff, and CODEOWNERS or a ruleset on the file closes the gap. It counts an approving review of the PR's latest commit by someone other than the PR's author, not withdrawn since; a submitted or dismissed review re-runs the check. It posts the result as one PR comment. `examples/lock-modes` shows both modes on a made-up library's loan rules.
 
+### Page styles
+
+Plan and evidence pages come in three built-in looks: `default` (the dark page), `light` (a light page that also prints cleanly) and `compact` (smaller type and spacing, more on a screen). [The same plan and run in each style](https://proofstack-ba2.pages.dev/styles/) is on the docs site.
+
+```sh
+proofstack style list                 # the styles this repo can use, and which one it uses
+proofstack style use light            # saves it in proofstack.config.json
+proofstack style eject light          # copies it to proofstack-styles/light.css to edit
+proofstack style add --name night --sha256 HEX --use https://example.com/night.css
+```
+
+Setup asks: `envstack init --evidence-style NAME` sets it with the stack file, and the plugin's onboarding skills ask which look the team wants. Change it later with `proofstack style use NAME`.
+
+**Where the choice lives.** `proofstack style use` writes `{"evidence_style": "light"}` to `proofstack.config.json` at the repo's root (found by walking up to that file or `.git`). Commit it: every page rendered under that repo, on a laptop, in CI or by the Pages publisher, takes the same style, so teammates and CI see the same pages. With nothing in the config, `PROOFSTACK_STYLE` sets a default for every repo on a machine or in an organization's CI (set it as an organization variable, the same way as the Pages defaults), and each repo's config overrides it. With neither, the page is the default page, byte for byte as before.
+
+**One page in another style.** `--style NAME` on `plan`, `run`, `evidence`, `serve` and `publish` renders that page, or that publish, in another style without changing the config. The order is `--style`, then the repo's config, then `PROOFSTACK_STYLE`, then the default. A value with a `/` or ending in `.css` is a file, relative to the repo's root.
+
+**Your own style.** A style is a plain CSS file laid over the page after its own CSS. Every color on the pages is a variable (`--ps-page`, `--ps-text`, `--ps-ok`, `--ps-bad` and so on), so most styles only set variables in a `:root{}` block; any other rule overrides the page's own. `proofstack style eject` copies a built-in into `proofstack-styles/NAME.css`; ejecting `default` gives a file listing every variable with its default value. A file there replaces the built-in of the same name in that repo, and any other name there is a new style. Eject won't overwrite an edited file without `--force`.
+
+**Presets.** `proofstack style add --name NAME --sha256 HEX URL` downloads someone else's style once, over https (or from a local file), checks it against the SHA-256 its author gives, and writes it to `proofstack-styles/NAME.css`, recording the URL and checksum under `presets` in the config. A wrong checksum writes nothing. Commit the file: pages never fetch a style, so CI renders from the pinned copy and works offline.
+
+**What a style can't do.** A style can't load anything from elsewhere or break out of the page: `@import`, `url()` other than a `data:` URI, `image-set()`, `\` escapes outside quoted strings, `</` and HTML comments are refused, and so is a file over 256 KB. A style that doesn't exist, or a URL given as a style, stops the command with exit code 2 and a fix.
+
 ### Sharing the pages
 
 `proofstack publish` copies plan and evidence pages into a folder of plain files that any static host can serve. Each ticket gets its own folder. Every page version keeps its own file (`DEMO-142/plan-856b57211481.html`), and the newest plan and evidence are also copied to links that never change (`DEMO-142/plan.html`, `DEMO-142/evidence.html`), which is what goes on the ticket, the PR or the Slack thread. Each ticket folder has an index page listing its plans and runs, newest first, and the site has an index of tickets. Publishing the same page again changes nothing. A recorded walkthrough (a `.gif` or `.mp4` from `run --record`, up to 25 MB) publishes the same way, listed beside the run it shows, with the newest at `DEMO-142/walkthrough.gif`.

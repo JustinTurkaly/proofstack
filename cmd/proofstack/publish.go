@@ -12,6 +12,7 @@ import (
 
 	"github.com/JustinTurkaly/proofstack/core/publish"
 	"github.com/JustinTurkaly/proofstack/core/render"
+	"github.com/JustinTurkaly/proofstack/core/style"
 	"github.com/JustinTurkaly/proofstack/core/term"
 )
 
@@ -30,7 +31,14 @@ func (a *app) publish(args []string) error {
 	site := fs.String("site", "site", "site folder to publish into")
 	ticket := fs.String("ticket", "", "ticket key the pages belong to (default: the ticket the pages name)")
 	base := fs.String("base-url", os.Getenv("PROOFSTACK_SITE_URL"), "the site's address, to print full links (default $PROOFSTACK_SITE_URL)")
+	styleFlag := fs.String("style", "", "restyle the pages for this publish only: a built-in name, a name in proofstack-styles/, or a .css file; the index pages use the repo's style unless this is set")
 	files, err := a.flags(fs, args)
+	if err != nil {
+		return err
+	}
+	// The site's index pages take the repo's style. --style also restyles
+	// each page published, without changing the repo's setting.
+	indexStyle, err := pageStyle(".", *styleFlag)
 	if err != nil {
 		return err
 	}
@@ -53,6 +61,9 @@ func (a *app) publish(args []string) error {
 		m, err := publish.ReadMeta(b)
 		if errors.Is(err, publish.ErrNotAPage) {
 			return badInput("publish pages written by proofstack plan, run --html or evidence", "%s is not a proofstack page", f)
+		}
+		if *styleFlag != "" {
+			b = style.Apply(b, indexStyle)
 		}
 		pages = append(pages, publish.Page{Source: f, Data: b, Meta: m})
 		metas = append(metas, m)
@@ -98,6 +109,15 @@ func (a *app) publish(args []string) error {
 	results, err := publish.Publish(*site, key, pages, time.Now())
 	if err != nil {
 		return err
+	}
+	for _, idx := range []string{filepath.Join(*site, "index.html"), filepath.Join(*site, key, "index.html")} {
+		b, err := os.ReadFile(idx)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(idx, style.Apply(b, indexStyle), 0o644); err != nil {
+			return err
+		}
 	}
 	link := func(p string) string {
 		if *base == "" {
