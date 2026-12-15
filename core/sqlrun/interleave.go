@@ -121,6 +121,18 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 			subVars = append(subVars, v)
 		}
 	}
+	// A data step's address can be one the steps around it use too, such
+	// as WireMock's, so it stays declared, but any password in it is
+	// masked from the start.
+	for _, sc := range f.Plan.Scenarios {
+		for _, st := range sc.Steps {
+			if st.Data != nil {
+				if v := vars[st.Data.Connection]; v != "" {
+					mask.Add(Secrets(v)...)
+				}
+			}
+		}
+	}
 	for c := range conns {
 		if v := vars[c]; v != "" {
 			mask.Add(Secrets(v)...)

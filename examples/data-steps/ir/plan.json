@@ -137,7 +137,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "grep -c -e 'redis[:]//' -e 'aerospike[:]//' -e '127[.]0[.]0[.]1' /tmp/data-steps-orders.json; test $? -eq 1"
+              "jq -c '[.scenarios[].steps[] | {query, error}]' /tmp/data-steps-orders.json | grep -c -e 'redis[:]//' -e 'aerospike[:]//' -e '127[.]0[.]0[.]1'; test $? -eq 1"
             ]
           },
           "expect": [

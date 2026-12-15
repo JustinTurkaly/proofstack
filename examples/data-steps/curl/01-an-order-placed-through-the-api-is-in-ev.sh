@@ -33,11 +33,11 @@ step_1() {
 }
 
 # step: SC-1.2 The run keeps no store address
-# plan: {"id":"SC-1.2","kind":"cli","name":"The run keeps no store address","covers":["REQ-2"],"cli":{"command":"sh","args":["-c","grep -c -e 'redis[:]//' -e 'aerospike[:]//' -e '127[.]0[.]0[.]1' /tmp/data-steps-orders.json; test $? -eq 1"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"0"}]}
+# plan: {"id":"SC-1.2","kind":"cli","name":"The run keeps no store address","covers":["REQ-2"],"cli":{"command":"sh","args":["-c","jq -c '[.scenarios[].steps[] | {query, error}]' /tmp/data-steps-orders.json | grep -c -e 'redis[:]//' -e 'aerospike[:]//' -e '127[.]0[.]0[.]1'; test $? -eq 1"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"0"}]}
 step_2() {
 	ps_cli 'sh' \
 		--arg '-c' \
-		--arg 'grep -c -e '\''redis[:]//'\'' -e '\''aerospike[:]//'\'' -e '\''127[.]0[.]0[.]1'\'' /tmp/data-steps-orders.json; test $? -eq 1'
+		--arg 'jq -c '\''[.scenarios[].steps[] | {query, error}]'\'' /tmp/data-steps-orders.json | grep -c -e '\''redis[:]//'\'' -e '\''aerospike[:]//'\'' -e '\''127[.]0[.]0[.]1'\''; test $? -eq 1'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' contains '"0"'

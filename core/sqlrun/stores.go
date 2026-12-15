@@ -361,14 +361,22 @@ func readPulsar(ctx context.Context, conn, topic string) ([]Record, error) {
 		return nil, fmt.Errorf("the Pulsar broker answered %d for topic %s: %s", status, t, short(body))
 	}
 	var out []Record
+	last := ""
 	for pos := 1; ; pos++ {
 		status, body, hdr, err := get(ctx, fmt.Sprintf("%s/examinemessage?initialPosition=earliest&messagePosition=%d", base, pos))
 		if err != nil {
 			return nil, fmt.Errorf("can't reach the Pulsar broker: %v", err)
 		}
 		if status != http.StatusOK {
-			break // past the last message
+			break // an empty topic, or past the last message
 		}
+		// Past the last message the broker answers with the last one
+		// again, so the read stops at the first message seen twice.
+		id := messageID(hdr, body)
+		if id == last {
+			break
+		}
+		last = id
 		if pos > MaxRecords {
 			return nil, fmt.Errorf("%s holds more than %d messages; narrow the read with where", t, MaxRecords)
 		}
@@ -380,7 +388,9 @@ func readPulsar(ctx context.Context, conn, topic string) ([]Record, error) {
 		props := map[string]any{}
 		for h, vs := range hdr {
 			if p, ok := cutFold(h, "X-Pulsar-Property-"); ok && len(vs) > 0 {
-				props[p] = vs[0]
+				// HTTP folds header case, so property names come back
+				// in lower case.
+				props[strings.ToLower(p)] = vs[0]
 			}
 		}
 		if _, taken := r["properties"]; !taken && len(props) > 0 {
@@ -495,4 +505,14 @@ func contains(xs []string, x string) bool {
 		}
 	}
 	return false
+}
+
+// messageID names a message examinemessage returned: its message ID
+// where the broker sends one, otherwise what it sent about the message.
+func messageID(hdr http.Header, body []byte) string {
+	if id := hdr.Get("X-Pulsar-Message-Id"); id != "" {
+		return id
+	}
+	return strings.Join([]string{hdr.Get("X-Pulsar-Publish-Time"), hdr.Get("X-Pulsar-Sequence-Id"),
+		hdr.Get("X-Pulsar-Producer-Name"), hdr.Get("X-Pulsar-Partition-Key"), string(body)}, "\x00")
 }
