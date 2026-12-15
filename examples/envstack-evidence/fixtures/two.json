@@ -1,6 +1,7 @@
 {
   "schema": "proofstack.plan/v1",
   "title": "Count the notes on dataset two",
+  "ticket": "HONEY-213",
   "requires": {
     "stack": "notes",
     "under_test": [

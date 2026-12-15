@@ -1,6 +1,7 @@
 {
   "schema": "proofstack.plan/v1",
   "title": "The database stops during the run",
+  "ticket": "HONEY-213",
   "requires": {
     "stack": "notes",
     "under_test": [
