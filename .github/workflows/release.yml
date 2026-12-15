@@ -40,7 +40,7 @@ jobs:
           SHA=$(git rev-parse --verify "$COMMIT^{commit}")
           git merge-base --is-ancestor "$SHA" origin/main || { echo "$COMMIT is not on main"; exit 1; }
           git checkout -q "$SHA"
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
       - name: Test before building

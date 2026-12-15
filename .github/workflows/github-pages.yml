@@ -56,7 +56,7 @@ jobs:
           # to remove the folder.
           ref: ${{ github.event.action == 'closed' && github.event.pull_request.base.ref || '' }}
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         if: github.event.action != 'closed'
         with:
           go-version: stable

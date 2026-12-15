@@ -54,7 +54,7 @@ jobs:
           else
             echo "The base branch has no proofstack.lock.json; nothing to check."
           fi
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         if: steps.has.outputs.lock == 'yes'
         with:
           go-version: stable
