@@ -18,6 +18,7 @@
 //	proofstack schema NAME                              print a schema: spec, plan or run
 //	proofstack lint [--to FORMAT] DIR|PLAN.json         check ids, secrets in files and what a format can run
 //	proofstack usage collect|report                     what a PR cost to build: model usage and CI minutes
+//	proofstack lock check [--base REF]                  what a PR changed in approved specs and plans
 //	proofstack guide                                    a short how-to for agents
 //	proofstack mcp                                      serve the commands as MCP tools over stdio
 //
@@ -100,6 +101,13 @@ What a PR cost to build:
                                         usage/BRANCH.json); run and evidence take --usage FILE to show it
   usage report [--by pr|ticket|day|project] [--tz ZONE] [--markdown] [FILE|DIR...]
                                         total usage files (default folder usage) to compare before and after a change
+
+Approved specs and plans:
+  lock approve --by NAME [--mode flexible|strict] PATH...
+                                        fingerprint the spec and plan files a person approved in proofstack.lock.json
+  lock check [--base REF] [--approved-by NAME] [--markdown FILE]
+                                        list approved specs and plans a PR added, changed or removed; in strict
+                                        mode exits 1 until a person approves them
 
 Sharing:
   publish [--site DIR] [--ticket KEY] [--base-url URL] PAGE...
@@ -192,6 +200,8 @@ func (a *app) dispatch(args []string) error {
 		return a.findingsCmd(args)
 	case "usage":
 		return a.usageCmd(args)
+	case "lock":
+		return a.lockCmd(args)
 	case "publish":
 		return a.publish(args)
 	case "validate":

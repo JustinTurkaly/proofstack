@@ -249,12 +249,12 @@ jobs:
           if grep -q not-a-real-token-221 out/run-cli-steps.json out/evidence-cli-steps.html; then echo 'secret leaked'; exit 1; fi
           proofstack plan -o out/plan-cli-steps.html "$d/curl"
 
-      - name: Small fixes tested by Proofstack (HONEY-230, HONEY-215, HONEY-183, HONEY-185, HONEY-184, HONEY-225, HONEY-226, HONEY-238)
+      - name: Small fixes tested by Proofstack (HONEY-230, HONEY-215, HONEY-183, HONEY-185, HONEY-184, HONEY-225, HONEY-226, HONEY-238, HONEY-239)
         run: |
           # cookies in curl, Hurl failure messages, Pages project setup and
           # Linear links (both against stand-in APIs), shared setup blocks and the
-          # feature map, the proven-only review and the token tracker
-          for d in curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker; do
+          # feature map, the proven-only review, the token tracker and lock modes
+          for d in curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes; do
             proofstack spec read --strict "examples/$d/spec.md"
             proofstack validate "examples/$d/ir/plan.json"
             proofstack lint "examples/$d/ir/plan.json"
@@ -296,6 +296,19 @@ jobs:
           proofstack validate out/run-envstack-cli.json
           test "$(jq -r .status out/run-envstack-cli.json)" = passed
           proofstack plan -o out/plan-envstack-cli.html "$d/curl"
+
+      - name: Envstack writes a compose file for a repo without one, tested by Proofstack (HONEY-219)
+        run: |
+          d=examples/envstack-compose
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-compose "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-compose
+          proofstack run -o out/run-envstack-compose.json --html out/evidence-envstack-compose.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-compose.json
+          test "$(jq -r .status out/run-envstack-compose.json)" = passed
+          proofstack plan -o out/plan-envstack-compose.html "$d/curl"
 
       - name: Envstack doctor checks a new machine, tested by Proofstack (HONEY-242)
         run: |

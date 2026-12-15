@@ -285,6 +285,15 @@ It exits 1 while any finding is kept, which blocks the merge, 0 when none is, an
 
 `proofstack run --usage FILE` and `proofstack evidence --usage FILE` put that file in the run and show it on the evidence page beside the CI minutes. `proofstack usage report --by pr|ticket|day|project [--tz ZONE] usage/` totals the files, so you can compare cost before and after a change. `examples/token-tracker` checks all of it against made-up logs.
 
+### Approved specs and plans
+
+Once a person approves a spec and its plan, `proofstack lock approve --by NAME PATH...` fingerprints the files in `proofstack.lock.json` at the repo's root, with each requirement's fingerprint, who approved them and when. The lock's `mode` says how far an agent may change them:
+
+- **flexible** (the default, for day-to-day work): an agent may add requirements and change specs and plans. `proofstack lock check` passes and lists each file added, changed or removed, and which requirements moved, for the PR comment.
+- **strict** (for production): `proofstack lock check` exits 1 while a PR adds, changes or removes an approved spec or plan and no person has approved the change (`--approved-by NAME`).
+
+`overrides` set another mode for the branch a PR merges into (`--branch`, a glob in the lock) or an environment (`--env`, default `$PROOFSTACK_ENV`), the last match winning, such as `{"branch": "release/*", "mode": "strict"}`. A file under `watch` (default `**/spec.md`, `**/*.feature`, `**/ir/plan.json`) that isn't approved counts as added. `--base REF` judges the PR by the lock as it is on the base branch, so a PR that re-approves its own changes still fails, and a change to the lock file itself, or its removal, is a change to approve. When the base branch has a lock file, `.github/workflows/lock.yml` runs on `pull_request_target`, so the workflow and the checker both come from the base branch and the PR's files are only read. It counts an approving review of the PR's latest commit by someone other than the PR's author, not withdrawn since; after approving, re-run the check. It posts the result as one PR comment. `examples/lock-modes` shows both modes on a made-up library's loan rules.
+
 ### Sharing the pages
 
 `proofstack publish` copies plan and evidence pages into a folder of plain files that any static host can serve. Each ticket gets its own folder. Every page version keeps its own file (`DEMO-142/plan-856b57211481.html`), and the newest plan and evidence are also copied to links that never change (`DEMO-142/plan.html`, `DEMO-142/evidence.html`), which is what goes on the ticket, the PR or the Slack thread. Each ticket folder has an index page listing its plans and runs, newest first, and the site has an index of tickets. Publishing the same page again changes nothing. A recorded walkthrough (a `.gif` or `.mp4` from `run --record`, up to 25 MB) publishes the same way, listed beside the run it shows, with the newest at `DEMO-142/walkthrough.gif`.

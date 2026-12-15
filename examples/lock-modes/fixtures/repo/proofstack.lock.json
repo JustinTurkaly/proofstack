@@ -1,0 +1,32 @@
+{
+  "schema": "proofstack.lock/v1",
+  "mode": "flexible",
+  "overrides": [
+    {
+      "branch": "release/*",
+      "mode": "strict"
+    },
+    {
+      "env": "production",
+      "mode": "strict"
+    }
+  ],
+  "approved": [
+    {
+      "path": "loans/ir/plan.json",
+      "sha256": "f6ad53185cdd041ce1a15c9cffac2b02250b7dc76501a9a2935aad95cdb8f7cc",
+      "approved_by": "Pat Example",
+      "approved_at": "2026-12-01T15:00:00Z"
+    },
+    {
+      "path": "loans/spec.md",
+      "sha256": "8bd3d29335caf848ffda66c9cb94de3af4d6cf506003464c63d48c52edcb7e52",
+      "approved_by": "Pat Example",
+      "approved_at": "2026-12-01T15:00:00Z",
+      "requirements": {
+        "REQ-1": "55f8604187da3695",
+        "REQ-2": "5957c98ff943fd69"
+      }
+    }
+  ]
+}

@@ -41,7 +41,8 @@ type File struct {
 	// Warnings are things that won't stop a start but likely matter.
 	Warnings []Problem `json:"-"`
 
-	lines lines
+	lines         lines
+	fromGenerated bool // Compose is the file Envstack wrote (UseGenerated)
 }
 
 // Dependency is a compose service the stack needs.
@@ -54,7 +55,15 @@ type Dependency struct {
 	Preset   string         `json:"preset"`
 	Image    string         `json:"image"`
 	Ports    []any          `json:"ports"`
-	Native   *Native        `json:"native"`
+	// The rest only matter in generated mode, where they go into the
+	// compose file Envstack writes.
+	Version     string         `json:"version"`
+	Env         map[string]any `json:"env"`
+	Volumes     []string       `json:"volumes"`
+	Command     StrList        `json:"command"`
+	Healthcheck *Check         `json:"healthcheck"`
+	DependsOn   []string       `json:"depends_on"`
+	Native      *Native        `json:"native"`
 }
 
 // Native is how the native driver runs a dependency as a local process.
@@ -304,6 +313,43 @@ func (f *File) checkMode(name string) []Problem {
 			ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
 				Message: "has image or preset, but the stack file also names a compose file",
 				Fix:     "define " + n + " in the compose file and keep only url here, or drop compose: to have Envstack write the compose file"})
+		}
+		gen := d.Version != "" || len(d.Env) > 0 || len(d.Volumes) > 0 || len(d.Command) > 0 || d.Healthcheck != nil || len(d.DependsOn) > 0
+		if gen && d.Image == "" && d.Preset == "" {
+			p := "$.dependencies." + n
+			ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
+				Message: "sets parts of a container (version, env, volumes, command, healthcheck or depends_on) but has no image or preset",
+				Fix:     "add preset: or image:, or move those settings to the compose file that defines " + n})
+		}
+		if d.Version != "" && d.Image != "" {
+			p := "$.dependencies." + n + ".version"
+			ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
+				Message: "is set with image:, which already names the tag",
+				Fix:     "put the tag in image: (like postgres:16) and drop version:, or use preset: with version:"})
+		}
+		for i, o := range d.DependsOn {
+			if dd := f.Dependencies[o]; dd == nil || (dd.Image == "" && dd.Preset == "") {
+				p := fmt.Sprintf("$.dependencies.%s.depends_on[%d]", n, i)
+				ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,
+					Message: fmt.Sprintf("names %q, which isn't a dependency with an image or preset", o),
+					Fix:     fixName(o, sortedKeys(f.Dependencies))})
+			}
+		}
+		if d.Healthcheck != nil && (d.Image != "" || d.Preset != "") {
+			if _, err := healthcheck(d.Healthcheck, presets[d.Preset], f.DepPorts(n)); err != nil {
+				p := "$.dependencies." + n + ".healthcheck"
+				ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p, Message: err.Error(),
+					Fix: "give http: with a path, tcp: true, or command:, and list the port under ports:"})
+			}
+		}
+		if d.Image != "" || d.Preset != "" {
+			for _, k := range sortedKeys(d.Env) {
+				if _, err := composeValue(plainValue(d.Env[k])); err != nil {
+					p := "$.dependencies." + n + ".env." + k
+					ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p, Message: err.Error(),
+						Fix: "use a plain value or ${env.NAME}; the compose file can't know other parts' hosts and ports"})
+				}
+			}
 		}
 		if len(f.Compose) == 0 && d.Image == "" && d.Preset == "" && d.Mock == nil {
 			p := "$.dependencies." + n

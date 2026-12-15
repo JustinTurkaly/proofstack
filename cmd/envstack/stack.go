@@ -88,9 +88,19 @@ func (a *app) progressLive() *term.Live {
 // startStack is envstack up without --dry-run.
 func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env *stackfile.Environment, auto bool, driver string) error {
 	if f.Generated() {
-		return &cliError{Code: exitBadInput,
-			Message: "this stack file has no compose file; starting a generated stack comes in M7",
-			Fix:     "add compose: with the repo's compose file and list its services as dependencies (envstack up --dry-run checks it)"}
+		// No compose file of its own: write Envstack's, then run it like
+		// any other.
+		_, err := f.WriteGenerated()
+		var ee *stackfile.EditedError
+		if errors.As(err, &ee) {
+			return editedError(ee)
+		}
+		if err != nil {
+			return err
+		}
+		if err := f.UseGenerated(); err != nil {
+			return err
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
