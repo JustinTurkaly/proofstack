@@ -100,7 +100,7 @@ func TestCheckData(t *testing.T) {
 		{ID: "S.1", Kind: KindData, Data: &Data{Store: "redis", Connection: "cache", Command: []string{"DEL", "k"}}},
 		{ID: "S.2", Kind: KindData, Data: &Data{Store: "redis", Connection: "c", Command: []string{"GET"}}},
 		{ID: "S.3", Kind: KindData, Data: &Data{Store: "aerospike", Connection: "kv", Set: "orders", Topic: "x"}},
-		{ID: "S.4", Kind: KindData, Data: &Data{Store: "Mongo DB", Connection: "m"}},
+		{ID: "S.4", Kind: KindData, Data: &Data{Store: "postgres", Connection: "m"}},
 		{ID: "S.5", Kind: KindData, Data: &Data{Store: "pulsar", Connection: "bus", Topic: "orders"}, Expect: []Expect{{Subject: "status", Op: "equals"}}},
 		{ID: "S.6", Kind: KindWait, Wait: &Wait{Step: "S.5", TimeoutMs: 10}},
 	}}}}
@@ -115,7 +115,7 @@ func TestCheckData(t *testing.T) {
 		`steps[1].data.command: GET takes 2 words, not 1`,
 		`steps[2].data: an Aerospike read needs namespace and set`,
 		`steps[2].data.topic: is set, but the aerospike read doesn't use it`,
-		`steps[3].data.store: "Mongo DB" is not a store`,
+		`steps[3].data.store: "postgres" is not a store`,
 		`steps[4].expect: a data step has no status to check`,
 		`steps[5].wait.step: "S.5" is a data step`,
 	} {

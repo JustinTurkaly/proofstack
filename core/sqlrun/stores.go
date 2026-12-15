@@ -52,11 +52,7 @@ func readPlugin(ctx context.Context, conn string, d plan.Data) ([]Record, error)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Record, len(recs))
-	for i, r := range recs {
-		out[i] = r
-	}
-	return out, nil
+	return recs, nil
 }
 
 func readRedis(ctx context.Context, conn string, cmd []string) ([]Record, error) {

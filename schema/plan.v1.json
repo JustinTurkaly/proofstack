@@ -628,7 +628,16 @@
         "store": {
           "type": "string",
           "description": "redis, aerospike, pulsar or wiremock, or the name of a store plugin, envstack-store-NAME on PATH, which reads path or key.",
-          "pattern": "^[a-z0-9][a-z0-9-]*$"
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "not": {
+            "enum": [
+              "postgres",
+              "postgresql",
+              "sql",
+              "http",
+              "https"
+            ]
+          }
         },
         "connection": {
           "type": "string",

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"reflect"
 	"strings"
+	"time"
 )
 
 // Case is one conformance check and how it went.
@@ -79,19 +80,23 @@ var suite = []check{
 		if err != nil {
 			return err
 		}
-		var last error = fmt.Errorf("read returned %d records and none holds the sample", len(recs))
 		for _, r := range recs {
 			if holds(r, p.Desc.Sample, "") == nil {
 				return nil
 			}
 		}
-		return last
+		return fmt.Errorf("read returned %d records and none holds the sample", len(recs))
 	}},
 	{"SP-6", "an action the plugin doesn't know fails", nil, func(ctx context.Context, p *Plugin, req Request) error {
+		ctx, cancel := context.WithTimeout(ctx, callTimeout)
+		defer cancel()
 		c := exec.CommandContext(ctx, p.Path, "no-such-action")
 		c.Stdin = strings.NewReader("{}")
+		c.WaitDelay = time.Second
 		var exit *exec.ExitError
-		if err := c.Run(); errors.As(err, &exit) {
+		if err := c.Run(); ctx.Err() != nil {
+			return fmt.Errorf("didn't answer within %s", callTimeout)
+		} else if errors.As(err, &exit) {
 			return nil
 		} else if err != nil {
 			return err

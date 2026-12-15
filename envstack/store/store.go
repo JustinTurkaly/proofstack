@@ -178,11 +178,9 @@ func List(ctx context.Context, comps []Component) ([]*Info, error) {
 				out = append(out, &Info{Name: c.Name + "." + n, Kind: k, Component: c.Name})
 			}
 		case "":
-			p, err := pluginKind(ctx, c)
-			if err != nil {
-				return nil, err
-			}
-			if p != nil {
+			// A plugin that won't describe itself is left out here; data
+			// schema or insert on that store shows why.
+			if p, err := pluginKind(ctx, c); err == nil && p != nil {
 				out = append(out, &Info{Name: c.Name, Kind: p.Name, Component: c.Name})
 			}
 		default:

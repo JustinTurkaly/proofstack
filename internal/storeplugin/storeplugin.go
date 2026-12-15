@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -37,8 +38,12 @@ var reName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 // ErrNotFound means no plugin by that name is on PATH.
 var ErrNotFound = errors.New("no store plugin by that name on PATH")
 
+// Reserved are names a plugin can't take: stores Envstack and Proofstack
+// reach another way.
+var Reserved = []string{"postgres", "postgresql", "sql", "http", "https"}
+
 // Valid says whether name can name a store plugin.
-func Valid(name string) bool { return reName.MatchString(name) }
+func Valid(name string) bool { return reName.MatchString(name) && !slices.Contains(Reserved, name) }
 
 // Description is the answer to describe.
 type Description struct {
@@ -195,7 +200,43 @@ func (p *Plugin) act(ctx context.Context, action string, req Request, out any) e
 		return &UnsupportedError{Plugin: p.Name, Action: action}
 	}
 	req.Protocol = Protocol
-	return p.call(ctx, action, req, out)
+	return redact(p.call(ctx, action, req, out), req.URL)
+}
+
+// redact takes the address's password, and the whole address, out of a
+// plugin's error, since a plugin may echo what it was sent.
+func redact(err error, addr string) error {
+	if err == nil || addr == "" {
+		return err
+	}
+	var secrets []string
+	if u, perr := url.Parse(addr); perr == nil && u.User != nil {
+		if pw, ok := u.User.Password(); ok && pw != "" {
+			secrets = append(secrets, addr, pw)
+		}
+	}
+	if len(secrets) == 0 {
+		return err
+	}
+	hide := func(s string) string {
+		for _, x := range secrets {
+			s = strings.ReplaceAll(s, x, "***")
+		}
+		return s
+	}
+	var e *Error
+	var no *RefusedError
+	switch {
+	case errors.As(err, &e):
+		c := *e
+		c.Message, c.Stderr = hide(c.Message), hide(c.Stderr)
+		return &c
+	case errors.As(err, &no):
+		c := *no
+		c.Message = hide(c.Message)
+		return &c
+	}
+	return errors.New(hide(err.Error()))
 }
 
 // Error is a plugin that failed or answered with JSON that doesn't match
@@ -248,10 +289,16 @@ func (p *Plugin) call(ctx context.Context, action string, in, out any) error {
 		}
 		c.Stdin = bytes.NewReader(b)
 	}
+	// A plugin's own children may hold its pipes open past the kill; stop
+	// waiting for them soon after.
+	c.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	c.Stdout, c.Stderr = &stdout, &stderr
 	runErr := c.Run()
 	tail := lastLines(stderr.String(), 5)
+	if runErr != nil && ctx.Err() == context.DeadlineExceeded {
+		return &Error{Plugin: p.Name, Action: action, Message: fmt.Sprintf("didn't answer within %s", callTimeout), Stderr: tail}
+	}
 	if runErr != nil {
 		var exit *exec.ExitError
 		if errors.As(runErr, &exit) && exit.ExitCode() == 1 {
