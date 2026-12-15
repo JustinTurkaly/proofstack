@@ -62,7 +62,7 @@ var capabilities = []explain.Area{
 		{Command: "guide", Usage: "envstack guide", About: "the loop (up, check, fix, exec, down) and its rules in under 30 lines"},
 		{Command: "mcp", Usage: "envstack mcp", About: "serve every command as an MCP tool over stdio, with the same answers as --json"},
 		{Command: "help", Usage: "envstack help", About: "every command and its flags"},
-		{Command: "schema", Usage: "envstack schema [stack|report|factory]", About: "print a JSON Schema"},
+		{Command: "schema", Usage: "envstack schema [stack|report|factory|dataset]", About: "print a JSON Schema"},
 		{Command: "version", Usage: "envstack version", About: "the version, commit and schema versions"},
 	}},
 }
@@ -89,7 +89,7 @@ func (a *app) explain(args []string) error {
 		Areas: areas,
 		More: []string{
 			"envstack guide: the loop in under 30 lines",
-			"envstack COMMAND --help: a command's flags",
+			"envstack help: every command and its flags",
 			"proofstack explain: what Proofstack can do",
 		},
 	}

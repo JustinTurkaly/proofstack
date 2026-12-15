@@ -35,6 +35,6 @@ Both tools list their own capabilities from the same registry their commands and
    envstack guide
    ```
 
-   `COMMAND --help` lists any command's flags.
+   `proofstack help` and `envstack help` list every command with its flags.
 
 The plugin's other skills do the work these commands describe: scope, plan, verify, features and review for Proofstack, and stack-up, stack-debug and stack-data for Envstack. Name the one that fits when the person wants to do something, not only hear about it.

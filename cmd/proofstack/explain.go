@@ -34,7 +34,7 @@ var capabilities = []explain.Area{
 		{Command: "run", Usage: "proofstack run [--vars FILE] [-o FILE] DIR", About: "run the tests and save Run IR; returns a summary and only the failing steps; exits 1 when tests fail"},
 		{Command: "run", Usage: "proofstack run --html evidence.html DIR", About: "also write the evidence page: every request and response, SQL rows and data checks, secrets masked"},
 		{Command: "run", Usage: "proofstack run --record gif|mp4|png DIR", About: "film browser plans one clip per scenario, or a walkthrough of the evidence page for API plans"},
-		{Command: "run", Usage: "proofstack run --replay SERVICE=127.0.0.1:PORT DIR", About: "record the Go code each request ran under Delve, line by line with the values (--replay-entry follows message handlers)"},
+		{Command: "run", Usage: "proofstack run --replay SERVICE=127.0.0.1:PORT --replay-module MODULE DIR", About: "record the Go code each request ran under Delve, line by line with the values (--replay-entry follows message handlers)"},
 		{Command: "run", Usage: "proofstack run [--stack FILE] [--instance NAME] DIR", About: "a plan with a requires block has Envstack bring up what it needs first, through envstack ensure"},
 		{Command: "run", Usage: "proofstack run REPORT.xml", About: "turn a JUnit XML report from any other tool into Run IR and an evidence page"},
 		{Command: "replay show", Usage: "proofstack replay show [--hop N] DIR STEP", About: "the Go code a step's request ran, recorded with run --replay, across services by hop"},
