@@ -1,0 +1,95 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Chain demo: a pot of tea through the kitchen",
+  "ticket": "HONEY-241",
+  "target": {
+    "base_url": "http://127.0.0.1:8097"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8097"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Order a pot of green tea and wait for the kitchen",
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "http",
+          "name": "Order three cups of green tea",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "headers": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "json": {
+                "item": "green tea",
+                "qty": 3
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 202
+            },
+            {
+              "subject": "json",
+              "path": "$.status",
+              "op": "equals",
+              "value": "brewing"
+            }
+          ],
+          "capture": [
+            {
+              "name": "order_id",
+              "subject": "json",
+              "path": "$.id"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "http",
+          "name": "Wait until the kitchen says it's ready",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/{{order_id}}"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "json",
+              "path": "$.status",
+              "op": "equals",
+              "value": "ready"
+            },
+            {
+              "subject": "json",
+              "path": "$.steep_seconds",
+              "op": "equals",
+              "value": 150
+            }
+          ],
+          "retry": {
+            "count": 40,
+            "interval_ms": 500
+          }
+        }
+      ]
+    }
+  ]
+}

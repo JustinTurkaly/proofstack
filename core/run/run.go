@@ -114,6 +114,23 @@ type ReplayRef struct {
 	File  string `json:"file"`
 	Seq   int    `json:"seq"`
 	Stops int    `json:"stops"`
+	// TraceID and Chain link the step to the same request's hops in the
+	// other replayed services, in time order (replay phase 2).
+	TraceID string     `json:"trace_id,omitempty"`
+	Chain   []ChainHop `json:"chain,omitempty"`
+}
+
+// ChainHop is one hop of a request's chain: a request or message one
+// service handled, at request Seq of its replay file.
+type ChainHop struct {
+	Service string `json:"service"`
+	File    string `json:"file"`
+	Seq     int    `json:"seq"`
+	// Kind is "http" or "message"; Label says what came in, such as
+	// "POST /orders" or "message on tea-orders".
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+	Stops int    `json:"stops"`
 }
 
 // ExpectResult is one check with what was expected and what came back.

@@ -72,10 +72,11 @@ Tests:
   run [-o FILE] [--html FILE] [--vars FILE] DIR
                                         run the tests and save Run IR (default DIR/.proofstack/run.json),
                                         and with --html the evidence page too; --replay SERVICE=127.0.0.1:PORT
-                                        --replay-module MODULE records each step's Go code under Delve;
+                                        --replay-module MODULE records each step's Go code under Delve
+                                        (--replay-entry SERVICE=REGEX also follows it into message handlers);
                                         a plan with a requires block runs envstack ensure first
                                         (--stack FILE and --instance NAME pick the stack and instance)
-  replay show [--run RUN.json] [--from N] [--limit N] DIR STEP
+  replay show [--run RUN.json] [--hop N] [--from N] [--limit N] DIR STEP
                                         the Go code a step's request ran, recorded with run --replay
   evidence [-o FILE] [--plan DIR] RUN.json
                                         write the evidence page for a saved run

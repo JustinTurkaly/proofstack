@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -27,6 +28,7 @@ type replayFlags struct {
 	targets  listFlag
 	modules  listFlag
 	src      listFlag
+	entries  listFlag
 	maxSteps int
 	maxTime  time.Duration
 	maxReqs  int
@@ -37,6 +39,7 @@ func addReplayFlags(fs *flag.FlagSet) *replayFlags {
 	fs.Var(&rf.targets, "replay", "record the Go code a service ran for each step: SERVICE=127.0.0.1:PORT of its headless Delve (repeatable)")
 	fs.Var(&rf.modules, "replay-module", "Go module path of the replayed service's code, or SERVICE=MODULE (repeatable)")
 	fs.Var(&rf.src, "replay-src", "where the replayed service's source is, when Delve's paths aren't readable here: DIR or SERVICE=DIR")
+	fs.Var(&rf.entries, "replay-entry", "also record each call of a service's functions matching a pattern, such as a Pulsar consumer's handler: SERVICE=REGEX (repeatable)")
 	fs.IntVar(&rf.maxSteps, "replay-max-steps", replay.DefaultMaxStops, "most steps recorded per request")
 	fs.DurationVar(&rf.maxTime, "replay-max-time", replay.DefaultMaxDuration, "most time spent stepping one request")
 	fs.IntVar(&rf.maxReqs, "replay-max-requests", replay.DefaultMaxRequests, "most requests recorded per service")
@@ -102,7 +105,11 @@ func (rf *replayFlags) start(dir, varsFile string, log io.Writer) ([]replaySessi
 			return fail(badInput("give the service's Go module path, the first line of its go.mod: --replay-module github.com/you/app", "--replay %s has no --replay-module", service))
 		}
 		rec, err := replay.Start(replay.Options{Service: service, Addr: addr, Module: module, SourceDir: perService(rf.src, service),
+			Entry:    entryFor(rf.entries, service),
 			MaxStops: rf.maxSteps, MaxDuration: rf.maxTime, MaxRequests: rf.maxReqs, Mask: mask, Log: log})
+		if errors.Is(err, replay.ErrEntry) {
+			return fail(badInput("give a Go regular expression that matches a function's full name, such as --replay-entry "+service+`='\.handle$'`, "replay %s: %v", service, err))
+		}
 		if err != nil {
 			return fail(&cliError{Code: 2, Message: fmt.Sprintf("replay %s: %v", service, err),
 				Fix: "start the service under Delve (built with -gcflags=all=\"-N -l\") with --headless --api-version=2 --accept-multiclient, then run again"})
@@ -110,6 +117,17 @@ func (rf *replayFlags) start(dir, varsFile string, log io.Writer) ([]replaySessi
 		out = append(out, replaySession{service, rec})
 	}
 	return out, nil
+}
+
+// entryFor is the --replay-entry pattern for a service. Patterns hold "=",
+// so only SERVICE=REGEX is read, with no bare form.
+func entryFor(list []string, service string) string {
+	for _, v := range list {
+		if name, val, ok := strings.Cut(v, "="); ok && name == service {
+			return val
+		}
+	}
+	return ""
 }
 
 func validService(s string) bool {
@@ -137,6 +155,11 @@ func finishReplays(sessions []replaySession, dir string, rep *run.Report, p *pla
 	// The run's secrets include values the tests captured, which the
 	// recorder didn't know while it recorded.
 	mask := run.NewMasker(secrets)
+	var recs []replay.Recorded
+	defer func() {
+		// Hops in other services are linked once every replay is in.
+		replay.Chains(rep, recs)
+	}()
 	for _, s := range sessions {
 		r, err := s.rec.Stop()
 		if err != nil {
@@ -160,6 +183,7 @@ func finishReplays(sessions []replaySession, dir string, rep *run.Report, p *pla
 		if rep != nil {
 			replay.Link(rep, refs)
 		}
+		recs = append(recs, replay.Recorded{File: rel, Replay: r})
 		files = append(files, path)
 		if len(r.Requests) == 0 {
 			notes = append(notes, fmt.Sprintf("replay %s: no requests reached the service while the tests ran", s.service))
@@ -181,6 +205,7 @@ func (a *app) replayCmd(args []string) error {
 	runPath := fs.String("run", "", "the run to read (default DIR/.proofstack/run.json)")
 	from := fs.Int("from", 0, "first stop to show")
 	limit := fs.Int("limit", 0, "most stops to show (default all)")
+	hop := fs.Int("hop", 0, "show hop N of the step's chain, from 1 (default the step's own request)")
 	pos, err := a.flags(fs, args[1:])
 	if err != nil {
 		return err
@@ -211,17 +236,27 @@ func (a *app) replayCmd(args []string) error {
 	if ref == nil {
 		return badInput("run with --replay SERVICE=127.0.0.1:PORT so this step's request is recorded", "step %s has no replay in %s", stepID, *runPath)
 	}
-	path := filepath.Join(dir, filepath.FromSlash(ref.File))
+	file, seq := ref.File, ref.Seq
+	if *hop != 0 {
+		if *hop < 1 || *hop > len(ref.Chain) {
+			if len(ref.Chain) == 0 {
+				return badInput("give --hop only for a step whose request reached other services", "step %s has no chain", stepID)
+			}
+			return badInput(fmt.Sprintf("give --hop from 1 to %d", len(ref.Chain)), "step %s has no hop %d", stepID, *hop)
+		}
+		file, seq = ref.Chain[*hop-1].File, ref.Chain[*hop-1].Seq
+	}
+	path := filepath.Join(dir, filepath.FromSlash(file))
 	if !strings.HasPrefix(filepath.Clean(path), filepath.Join(dir, ".proofstack")+string(filepath.Separator)) {
-		return badInput("keep replay files under DIR/.proofstack", "replay file %q is outside the folder", ref.File)
+		return badInput("keep replay files under DIR/.proofstack", "replay file %q is outside the folder", file)
 	}
 	r, err := replay.Read(path)
 	if err != nil {
 		return err
 	}
-	req := r.Find(ref.Seq)
+	req := r.Find(seq)
 	if req == nil {
-		return badInput("run the tests with --replay again", "%s has no request %d", ref.File, ref.Seq)
+		return badInput("run the tests with --replay again", "%s has no request %d", file, seq)
 	}
 	stops := req.Stops
 	if *from > 0 {
@@ -244,8 +279,25 @@ func (a *app) replayCmd(args []string) error {
 	}
 	doc := map[string]any{"step": stepID, "service": r.Service, "module": r.Module, "request": shown,
 		"total_stops": len(req.Stops), "sources": files}
+	if len(ref.Chain) > 0 {
+		doc["chain"], doc["trace_id"] = ref.Chain, ref.TraceID
+		if *hop > 0 {
+			doc["hop"] = *hop
+		}
+	}
 	return a.result(doc, func(w io.Writer) {
-		fmt.Fprintf(w, "%s: %s %s on %s, %d steps in %d ms", stepID, req.Method, req.Path, r.Service, len(req.Stops), req.DurationMs)
+		if len(ref.Chain) > 0 {
+			fmt.Fprintf(w, "%s went through %d hops (trace %s):\n", stepID, len(ref.Chain), ref.TraceID)
+			for i, h := range ref.Chain {
+				mark := " "
+				if h.File == file && h.Seq == seq {
+					mark = ">"
+				}
+				fmt.Fprintf(w, "%s %d. %s: %s, %d steps\n", mark, i+1, h.Service, h.Label, h.Stops)
+			}
+			fmt.Fprintln(w, "  (--hop N shows that hop's code)")
+		}
+		fmt.Fprintf(w, "%s: %s on %s, %d steps in %d ms", stepID, req.Label(), r.Service, len(req.Stops), req.DurationMs)
 		if req.Truncated {
 			fmt.Fprintf(w, " (cut short: %s)", req.Note)
 		}

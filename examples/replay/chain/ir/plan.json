@@ -1,0 +1,409 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Follow a request through the services it reaches",
+  "ticket": "HONEY-241",
+  "spec": "examples/replay/chain/spec.md",
+  "vars": [
+    {
+      "name": "orders_dlv",
+      "value": "127.0.0.1:2346"
+    },
+    {
+      "name": "kitchen_dlv",
+      "value": "127.0.0.1:2347"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Record an order through the kitchen",
+      "covers": [
+        "REQ-1",
+        "REQ-3",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Run the tea shop plan with replay on both services",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/chain-run && cp -r examples/replay/chain/demo/curl /tmp/chain-run && proofstack --json run --replay orders={{orders_dlv}} --replay kitchen={{kitchen_dlv}} --replay-module github.com/JustinTurkaly/proofstack/examples/chaindemo --replay-entry 'kitchen=\\.handle$' --commit \"$(git rev-parse HEAD)\" --html /tmp/chain-run/evidence.html /tmp/chain-run"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "duration",
+              "op": "less_than",
+              "value": 90000
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Validate the run and both recordings",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "--json",
+              "validate",
+              "/tmp/chain-run/.proofstack/run.json",
+              "/tmp/chain-run/.proofstack/replay/orders.json",
+              "/tmp/chain-run/.proofstack/replay/kitchen.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Read the order step's chain",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "jq -c '[.scenarios[].steps[] | select(.id == \"SC-1.1\") | .replay][0] | {two_or_more: ((.chain | length) >= 2), first: (.chain[0].service + \" \" + .chain[0].kind + \" \" + .chain[0].label), second: (.chain[1].service + \" \" + .chain[1].kind), trace: ((.trace_id // \"\") | test(\"^[0-9a-f]{32}$\"))}' /tmp/chain-run/.proofstack/run.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.two_or_more",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.first",
+              "value": "orders http POST /orders"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.second",
+              "value": "kitchen message"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.trace",
+              "value": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Keep only the topic and trace from a message",
+      "covers": [
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Read the kitchen's message request",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "jq -cn --slurpfile k /tmp/chain-run/.proofstack/replay/kitchen.json --slurpfile o /tmp/chain-run/.proofstack/replay/orders.json '([$k[0].requests[] | select(.kind == \"message\")][0]) as $m | {entry: $m.entry, topic: $m.topic, same_trace: ($m.trace_id == ([$o[0].requests[] | select(.path == \"/orders\")][0].trace_id)), keys: ($m | keys | join(\",\"))}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.entry",
+              "value": "main.(*kitchen).handle"
+            },
+            {
+              "subject": "json",
+              "op": "ends_with",
+              "path": "$.topic",
+              "value": "/tea-orders"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.same_trace",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.keys",
+              "value": "duration_ms,entry,kind,method,path,seq,started_at,stops,topic,trace_id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Read each hop from the command line",
+      "covers": [
+        "REQ-5",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "List the order step's hops",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "replay",
+              "show",
+              "--limit",
+              "3",
+              "/tmp/chain-run",
+              "SC-1.1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "> 1. orders: POST /orders"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "2. kitchen: message on persistent://public/default/tea-orders"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "--hop N"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Read hop 2 as JSON",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "--json",
+              "replay",
+              "show",
+              "--hop",
+              "2",
+              "/tmp/chain-run",
+              "SC-1.1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.service",
+              "value": "kitchen"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.hop",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.request.kind",
+              "value": "message"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Read hop 2 as text",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "replay",
+              "show",
+              "--hop",
+              "2",
+              "/tmp/chain-run",
+              "SC-1.1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "main.(*kitchen).handle"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "main.steepSeconds"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "The evidence page has a lane per hop",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Look for the hops in the evidence page",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "f=/tmp/chain-run/evidence.html; grep -q '\"hops\":\\[{\"service\":\"orders\"' $f && grep -q '\"service\":\"kitchen\",\"label\":\"message on' $f && grep -q 'rplanes' $f && grep -q 'hops through the services' $f && echo has-lanes"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "has-lanes"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "Refuse what can't be followed",
+      "covers": [
+        "REQ-8"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Ask for a hop the chain doesn't have",
+          "cli": {
+            "command": "proofstack",
+            "args": [
+              "--json",
+              "replay",
+              "show",
+              "--hop",
+              "9",
+              "/tmp/chain-run",
+              "SC-1.1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "no hop 9"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "--hop from 1 to"
+            }
+          ]
+        },
+        {
+          "id": "SC-5.2",
+          "kind": "cli",
+          "name": "Give an entry pattern that matches nothing",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/chain-bad && cp -r examples/replay/chain/demo/curl /tmp/chain-bad && proofstack --json run --replay kitchen={{kitchen_dlv}} --replay-module github.com/JustinTurkaly/proofstack/examples/chaindemo --replay-entry 'kitchen=nothingByThisName' /tmp/chain-bad"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "matches \"nothingByThisName\""
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "regular expression"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

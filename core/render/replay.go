@@ -20,6 +20,8 @@ type evReplay struct {
 	Service, File, Note string
 	Stops, Shown        int
 	Took                string
+	// Hops is how many services' hops the step's chain has, 0 without one.
+	Hops int
 }
 
 // pageReplays is the data the Replay viewer reads: one entry per step,
@@ -43,6 +45,22 @@ type pageReplay struct {
 	Root   string `json:"root,omitempty"`
 	Repo   string `json:"repo,omitempty"`
 	Prefix string `json:"prefix,omitempty"`
+	// Hops, for a request followed through several services (replay phase
+	// 2), are its hops in time order; each stop's H says which hop it is in.
+	Hops []*pageHop `json:"hops,omitempty"`
+}
+
+// pageHop is one hop of a chain in the viewer: the service, what came in,
+// and where its stops start in the flattened list.
+type pageHop struct {
+	Service string `json:"service"`
+	Label   string `json:"label"`
+	Kind    string `json:"kind"`
+	First   int    `json:"first"`
+	Total   int    `json:"total"`
+	Root    string `json:"root,omitempty"`
+	Repo    string `json:"repo,omitempty"`
+	Prefix  string `json:"prefix,omitempty"`
 }
 
 // pageStop is a stop in short form: function, file, line, depth and the
@@ -53,6 +71,7 @@ type pageStop struct {
 	L int        `json:"l"`
 	D int        `json:"d"`
 	V [][]string `json:"v,omitempty"`
+	H int        `json:"h,omitempty"`
 }
 
 // replays loads the replay of every step that has one. Files are read from
@@ -101,32 +120,73 @@ func replays(r *run.Report, dir string) (map[string]*evReplay, *pageReplays) {
 				card.Note = "Recording was cut short: " + req.Note
 			}
 			pr := &pageReplay{Service: rp.Service, Method: req.Method, Path: req.Path, Total: len(req.Stops), Root: rp.Root}
-			for _, s := range req.Stops {
-				ps := pageStop{F: s.Func, P: s.File, L: s.Line, D: s.Depth}
-				for _, v := range s.Vars {
-					val := v.Value
-					if v.Masked && !strings.Contains(val, run.Masked) {
-						val = run.Masked
+			type part struct {
+				rp  *replay.Replay
+				req *replay.Request
+				hop run.ChainHop
+			}
+			parts := []part{{rp, req, run.ChainHop{}}}
+			if len(ref.Chain) > 1 {
+				parts = nil
+				for _, h := range ref.Chain {
+					hp := filepath.Join(dir, filepath.FromSlash(h.File))
+					if !strings.HasPrefix(filepath.Clean(hp), root) {
+						continue
 					}
-					ps.V = append(ps.V, []string{v.Name, val, v.Type})
+					hr, ok := files[hp]
+					if !ok {
+						hr, _ = replay.Read(hp)
+						files[hp] = hr
+					}
+					if hr == nil || hr.Find(h.Seq) == nil {
+						continue
+					}
+					parts = append(parts, part{hr, hr.Find(h.Seq), h})
 				}
-				b, _ := json.Marshal(ps)
-				if len(b) > budget {
-					card.Note = strings.TrimSpace(card.Note + fmt.Sprintf(" This page shows the first %d of %d steps; the rest are in %s.", len(pr.Stops), len(req.Stops), ref.File))
+				card.Hops = len(parts)
+				pr.Total = 0
+			}
+			full := false
+			for hi, pt := range parts {
+				if full {
 					break
 				}
-				budget -= len(b)
-				pr.Stops = append(pr.Stops, ps)
-				key := rp.Service + ":" + s.File
-				if _, ok := data.Sources[key]; !ok {
-					if src := rp.Sources[s.File]; src != nil {
-						b, _ := json.Marshal(src)
-						if len(b) <= budget {
-							budget -= len(b)
-							data.Sources[key] = src
+				rp, req := pt.rp, pt.req
+				if len(ref.Chain) > 1 {
+					pr.Hops = append(pr.Hops, &pageHop{Service: rp.Service, Label: pt.hop.Label, Kind: pt.hop.Kind, First: len(pr.Stops), Total: len(req.Stops), Root: rp.Root})
+					pr.Total += len(req.Stops)
+				}
+				for _, s := range req.Stops {
+					ps := pageStop{F: s.Func, P: s.File, L: s.Line, D: s.Depth, H: hi}
+					for _, v := range s.Vars {
+						val := v.Value
+						if v.Masked && !strings.Contains(val, run.Masked) {
+							val = run.Masked
+						}
+						ps.V = append(ps.V, []string{v.Name, val, v.Type})
+					}
+					b, _ := json.Marshal(ps)
+					if len(b) > budget {
+						card.Note = strings.TrimSpace(card.Note + fmt.Sprintf(" This page shows the first %d of %d steps; the rest are in %s.", len(pr.Stops), card.Stops, ref.File))
+						full = true
+						break
+					}
+					budget -= len(b)
+					pr.Stops = append(pr.Stops, ps)
+					key := rp.Service + ":" + s.File
+					if _, ok := data.Sources[key]; !ok {
+						if src := rp.Sources[s.File]; src != nil {
+							b, _ := json.Marshal(src)
+							if len(b) <= budget {
+								budget -= len(b)
+								data.Sources[key] = src
+							}
 						}
 					}
 				}
+			}
+			if len(pr.Hops) > 0 {
+				card.Stops = pr.Total
 			}
 			card.Shown = len(pr.Stops)
 			if len(pr.Stops) > 0 {
@@ -149,6 +209,17 @@ func replays(r *run.Report, dir string) (map[string]*evReplay, *pageReplays) {
 			if l.web != "" {
 				pr.Repo, pr.Prefix = l.web, l.prefix
 				data.Commit = r.Commit
+			}
+			for _, h := range pr.Hops {
+				hl, ok := seen[h.Root]
+				if !ok {
+					hl.web, hl.prefix = rootGitHub(h.Root, r.Commit)
+					seen[h.Root] = hl
+				}
+				if hl.web != "" {
+					h.Repo, h.Prefix = hl.web, hl.prefix
+					data.Commit = r.Commit
+				}
 			}
 		}
 	}
