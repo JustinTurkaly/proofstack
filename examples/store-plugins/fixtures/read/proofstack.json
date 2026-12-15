@@ -1,0 +1,9 @@
+{
+  "title": "Read customers through a store plugin",
+  "ticket": "HONEY-214",
+  "vars": [
+    {
+      "name": "docs_url"
+    }
+  ]
+}

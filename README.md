@@ -64,6 +64,7 @@ The [published site](https://proofstack-ba2.pages.dev/formats/) has a page for e
 - **Database checks:** a `sql` step asserts on Postgres after a request (did the row land, did the sync rows get written) and shows the rows it read.
 - **Data steps for every store:** a `data` step reads Redis, Aerospike, Pulsar or WireMock's request log after a test, read-only, and asserts on what it finds with the same checks as a `sql` step.
 - **Rows checks and waiting:** `sql` and `data` steps share `rows` checks (match some row field by field, exists, absent, count, narrowed by `where`), and `eventually` reads again until the data lands or the time runs out.
+- **Store plugins:** any other store plugs in as `envstack-store-NAME` on PATH, speaking JSON on stdin and stdout. Envstack inserts, clears and describes through it, a data step reads through it, and `envstack conformance store NAME` runs the suite every store passes. See [docs/store-plugins.md](docs/store-plugins.md).
 - **Go replay:** `run --replay` records the Go code each request ran under Delve, so a reviewer can step through it line by line with the values, debugger style, and jump to the line in an editor or on GitHub ([docs/replay/design.md](docs/replay/design.md)).
 - **Recordings:** `run --record gif` films browser plans one clip per scenario, with a moving cursor, and films a walkthrough of the evidence page for API plans.
 - **Shared setup and a feature map:** setup blocks are written once and reused across plans, and a `features/` folder maps each user-facing feature to its requirements, so `coverage --features` finds features with no proof.
@@ -106,7 +107,7 @@ Coming next: the seed step in plans, the environment on the evidence page, and a
 
 Every command of both tools takes `--json` and prints one JSON document: the answer, or an error with a `fix` hint. Exit codes are 0 ok, 1 tests failed (or the stack is unhealthy), 2 bad input and 3 a tool is missing. `proofstack --json status DIR` says where the loop stands and the next command to run, so an agent that lost its context picks up from one call.
 
-`proofstack guide` and `envstack guide` print the loop and its rules, `proofstack lint` checks a test folder before review, and `proofstack mcp` serves the CLI as MCP tools. The repo is also a Claude Code plugin with scope, plan, verify, features and review skills:
+`proofstack guide` and `envstack guide` print the loop and its rules, `proofstack lint` checks a test folder before review, and `proofstack mcp` serves the CLI as MCP tools. The repo is also a Claude Code plugin with scope, plan, verify, features and review skills for Proofstack, and stack-up, stack-debug and stack-data skills for Envstack:
 
 ```sh
 /plugin marketplace add JustinTurkaly/proofstack
@@ -148,7 +149,7 @@ adapters/playwright/     Playwright back end (TypeScript plugin): browser steps
 examples/campaign-sync/  sample spec (spec.md, and spec.feature as Gherkin) and plan: 3 scenarios, 7 steps, as Hurl and in curl/
 examples/sync-errors/    a feature taken through the skills end to end: spec, Plan IR, Hurl, approved
 examples/mockapi/        fake API the sample plan runs against
-agents/claude-code/      Claude Code plugin: scope, plan, verify, features and review skills, and the MCP server config
+agents/claude-code/      Claude Code plugin: scope, plan, verify, features, review and stack-* skills, and the MCP server config
 .claude-plugin/          plugin marketplace entry
 examples/plugins/pyhttp/ example plugin in Python: HTTP checks as Python scripts
 examples/order-form/     browser plan for a made-up shop page, as Plan IR and as Playwright tests

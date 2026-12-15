@@ -1,0 +1,63 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Read customers through a store plugin",
+  "ticket": "HONEY-214",
+  "vars": [
+    {
+      "name": "docs_url"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "R-1",
+      "title": "Customers in the jsonfile store",
+      "steps": [
+        {
+          "id": "R-1.1",
+          "kind": "data",
+          "name": "Acme is a pro customer",
+          "data": {
+            "store": "jsonfile",
+            "connection": "docs_url",
+            "path": "customers"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "name": "Acme",
+                "plan": "pro"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "count",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "R-1.2",
+          "kind": "data",
+          "name": "Customer 1 is Acme",
+          "data": {
+            "store": "jsonfile",
+            "connection": "docs_url",
+            "path": "customers",
+            "key": "1"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "exists",
+              "where": {
+                "name": "Acme"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

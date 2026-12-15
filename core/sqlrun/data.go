@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/JustinTurkaly/proofstack/internal/storeplugin"
 	"sort"
 	"strings"
 	"time"
@@ -131,7 +132,13 @@ func Describe(d plan.Data) string {
 		}
 		s = fmt.Sprintf("requests WireMock received: %s %s", m, p)
 	default:
-		s = d.Store
+		s = "read through " + storeplugin.Prefix + d.Store
+		if d.Path != "" {
+			s += " at " + d.Path
+		}
+		if d.Key != "" {
+			s += " key " + d.Key
+		}
 	}
 	if len(d.Where) > 0 {
 		var w []string

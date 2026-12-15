@@ -234,6 +234,9 @@ jobs:
           # envstack doctor checking a new machine (HONEY-242)
           proofstack plan -o out/plan-envstack-doctor.html examples/envstack-doctor/curl
           proofstack run -o out/run-envstack-doctor.json --html out/evidence-envstack-doctor.html --commit "$COMMIT" examples/envstack-doctor/curl || code=$?
+          # envstack skills in the Claude Code plugin (HONEY-203)
+          proofstack plan -o out/plan-envstack-skills.html examples/envstack-skills/curl
+          proofstack run -o out/run-envstack-skills.json --html out/evidence-envstack-skills.html --commit "$COMMIT" examples/envstack-skills/curl || code=$?
           # envstack reading, checking and planning a stack file (HONEY-187)
           proofstack plan -o out/plan-envstack-stackfile.html examples/envstack-stackfile/curl
           proofstack run -o out/run-envstack-stackfile.json --html out/evidence-envstack-stackfile.html --commit "$COMMIT" examples/envstack-stackfile/curl || code=$?
@@ -294,6 +297,9 @@ jobs:
           proofstack plan -o out/plan-data-checks.html examples/data-checks/curl
           PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-data-checks.json --html out/evidence-data-checks.html --commit "$COMMIT" examples/data-checks/curl || code=$?
           envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datachecks || true
+          # Store plugins with conformance (HONEY-214).
+          proofstack plan -o out/plan-store-plugins.html examples/store-plugins/curl
+          proofstack run -o out/run-store-plugins.json --html out/evidence-store-plugins.html --commit "$COMMIT" examples/store-plugins/curl || code=$?
           # envstack env, exec and pinned tools (HONEY-200), with the
           # installed Hurl moved aside so exec has to bring the pinned one.
           proofstack plan -o out/plan-envstack-exec.html examples/envstack-exec/curl
@@ -308,6 +314,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-envstack-cli.html out/evidence-envstack-cli.html | tee out/published-envstack-cli.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-compose.html out/evidence-envstack-compose.html | tee out/published-envstack-compose.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-doctor.html out/evidence-envstack-doctor.html | tee out/published-envstack-doctor.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-skills.html out/evidence-envstack-skills.html | tee out/published-envstack-skills.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-stackfile.html out/evidence-envstack-stackfile.html | tee out/published-envstack-stackfile.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-up.html out/evidence-envstack-up.html | tee out/published-envstack-up.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-exec.html out/evidence-envstack-exec.html | tee out/published-envstack-exec.json
@@ -339,6 +346,7 @@ jobs:
             proofstack --json publish --site _site --base-url "" out/evidence-data-checks-checks.html | tee out/published-data-checks-checks.json
           fi
           proofstack --json publish --site _site --base-url "" out/plan-data-checks.html out/evidence-data-checks.html | tee out/published-data-checks.json
+          proofstack --json publish --site _site --base-url "" out/plan-store-plugins.html out/evidence-store-plugins.html | tee out/published-store-plugins.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui
           proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?

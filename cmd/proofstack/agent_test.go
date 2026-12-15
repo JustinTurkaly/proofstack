@@ -324,7 +324,14 @@ func TestPluginSkills(t *testing.T) {
 			t.Errorf("%s: %v", f, err)
 		}
 	}
-	skills, _ := filepath.Glob(filepath.Join(root, "skills", "*", "SKILL.md"))
+	all, _ := filepath.Glob(filepath.Join(root, "skills", "*", "SKILL.md"))
+	var skills []string
+	for _, s := range all {
+		// The stack-* skills run envstack and are checked in cmd/envstack.
+		if !strings.HasPrefix(filepath.Base(filepath.Dir(s)), "stack-") {
+			skills = append(skills, s)
+		}
+	}
 	if len(skills) != 5 {
 		t.Fatalf("want the scope, plan, verify, features and review skills, got %v", skills)
 	}

@@ -116,6 +116,8 @@ func (a *app) dispatch(args []string) error {
 		return a.configCmd(args)
 	case "compose":
 		return a.composeCmd(args)
+	case "conformance":
+		return a.conformance(args)
 	case "doctor":
 		return a.doctor(args)
 	case "__stub":
@@ -206,6 +208,9 @@ Works now:
                                      envstack/factories; lists every guess
   envstack data lint                 check every factory against the live schemas: fields,
                                      refs, allowed values, required columns
+  envstack conformance store NAME --url ADDRESS [--path PATH]
+                                     run the suite every store passes against the store
+                                     plugin envstack-store-NAME on PATH; clears PATH's data
   envstack logs NAME [--tail N]      one part's last log lines, container or host service
   envstack env [--format dotenv|json|shell]
                                      the healthy instance's outputs, for Proofstack or a shell
