@@ -7,6 +7,7 @@ package mutate
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"unicode"
@@ -98,48 +99,86 @@ var words = map[string]string{
 
 const opChars = "=<>!&|+-*/%^~:."
 
-// Changes finds every mutation it can make in src, in order. It skips
-// comment lines and text inside quotes, operators that are part of a
-// longer one (such as "->", "+=" or "**"), and numbers in decimals.
-func Changes(src []byte) []Change {
-	var out []Change
-	line, lineStart := 1, 0
-	for lineStart <= len(src) {
-		end := lineStart
-		for end < len(src) && src[end] != '\n' {
-			end++
-		}
-		out = append(out, lineChanges(src, lineStart, end, line)...)
-		line++
-		lineStart = end + 1
-	}
-	return out
+// syntax is how comments and long strings are written in a file's language.
+type syntax struct {
+	hash   bool // # starts a comment
+	slash  bool // // and /* */ are comments
+	triple bool // """ and ''' strings run over lines
 }
 
-func lineChanges(src []byte, start, end, line int) []Change {
-	text := string(src[start:end])
-	trim := strings.TrimSpace(text)
-	if trim == "" || isComment(trim) {
-		return nil
+func syntaxFor(name string) syntax {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".py", ".pyi":
+		return syntax{hash: true, triple: true}
+	case ".rb", ".sh", ".bash", ".pl", ".r", ".ex", ".exs", ".yaml", ".yml", ".toml":
+		return syntax{hash: true}
+	case ".php":
+		return syntax{hash: true, slash: true}
 	}
+	return syntax{slash: true}
+}
+
+// Changes finds every mutation it can make in src, in order; name is the
+// file's name, for its comment syntax. It skips comments and text inside
+// quotes (Python docstrings and block comments included), operators that
+// are part of a longer one (such as "->", "+=" or "**"), and numbers in
+// decimals.
+func Changes(name string, src []byte) []Change {
+	syn := syntaxFor(name)
 	var out []Change
-	var quote byte
+	line := 1
+	block := "" // the text that ends the string or comment we're in
+	text := string(src)
+	lineStart := true
 	for i := 0; i < len(text); i++ {
 		c := text[i]
-		if quote != 0 {
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
+		if c == '\n' {
+			line++
+			lineStart = true
+			if block == `"` || block == "'" {
+				block = "" // an unclosed one-line string ends with its line
 			}
 			continue
 		}
-		switch {
-		case c == '"' || c == '\'' || c == '`':
-			quote = c
+		if block != "" {
+			if c == '\\' && block != "*/" {
+				i++
+			} else if strings.HasPrefix(text[i:], block) {
+				i += len(block) - 1
+				block = ""
+			}
 			continue
-		case c == '#' || (c == '/' && i+1 < len(text) && text[i+1] == '/'):
-			return out // the rest of the line is a comment
+		}
+		if lineStart {
+			lineStart = false
+			end := strings.IndexByte(text[i:], '\n')
+			if end < 0 {
+				end = len(text) - i
+			}
+			if skipLine(strings.TrimSpace(text[i:i+end]), syn) {
+				i += end - 1
+				continue
+			}
+		}
+		switch {
+		case c == ' ' || c == '\t' || c == '\r':
+			continue
+		case syn.triple && (strings.HasPrefix(text[i:], `"""`) || strings.HasPrefix(text[i:], "'''")):
+			block = text[i : i+3]
+			i += 2
+			continue
+		case syn.slash && strings.HasPrefix(text[i:], "/*"):
+			block = "*/"
+			i++
+			continue
+		case syn.slash && strings.HasPrefix(text[i:], "//"), syn.hash && c == '#':
+			for i+1 < len(text) && text[i+1] != '\n' {
+				i++
+			}
+			continue
+		case c == '"' || c == '\'' || c == '`':
+			block = string(c)
+			continue
 		}
 		if strings.IndexByte(opChars, c) >= 0 {
 			j := i
@@ -149,7 +188,7 @@ func lineChanges(src []byte, start, end, line int) []Change {
 			tok := text[i:j]
 			for _, s := range swaps {
 				if tok == s.from {
-					out = append(out, Change{Line: line, Start: start + i, End: start + j, From: s.from, To: s.to})
+					out = append(out, Change{Line: line, Start: i, End: j, From: s.from, To: s.to})
 					break
 				}
 			}
@@ -162,7 +201,7 @@ func lineChanges(src []byte, start, end, line int) []Change {
 				j++
 			}
 			if to, ok := words[text[i:j]]; ok {
-				out = append(out, Change{Line: line, Start: start + i, End: start + j, From: text[i:j], To: to})
+				out = append(out, Change{Line: line, Start: i, End: j, From: text[i:j], To: to})
 			}
 			i = j - 1
 			continue
@@ -175,7 +214,7 @@ func lineChanges(src []byte, start, end, line int) []Change {
 			if (j == len(text) || !isWord(text[j]) && text[j] != '.') && j-i < 10 {
 				var n int
 				fmt.Sscan(text[i:j], &n)
-				out = append(out, Change{Line: line, Start: start + i, End: start + j, From: text[i:j], To: fmt.Sprint(n + 1)})
+				out = append(out, Change{Line: line, Start: i, End: j, From: text[i:j], To: fmt.Sprint(n + 1)})
 			}
 			i = j - 1
 		}
@@ -183,13 +222,15 @@ func lineChanges(src []byte, start, end, line int) []Change {
 	return out
 }
 
-func isComment(line string) bool {
-	for _, p := range []string{"#", "//", "--", "/*", "*", "import ", "from ", "package "} {
+// skipLine says a whole line has nothing to change: an import, or a
+// comment the scanner wouldn't otherwise see.
+func skipLine(line string, syn syntax) bool {
+	for _, p := range []string{"import ", "from ", "package ", "--"} {
 		if strings.HasPrefix(line, p) {
 			return true
 		}
 	}
-	return false
+	return strings.HasPrefix(line, "#") || syn.slash && strings.HasPrefix(line, "* ")
 }
 
 func isWordStart(c byte) bool { return c == '_' || unicode.IsLetter(rune(c)) }

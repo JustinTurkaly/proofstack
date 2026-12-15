@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"syscall"
@@ -64,7 +65,8 @@ func (a *app) mutateCmd(args []string) error {
 	linked := map[string]bool{}
 	for _, s := range srcs {
 		t := target{file: s, reqs: all}
-		if ids, file, ok := strings.Cut(s, "="); ok {
+		if m := srcReqsRe.FindStringSubmatch(s); m != nil {
+			ids, file := m[1], m[2]
 			t.file, t.reqs = file, nil
 			for _, id := range strings.Split(ids, ",") {
 				id = strings.TrimSpace(id)
@@ -83,6 +85,14 @@ func (a *app) mutateCmd(args []string) error {
 		targets = append(targets, t)
 	}
 
+	// Each change is made in place and undone before the next. A copy is
+	// kept beside the run in case this process is killed in between, so a
+	// run that was stopped is put right before anything else.
+	backups := filepath.Join(dir, ".proofstack", "mutate-backup")
+	if entries, _ := os.ReadDir(backups); len(entries) > 0 {
+		return badInput("an earlier mutation run was stopped; copy the files in "+backups+" back over the source files, then delete that folder", "%s has files from an unfinished run", backups)
+	}
+
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -92,23 +102,51 @@ func (a *app) mutateCmd(args []string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
+
+	// Ctrl-C or a stop only cancels: the loop below stops the tests, puts
+	// the file back and cleans up before it exits.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigs)
+	var stopped os.Signal
+	stopSeen := make(chan struct{})
+	go func() {
+		select {
+		case sig := <-sigs:
+			stopped = sig
+			close(stopSeen)
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	stoppedErr := func(what string) error {
+		<-stopSeen
+		code := 130
+		if stopped == syscall.SIGTERM {
+			code = 143
+		}
+		return &cliError{Code: code, Message: "mutation testing was stopped; " + what}
+	}
+
 	runTests := func(limit time.Duration) (*run.Report, bool, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), limit)
-		defer cancel()
+		rctx, rcancel := context.WithTimeout(ctx, limit)
+		defer rcancel()
 		rf := filepath.Join(tmp, "run.json")
 		os.Remove(rf)
 		cmdArgs := []string{"--json", "run", "-o", rf}
 		if *vars != "" {
 			cmdArgs = append(cmdArgs, "--vars", *vars)
 		}
-		cmd := exec.CommandContext(ctx, exe, append(cmdArgs, dir)...)
+		cmd := exec.CommandContext(rctx, exe, append(cmdArgs, dir)...)
 		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 		// No bytecode caches beside the code: a stale one could hide a change.
 		cmd.Env = append(os.Environ(), "PYTHONDONTWRITEBYTECODE=1")
 		killGroup(cmd)
 		cmd.WaitDelay = 5 * time.Second
 		err := cmd.Run()
-		if ctx.Err() != nil {
+		if rctx.Err() != nil {
 			return nil, true, nil
 		}
 		var r run.Report
@@ -123,11 +161,15 @@ func (a *app) mutateCmd(args []string) error {
 
 	// The tests have to pass on the code as it is, or a failure says nothing.
 	start := time.Now()
-	base, _, err := runTests(30 * time.Minute)
-	if err != nil || base == nil {
+	base, timedOut, err := runTests(30 * time.Minute)
+	switch {
+	case ctx.Err() != nil:
+		return stoppedErr("no file was changed")
+	case timedOut:
+		return &cliError{Code: 2, Message: fmt.Sprintf("the tests in %s didn't finish in 30 minutes", dir), Fix: "run proofstack run " + dir + " and make it finish first"}
+	case err != nil || base == nil:
 		return &cliError{Code: 2, Message: fmt.Sprintf("the tests in %s could not run: %v", dir, err), Fix: "run proofstack run " + dir + " and fix what it says first"}
-	}
-	if base.Status != run.Passed {
+	case base.Status != run.Passed:
 		return &cliError{Code: 2, Message: fmt.Sprintf("the tests in %s don't pass on the code as it is", dir), Fix: "fix the failing tests first: a change can only be caught by tests that pass without it"}
 	}
 	if *timeout <= 0 {
@@ -137,16 +179,15 @@ func (a *app) mutateCmd(args []string) error {
 		}
 	}
 
-	// Each change is made in place and undone before the next. A copy is
-	// kept beside the run in case this process is killed in between.
-	backups := filepath.Join(dir, ".proofstack", "mutate-backup")
-	if entries, _ := os.ReadDir(backups); len(entries) > 0 {
-		return badInput("an earlier mutation run was stopped; copy the files in "+backups+" back over the source files, then delete that folder", "%s has files from an unfinished run", backups)
-	}
 	if err := os.MkdirAll(backups, 0o755); err != nil {
 		return err
 	}
-	defer os.RemoveAll(backups)
+	keepBackups := false
+	defer func() {
+		if !keepBackups {
+			os.RemoveAll(backups)
+		}
+	}()
 
 	res := &mutate.Result{Schema: mutate.Schema}
 	n := 0
@@ -166,9 +207,12 @@ func (a *app) mutateCmd(args []string) error {
 		if err != nil {
 			return err
 		}
-		info, _ := os.Stat(t.file)
+		info, err := os.Stat(t.file)
+		if err != nil {
+			return err
+		}
 		res.Files = append(res.Files, t.file)
-		changes := mutate.Changes(src)
+		changes := mutate.Changes(t.file, src)
 		if len(changes) == 0 {
 			res.Unknown = append(res.Unknown, "no change could be made to "+t.file)
 			continue
@@ -181,28 +225,35 @@ func (a *app) mutateCmd(args []string) error {
 		if err := os.WriteFile(backup, src, 0o644); err != nil {
 			return err
 		}
-		restore := func() { write(t.file, src, info.Mode().Perm()) }
-		stop := make(chan os.Signal, 1)
-		signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-		go func() {
-			if _, ok := <-stop; ok {
-				restore()
-				os.RemoveAll(backups)
-				os.Exit(130)
+		restore := func() error {
+			if err := write(t.file, src, info.Mode().Perm()); err != nil {
+				keepBackups = true
+				return &cliError{Code: 2, Message: fmt.Sprintf("couldn't put %s back as it was: %v", t.file, err), Fix: "copy " + backup + " over " + t.file}
 			}
-		}()
+			return nil
+		}
 		for _, c := range picked {
+			if ctx.Err() != nil {
+				return stoppedErr(t.file + " is as it was")
+			}
 			n++
 			m := mutate.Mutant{ID: fmt.Sprintf("M%d", n), File: t.file, Line: c.Line, From: c.From, To: c.To, Requirements: t.reqs}
 			if a.log != nil && !a.json {
 				fmt.Fprintf(a.log, "proofstack: trying %s\n", m.Describe())
 			}
 			if err := write(t.file, c.Apply(src), info.Mode().Perm()); err != nil {
-				restore()
+				if rerr := restore(); rerr != nil {
+					return rerr
+				}
 				return err
 			}
 			r, timedOut, rerr := runTests(*timeout)
-			restore()
+			if err := restore(); err != nil {
+				return err
+			}
+			if ctx.Err() != nil {
+				return stoppedErr(t.file + " is back as it was")
+			}
 			switch {
 			case timedOut:
 				m.Killed, m.TimedOut = true, true
@@ -214,8 +265,6 @@ func (a *app) mutateCmd(args []string) error {
 			}
 			res.Mutants = append(res.Mutants, m)
 		}
-		signal.Stop(stop)
-		close(stop)
 		os.Remove(backup)
 	}
 	var ids []string
@@ -290,7 +339,8 @@ func planReqs(p *plan.Plan) []string {
 }
 
 // stepCovers maps each step of a run to the requirements its test covers:
-// the step's own covers, else its scenario's.
+// its scenario's and its own. A scenario's id maps to the scenario's, for
+// a scenario that failed with no failed step.
 func stepCovers(p *plan.Plan, r *run.Report) map[string][]string {
 	scen := map[string][]string{}
 	step := map[string][]string{}
@@ -304,28 +354,35 @@ func stepCovers(p *plan.Plan, r *run.Report) map[string][]string {
 	}
 	out := map[string][]string{}
 	for _, sc := range r.Scenarios {
+		out[sc.ID] = scen[sc.ID]
 		for _, st := range sc.Steps {
-			if c, ok := step[st.ID]; ok {
-				out[st.ID] = c
-			} else {
-				out[st.ID] = scen[sc.ID]
-			}
+			out[st.ID] = append(append([]string{}, scen[sc.ID]...), step[st.ID]...)
 		}
 	}
 	return out
 }
 
+// failedSteps lists the steps that failed, and a failed scenario's id
+// when none of its steps did.
 func failedSteps(r *run.Report) []string {
 	var out []string
 	for _, sc := range r.Scenarios {
+		n := len(out)
 		for _, st := range sc.Steps {
 			if st.Status == run.Failed || st.Status == run.Errored {
 				out = append(out, st.ID)
 			}
 		}
+		if len(out) == n && (sc.Status == run.Failed || sc.Status == run.Errored) {
+			out = append(out, sc.ID)
+		}
 	}
 	return out
 }
+
+// srcReqsRe reads --src REQ-1,REQ-2=FILE; a FILE with no requirement ids
+// in front keeps any = in its name.
+var srcReqsRe = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_.]*-\d+(?:\s*,\s*[A-Za-z][A-Za-z0-9_.]*-\d+)*)=(.+)$`)
 
 // readMutationFlag reads run's and evidence's --mutation file, if any.
 func readMutationFlag(path string) (*mutate.Result, error) {

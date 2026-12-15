@@ -281,7 +281,7 @@ It exits 1 while any finding is kept, which blocks the merge, 0 when none is, an
 
 ### Mutation testing
 
-A passing test proves a requirement only if it would fail with the requirement's code broken. `proofstack mutate --src FILE DIR` makes one small change at a time to the code (a flipped comparison such as `<` to `<=` or `==` to `!=`, the other arithmetic or logic operator, `true` to `false`, a number one higher), runs the test folder after each change and puts the file back before the next. Comment lines and text in quotes are left alone. The tests must pass on the code as it is first.
+A passing test proves a requirement only if it would fail with the requirement's code broken. `proofstack mutate --src FILE DIR` makes one small change at a time to the code (a flipped comparison such as `<` to `<=` or `==` to `!=`, the other arithmetic or logic operator, `true` to `false`, a number one higher), runs the test folder after each change and puts the file back before the next. Comments, text in quotes and docstrings are left alone. The tests must pass on the code as it is first.
 
 Each test is linked to requirements through its scenario's or step's `covers`. `--src REQ-1,REQ-2=FILE` says which requirements a file is the code for; a bare `--src FILE` links it to every requirement the plan covers. A requirement is **strong** when a linked test failed on every change to its code, **partial** when on some, **weak** when on none (the tests pass, and still pass with the code broken), and **untested** when no change could be made. A run that hangs past `--timeout` counts as caught. `--max N` (default 40) caps the changes per file, spread through it.
 
