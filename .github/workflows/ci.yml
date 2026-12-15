@@ -645,6 +645,24 @@ jobs:
           test "$(jq -r .status out/run-data-checks.json)" = passed
           proofstack plan -o out/plan-data-checks.html "$d/curl"
 
+      # Store plugins: conformance on the sample and a broken plugin, and a
+      # data step that reads through the sample.
+      - name: Store plugins with conformance, tested by Proofstack (HONEY-214)
+        run: |
+          d=examples/store-plugins
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack validate "$d/fixtures/read.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/store-plugins-emit "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/store-plugins-emit
+          proofstack emit --to curl -o /tmp/store-plugins-read-emit "$d/fixtures/read.json"
+          diff -ru --exclude=.proofstack "$d/fixtures/read" /tmp/store-plugins-read-emit
+          proofstack run -o out/run-store-plugins.json --html out/evidence-store-plugins.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-store-plugins.json
+          test "$(jq -r .status out/run-store-plugins.json)" = passed
+          proofstack plan -o out/plan-store-plugins.html "$d/curl"
+
       - name: Take the data-steps stack down
         if: always()
         run: |

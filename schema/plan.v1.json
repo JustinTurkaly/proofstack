@@ -627,12 +627,8 @@
       "properties": {
         "store": {
           "type": "string",
-          "enum": [
-            "redis",
-            "aerospike",
-            "pulsar",
-            "wiremock"
-          ]
+          "description": "redis, aerospike, pulsar or wiremock, or the name of a store plugin, envstack-store-NAME on PATH, which reads path or key.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
         },
         "connection": {
           "type": "string",
