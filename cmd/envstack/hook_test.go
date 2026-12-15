@@ -223,9 +223,9 @@ func TestPluginSessionStartHook(t *testing.T) {
 
 func TestSessionStartGivesUpInTime(t *testing.T) {
 	t.Setenv(sessionStartEnv, "")
-	release := make(chan struct{})
-	defer close(release)
-	stubSession(t, map[string]string{"DB_PASSWORD": "dev"}, func() error { <-release; return nil })
+	release, finished := make(chan struct{}), make(chan struct{})
+	stubSession(t, map[string]string{"DB_PASSWORD": "dev"}, func() error { <-release; close(finished); return nil })
+	defer func() { close(release); <-finished }()
 	old := sessionGrace
 	sessionGrace = 50 * time.Millisecond
 	t.Cleanup(func() { sessionGrace = old })

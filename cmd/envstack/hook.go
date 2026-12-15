@@ -186,16 +186,17 @@ func (a *app) runSessionStart(file, instName string, wait time.Duration, driver 
 			err error
 		}
 		done := make(chan started, 1)
+		start, grace := sessionStartFn, sessionGrace
 		go func() {
-			rep, err := a.subRun(func(s *app) error { return sessionStartFn(s, f, name, wait, f.Everything(), auto, driver) })
+			rep, err := a.subRun(func(s *app) error { return start(s, f, name, wait, f.Everything(), auto, driver) })
 			done <- started{rep, err}
 		}()
 		var res started
 		select {
 		case res = <-done:
-		case <-time.After(wait + sessionGrace):
+		case <-time.After(wait + grace):
 			doc.State = sessionNotStarted
-			doc.Why = fmt.Sprintf("still starting after %s (builds or image pulls can take longer the first time)", (wait + sessionGrace).Round(time.Second))
+			doc.Why = fmt.Sprintf("still starting after %s (builds or image pulls can take longer the first time)", (wait + grace).Round(time.Second))
 			doc.Next = append(doc.Next, "envstack up finishes the start", "envstack status shows what is up")
 			return doc
 		}
