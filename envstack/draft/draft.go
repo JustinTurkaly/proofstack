@@ -46,17 +46,17 @@ type Gap struct {
 
 // Result is a draft: the files and what went into them.
 type Result struct {
-	Name        string `json:"name"`
-	ComposeFile string `json:"compose_file"`
-	// NewCompose is set when the repo had no compose file and the draft
-	// includes one.
-	NewCompose bool      `json:"new_compose"`
-	Found      []Finding `json:"found"`
-	Guesses    []Guess   `json:"guesses"`
-	Couldnt    []Gap     `json:"couldnt"`
+	Name string `json:"name"`
+	// ComposeFile is the repo's own compose file. With none, Generated is
+	// set: the stack file defines the dependencies itself and Envstack
+	// writes compose.envstack.yaml from it.
+	ComposeFile string    `json:"compose_file,omitempty"`
+	Generated   bool      `json:"generated"`
+	Found       []Finding `json:"found"`
+	Guesses     []Guess   `json:"guesses"`
+	Couldnt     []Gap     `json:"couldnt"`
 
-	Stack   []byte `json:"-"`
-	Compose []byte `json:"-"`
+	Stack []byte `json:"-"`
 }
 
 // ComposeNames are the compose files Draft looks for, in order.
@@ -91,9 +91,8 @@ func Draft(dir string) (*Result, error) {
 		}
 	}
 	if d.res.ComposeFile == "" {
-		d.res.ComposeFile = ComposeNames[0]
-		d.res.NewCompose = true
-		d.planCompose()
+		d.res.Generated = true
+		d.planDeps()
 	}
 	d.addCmdServices()
 	d.settleEnv()
@@ -121,6 +120,7 @@ type dep struct {
 	healthcheck             bool
 	oneShot                 bool
 	env                     map[string]string
+	gen                     *kind // set when the draft defines the dependency itself
 }
 
 // svc is one of the repo's own programs, run on the host.

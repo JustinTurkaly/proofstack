@@ -5,7 +5,7 @@ These are the commands that let an agent set up and use Envstack on a new repo w
 ## Requirements
 
 - **REQ-1** When init runs in a repo with a compose file, the envstack CLI shall draft an envstack.yaml from its compose services and healthchecks, its cmd/ folders and its .env files, and list what it found, what it guessed and what it couldn't settle, each with a fix.
-- **REQ-2** Where the repo has no compose file, the envstack CLI shall draft a small one from official images, with a healthcheck for each.
+- **REQ-2** Where the repo has no compose file, the envstack CLI shall define the dependencies in the stack file with presets or official images, so Envstack writes the compose file from it, with a healthcheck for each.
 - **REQ-3** Where a service has a config file, the envstack CLI shall draft its config block, pointing the addresses it can match at this run's ports, and list the ones it can't.
 - **REQ-4** init shall never overwrite an existing stack file unless given --force.
 - **REQ-5** When init writes a draft, the envstack CLI shall lint it and report the result.
@@ -25,12 +25,13 @@ Covers: REQ-1, REQ-3
 - And it waits for the one-shot migration and points the config file's database address at this run
 - And it lists the dependency with no healthcheck, the program that doesn't listen and the address it couldn't match
 
-### SC-2 With no compose file init drafts one
+### SC-2 With no compose file init defines the dependencies itself
 
 Covers: REQ-2
 
 - When I run envstack init --dry-run --json on a repo with no compose file
-- Then it drafts a compose file with Postgres and Redis, each with a healthcheck
+- Then the stack file has Postgres and Redis presets and no compose key
+- And the compose file Envstack writes from it has a healthcheck for each
 - And the stack file points the code's variables at them
 
 ### SC-3 init writes, lints and never overwrites

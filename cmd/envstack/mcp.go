@@ -62,7 +62,7 @@ var mcpTools = []mcpTool{
 		Params: []mcpParam{{Name: "name", Type: "string", Enum: []string{"stack", "report", "factory", "dataset"}, About: "which schema (default stack)"}}},
 	{Name: "doctor", Command: []string{"doctor"}, About: "Check this machine can run the stack and its plans: tools, the stack file, env vars and fixed ports. Exit 1 when something up needs is missing.",
 		Params: []mcpParam{pFile}},
-	{Name: "init", Command: []string{"init"}, About: "Draft envstack.yaml (and a compose file when the repo has none) from what the repo already has, and list every guess and what it couldn't settle. Never overwrites without force.",
+	{Name: "init", Command: []string{"init"}, About: "Draft envstack.yaml from what the repo already has (with no compose file, the stack file defines its dependencies with presets), and list every guess and what it couldn't settle. Never overwrites without force.",
 		Params: []mcpParam{{Name: "dir", Type: "string", Flag: "dir", About: "the repo folder (default .)"},
 			{Name: "force", Type: "boolean", Flag: "force", About: "overwrite a stack file that is already there"},
 			{Name: "dry_run", Type: "boolean", Flag: "dry-run", About: "print the drafts without writing them"}}},

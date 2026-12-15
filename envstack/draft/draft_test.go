@@ -34,7 +34,7 @@ func TestDraftFromCompose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Name != "shop" || r.NewCompose || r.ComposeFile != "compose.yaml" {
+	if r.Name != "shop" || r.Generated || r.ComposeFile != "compose.yaml" {
 		t.Fatalf("got %+v", r)
 	}
 	has(t, string(r.Stack),
@@ -61,10 +61,13 @@ func TestDraftWithoutCompose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.NewCompose {
-		t.Fatal("no compose file drafted")
+	if !r.Generated || r.ComposeFile != "" {
+		t.Fatalf("want a generated stack, got compose file %q", r.ComposeFile)
 	}
-	has(t, string(r.Compose), "image: postgres:17-alpine", "pg_isready", "image: redis:7-alpine", "redis-cli, ping", `ports: ["5432"]`)
+	has(t, string(r.Stack), "preset: postgres", "POSTGRES_PASSWORD: app", "url: postgres://app:app@${host}:${port.5432}", "preset: redis")
+	if strings.Contains(string(r.Stack), "compose:") {
+		t.Errorf("a generated stack has no compose key:\n%s", r.Stack)
+	}
 	has(t, string(r.Stack), "DATABASE_URL: ${postgres.url}", "CACHE_URL: ${redis.url}", "PORT: ${port}", "ready: { http: /health,")
 }
 
@@ -81,17 +84,20 @@ func TestDraftsLoad(t *testing.T) {
 			if err := os.CopyFS(dir, os.DirFS(filepath.Join(repos, repo))); err != nil {
 				t.Fatal(err)
 			}
-			files := map[string][]byte{"envstack.yaml": r.Stack}
-			if r.NewCompose {
-				files[r.ComposeFile] = r.Compose
+			if err := os.WriteFile(filepath.Join(dir, "envstack.yaml"), r.Stack, 0o644); err != nil {
+				t.Fatal(err)
 			}
-			for name, b := range files {
-				if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+			f, err := stackfile.Load(filepath.Join(dir, "envstack.yaml"))
+			if err != nil {
+				t.Fatalf("%v\n%s", err, r.Stack)
+			}
+			if r.Generated {
+				// Envstack writes the compose file from the draft.
+				c, err := f.GenerateCompose()
+				if err != nil {
 					t.Fatal(err)
 				}
-			}
-			if _, err := stackfile.Load(filepath.Join(dir, "envstack.yaml")); err != nil {
-				t.Fatalf("%v\n%s", err, r.Stack)
+				has(t, string(c), "postgres:16-alpine", "pg_isready", "redis-cli", "POSTGRES_PASSWORD: app")
 			}
 		})
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -33,7 +34,7 @@ func (d *drafter) renderStack() []byte {
 	w("# Drafted by envstack init from what the repo already had.\n")
 	w("# Check its guesses, then run: envstack lint, then envstack up.\n")
 	w("version: 1\nname: %s\n", d.res.Name)
-	if len(d.deps) > 0 {
+	if len(d.deps) > 0 && !d.res.Generated {
 		w("compose: %s\n", d.res.ComposeFile)
 	}
 	if len(d.deps) > 0 {
@@ -42,6 +43,29 @@ func (d *drafter) renderStack() []byte {
 			dp := d.deps[n]
 			w("  %s:\n", n)
 			wrote := false
+			if k := dp.gen; k != nil {
+				if k.preset {
+					w("    preset: %s\n", k.name)
+				} else {
+					w("    image: %s\n", q(k.image))
+					ps := make([]string, len(k.ports))
+					for i, p := range k.ports {
+						ps[i] = strconv.Itoa(p)
+					}
+					w("    ports: [%s]\n", strings.Join(ps, ", "))
+				}
+				if len(k.env) > 0 {
+					w("    env:\n")
+					for _, e := range k.env {
+						w("      %s: %s\n", q(e[0]), q(e[1]))
+					}
+				}
+				if len(k.health) > 0 {
+					hc, _ := json.Marshal(k.health)
+					w("    healthcheck: { command: %s }\n", hc)
+				}
+				wrote = true
+			}
 			if dp.oneShot {
 				w("    wait: completed\n")
 				wrote = true

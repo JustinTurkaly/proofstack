@@ -47,7 +47,7 @@
             {
               "subject": "json",
               "op": "equals",
-              "path": "$.new_compose",
+              "path": "$.generated",
               "value": false
             },
             {
@@ -132,7 +132,7 @@
     },
     {
       "id": "SC-2",
-      "title": "With no compose file init drafts one",
+      "title": "With no compose file init defines the dependencies itself",
       "covers": [
         "REQ-2"
       ],
@@ -160,32 +160,26 @@
             {
               "subject": "json",
               "op": "equals",
-              "path": "$.new_compose",
+              "path": "$.generated",
               "value": true
             },
             {
               "subject": "json",
               "op": "contains",
-              "path": "$.compose",
-              "value": "image: postgres:17-alpine"
-            },
-            {
-              "subject": "json",
-              "op": "contains",
-              "path": "$.compose",
-              "value": "pg_isready"
-            },
-            {
-              "subject": "json",
-              "op": "contains",
-              "path": "$.compose",
-              "value": "redis-cli, ping"
+              "path": "$.draft",
+              "value": "preset: postgres"
             },
             {
               "subject": "json",
               "op": "contains",
               "path": "$.draft",
-              "value": "compose: compose.yaml"
+              "value": "POSTGRES_PASSWORD: app"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.draft",
+              "value": "preset: redis"
             },
             {
               "subject": "json",
@@ -204,6 +198,50 @@
               "op": "contains",
               "path": "$.draft",
               "value": "PORT: ${port}"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Write the draft into a copy and show the compose file Envstack writes from it",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; d=$(mktemp -d) && cp -r examples/envstack-init/repos/notes/. \"$d\" && envstack init --dir \"$d\" > /dev/null && grep -c '^compose:' \"$d/envstack.yaml\"; envstack compose show --file \"$d/envstack.yaml\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "0\n"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "image: postgres:16-alpine"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "pg_isready"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "image: redis:7-alpine"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "redis-cli"
             }
           ]
         }

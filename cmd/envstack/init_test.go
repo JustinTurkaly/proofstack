@@ -52,10 +52,10 @@ func TestInitDryRunWritesNothing(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	doc := oneJSON(t, out)
-	if doc["new_compose"] != true || !strings.Contains(doc["compose"].(string), "pg_isready") {
-		t.Errorf("no compose file drafted: %v", doc["compose"])
+	if doc["generated"] != true || !strings.Contains(doc["draft"].(string), "preset: postgres") {
+		t.Errorf("want a generated draft with a postgres preset: %v", doc["draft"])
 	}
-	for _, f := range []string{"envstack.yaml", "compose.yaml"} {
+	for _, f := range []string{"envstack.yaml", "compose.yaml", "compose.envstack.yaml"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
 			t.Errorf("a dry run wrote %s", f)
 		}

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/term"
 	"github.com/JustinTurkaly/proofstack/envstack/draft"
@@ -21,8 +22,7 @@ type initDoc struct {
 	Lint  *lintDoc `json:"lint,omitempty"`
 	Stack string   `json:"stack_file"`
 	// Draft is the stack file's text, so a dry run shows it.
-	Draft   string `json:"draft"`
-	Compose string `json:"compose,omitempty"`
+	Draft string `json:"draft"`
 }
 
 // initCmd runs envstack init [--dir D] [--force] [--dry-run]: draft a stack
@@ -53,17 +53,7 @@ func (a *app) initCmd(args []string) error {
 		return badInput("fix the file it names, then run envstack init again", "%v", err)
 	}
 	doc := &initDoc{Result: res, Dir: *dir, DryRun: *dry, Written: []string{}, Stack: stackPath, Draft: string(res.Stack)}
-	if res.NewCompose && len(res.Compose) > 0 {
-		doc.Compose = string(res.Compose)
-	}
 	if !*dry {
-		if doc.Compose != "" {
-			cp := filepath.Join(*dir, res.ComposeFile)
-			if err := os.WriteFile(cp, res.Compose, 0o644); err != nil {
-				return err
-			}
-			doc.Written = append(doc.Written, cp)
-		}
 		if err := os.WriteFile(stackPath, res.Stack, 0o644); err != nil {
 			return err
 		}
@@ -79,12 +69,12 @@ func printInit(w io.Writer, doc *initDoc) {
 	t := term.For(w)
 	if doc.DryRun {
 		fmt.Fprintf(w, "%s (dry run, nothing written)\n\n%s\n", doc.Stack, doc.Draft)
-		if doc.Compose != "" {
-			fmt.Fprintf(w, "%s (new)\n\n%s\n", doc.ComposeFile, doc.Compose)
-		}
 	}
 	for _, p := range doc.Written {
 		fmt.Fprintf(w, "%s wrote %s\n", t.Green("OK"), p)
+	}
+	if doc.Generated && strings.Contains(doc.Draft, "\ndependencies:") {
+		fmt.Fprintf(w, "No compose file, so the stack file defines its dependencies; envstack up writes compose.envstack.yaml from it.\n")
 	}
 	if len(doc.Found) > 0 {
 		fmt.Fprintf(w, "\nFound in the repo:\n")

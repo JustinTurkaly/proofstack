@@ -158,7 +158,7 @@ outputs:
 
 Ad Tracer's compose file already has healthchecks on every service and a `pulsar-init` container that creates the tenant, namespaces, retention and topics, so it needs no change. The services and ports above are Ad Tracer's real ones (console 8081, integration 8082, platformsim 8090 and web 8080 when fixed); the smoke Hurl files are illustrative. When Ad Tracer's platform mocks move to WireMock (HONEY-131), `platformsim` becomes a `platforms` dependency in the compose file, which is what the WireMock examples below assume.
 
-A repo with no compose file can let `envstack init` draft a small one from official images, each with a healthcheck, beside the stack file, so the shape stays the same.
+A repo with no compose file can let `envstack init` draft the generated mode instead: its dependencies go into the stack file as presets or official images, and Envstack writes the compose file from it (see Generating the compose file, below).
 
 
 ### Generating the compose file

@@ -20,34 +20,30 @@ type kind struct {
 	port   int            // the port its url uses
 	scheme string
 	admin  int // a second port for admin_url, 0 for none
-	// image and the rest are for a compose file drafted from nothing.
-	image   string
-	ports   []int
-	env     [][2]string
-	command string
-	health  string
+	// The rest are for a repo with no compose file, where the draft
+	// defines the dependency itself. A kind with a preset needs only env;
+	// the others name their image, ports and healthcheck command.
+	preset bool
+	image  string
+	ports  []int
+	env    [][2]string
+	health []string
 }
 
 var kinds = []kind{
-	{name: "postgres", match: regexp.MustCompile(`(^|/)(postgres|postgis)$`), port: 5432, scheme: "postgres",
-		image: "postgres:17-alpine", ports: []int{5432},
-		env:    [][2]string{{"POSTGRES_USER", "app"}, {"POSTGRES_PASSWORD", "app"}, {"POSTGRES_DB", "app"}},
-		health: `[CMD, pg_isready, -h, 127.0.0.1, -U, app, -d, app]`},
-	{name: "redis", match: regexp.MustCompile(`(^|/)(redis|valkey)$`), port: 6379, scheme: "redis",
-		image: "redis:7-alpine", ports: []int{6379}, health: `[CMD, redis-cli, ping]`},
-	{name: "pulsar", match: regexp.MustCompile(`(^|/)pulsar(-all)?$`), port: 6650, scheme: "pulsar", admin: 8080,
-		image: "apachepulsar/pulsar:4.0.4", ports: []int{6650, 8080}, command: "[bin/pulsar, standalone, -nfw, -nss]",
-		health: `[CMD, bin/pulsar-admin, brokers, healthcheck]`},
-	{name: "aerospike", match: regexp.MustCompile(`(^|/)aerospike(-server)?$`), port: 3000, scheme: "aerospike",
-		image: "aerospike/aerospike-server:7.2", ports: []int{3000}, health: `[CMD-SHELL, "asinfo -v status | grep -q ok"]`},
+	{name: "postgres", match: regexp.MustCompile(`(^|/)(postgres|postgis)$`), port: 5432, scheme: "postgres", preset: true,
+		env: [][2]string{{"POSTGRES_USER", "app"}, {"POSTGRES_PASSWORD", "app"}, {"POSTGRES_DB", "app"}}},
+	{name: "redis", match: regexp.MustCompile(`(^|/)(redis|valkey)$`), port: 6379, scheme: "redis", preset: true},
+	{name: "pulsar", match: regexp.MustCompile(`(^|/)pulsar(-all)?$`), port: 6650, scheme: "pulsar", admin: 8080, preset: true},
+	{name: "aerospike", match: regexp.MustCompile(`(^|/)aerospike(-server)?$`), port: 3000, scheme: "aerospike", preset: true},
 	{name: "mysql", match: regexp.MustCompile(`(^|/)(mysql|mariadb)$`), port: 3306, scheme: "mysql",
 		image: "mysql:8.4", ports: []int{3306}, env: [][2]string{{"MYSQL_ROOT_PASSWORD", "app"}, {"MYSQL_DATABASE", "app"}},
-		health: `[CMD, mysqladmin, ping, -h, 127.0.0.1, -papp]`},
+		health: []string{"mysqladmin", "ping", "-h", "127.0.0.1", "-papp"}},
 	{name: "mongo", match: regexp.MustCompile(`(^|/)mongo(db)?$`), port: 27017, scheme: "mongodb",
-		image: "mongo:8", ports: []int{27017}, health: `[CMD, mongosh, --quiet, --eval, "db.runCommand({ ping: 1 }).ok"]`},
+		image: "mongo:8", ports: []int{27017}, health: []string{"mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"}},
 	{name: "rabbitmq", match: regexp.MustCompile(`(^|/)rabbitmq$`), port: 5672, scheme: "amqp",
-		image: "rabbitmq:4-management", ports: []int{5672, 15672}, health: `[CMD, rabbitmq-diagnostics, -q, ping]`},
-	{name: "wiremock", match: regexp.MustCompile(`(^|/)wiremock$`), port: 8080, scheme: "http"},
+		image: "rabbitmq:4-management", ports: []int{5672, 15672}, health: []string{"rabbitmq-diagnostics", "-q", "ping"}},
+	{name: "wiremock", match: regexp.MustCompile(`(^|/)wiremock$`), port: 8080, scheme: "http", preset: true},
 }
 
 func kindByName(n string) *kind {
@@ -337,9 +333,10 @@ func orNone(s string) string {
 	return s
 }
 
-// planCompose decides which official images a repo with no compose file
-// needs, from what its code, go.mod, package.json and .env files use.
-func (d *drafter) planCompose() {
+// planDeps decides which dependencies a repo with no compose file needs,
+// from what its code, go.mod, package.json and .env files use, and defines
+// each with a preset or an official image.
+func (d *drafter) planDeps() {
 	want := map[string]string{} // kind to why
 	note := func(k, why string) {
 		if _, ok := want[k]; !ok {
@@ -381,35 +378,23 @@ func (d *drafter) planCompose() {
 	}
 	if len(want) == 0 {
 		d.gap("no compose file, and nothing in the repo named a database, cache or broker", "", 0,
-			"if the services need one, add a compose file with it (and a healthcheck), then run envstack init --force")
+			"if the services need one, add it under dependencies with a preset (postgres, redis, pulsar, aerospike, wiremock) or an image")
 		return
 	}
-	var b strings.Builder
-	b.WriteString("# Drafted by envstack init: official images, each with a healthcheck.\n")
-	b.WriteString("# Ports are left for Compose to pick, so instances can run side by side.\nservices:\n")
 	for _, kn := range sortedKeys(want) {
 		k := kindByName(kn)
-		if k == nil || k.image == "" {
+		if k == nil || (!k.preset && k.image == "") {
 			continue
 		}
-		fmt.Fprintf(&b, "  %s:\n    image: %s\n", k.name, k.image)
-		if k.command != "" {
-			fmt.Fprintf(&b, "    command: %s\n", k.command)
-		}
-		if len(k.env) > 0 {
-			b.WriteString("    environment:\n")
-			for _, e := range k.env {
-				fmt.Fprintf(&b, "      %s: %s\n", e[0], e[1])
+		dp := &dep{name: k.name, kind: k.name, ports: map[int]int{}, healthcheck: true, env: map[string]string{}, gen: k}
+		ports := k.ports
+		if k.preset {
+			ports = []int{k.port}
+			if k.admin > 0 {
+				ports = append(ports, k.admin)
 			}
 		}
-		var ps []string
-		for _, p := range k.ports {
-			ps = append(ps, strconv.Quote(strconv.Itoa(p)))
-		}
-		fmt.Fprintf(&b, "    ports: [%s]\n", strings.Join(ps, ", "))
-		fmt.Fprintf(&b, "    healthcheck: { test: %s, interval: 2s, retries: 60 }\n", k.health)
-		dp := &dep{name: k.name, kind: k.name, image: k.image, file: d.res.ComposeFile, ports: map[int]int{}, healthcheck: true, env: map[string]string{}}
-		for _, p := range k.ports {
+		for _, p := range ports {
 			dp.ports[p] = 0
 			dp.order = append(dp.order, p)
 		}
@@ -417,10 +402,13 @@ func (d *drafter) planCompose() {
 			dp.env[e[0]] = e[1]
 		}
 		d.deps[k.name] = dp
-		d.found("dependency", k.name, "", 0, want[kn]+"; drafted "+k.image+" in "+d.res.ComposeFile)
-		d.guess("$.dependencies."+k.name, k.image, "no compose file: an official image with a healthcheck, for "+want[kn], "", 0)
+		how := "preset " + k.name
+		if !k.preset {
+			how = "image " + k.image
+		}
+		d.found("dependency", k.name, "", 0, want[kn]+"; drafted with "+how)
+		d.guess("$.dependencies."+k.name, how, "no compose file: Envstack writes compose.envstack.yaml from the stack file, for "+want[kn], "", 0)
 	}
-	d.res.Compose = []byte(b.String())
 }
 
 // schemeKind names the kind a url's scheme points to.

@@ -8,7 +8,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-1.1 Draft the shop repo as JSON without writing
-# plan: {"id":"SC-1.1","kind":"cli","name":"Draft the shop repo as JSON without writing","cli":{"command":"envstack","args":["init","--dry-run","--json","--dir","examples/envstack-init/repos/shop"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.name","op":"equals","value":"shop"},{"subject":"json","path":"$.dry_run","op":"equals","value":true},{"subject":"json","path":"$.new_compose","op":"equals","value":false},{"subject":"json","path":"$.draft","op":"contains","value":"go: ./cmd/api"},{"subject":"json","path":"$.draft","op":"contains","value":"DATABASE_URL: ${db.url}/shop?sslmode=disable"},{"subject":"json","path":"$.draft","op":"contains","value":"REDIS_URL: ${cache.url}"},{"subject":"json","path":"$.draft","op":"contains","value":"LOG_LEVEL: ${env.LOG_LEVEL:-info}"},{"subject":"json","path":"$.draft","op":"contains","value":"wait: completed"},{"subject":"json","path":"$.draft","op":"contains","value":"pass: { env: CONFIG_FILE }"},{"subject":"json","path":"$.draft","op":"contains","value":"db.url: postgres://shop:shop@${host}:${db.port.5432}/shop?sslmode=disable"}]}
+# plan: {"id":"SC-1.1","kind":"cli","name":"Draft the shop repo as JSON without writing","cli":{"command":"envstack","args":["init","--dry-run","--json","--dir","examples/envstack-init/repos/shop"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.name","op":"equals","value":"shop"},{"subject":"json","path":"$.dry_run","op":"equals","value":true},{"subject":"json","path":"$.generated","op":"equals","value":false},{"subject":"json","path":"$.draft","op":"contains","value":"go: ./cmd/api"},{"subject":"json","path":"$.draft","op":"contains","value":"DATABASE_URL: ${db.url}/shop?sslmode=disable"},{"subject":"json","path":"$.draft","op":"contains","value":"REDIS_URL: ${cache.url}"},{"subject":"json","path":"$.draft","op":"contains","value":"LOG_LEVEL: ${env.LOG_LEVEL:-info}"},{"subject":"json","path":"$.draft","op":"contains","value":"wait: completed"},{"subject":"json","path":"$.draft","op":"contains","value":"pass: { env: CONFIG_FILE }"},{"subject":"json","path":"$.draft","op":"contains","value":"db.url: postgres://shop:shop@${host}:${db.port.5432}/shop?sslmode=disable"}]}
 step_1() {
 	ps_cli 'envstack' \
 		--arg 'init' \
@@ -20,7 +20,7 @@ step_1() {
 	ps_expect exit_code '' equals '0'
 	ps_expect json '.name' equals '"shop"'
 	ps_expect json '.dry_run' equals 'true'
-	ps_expect json '.new_compose' equals 'false'
+	ps_expect json '.generated' equals 'false'
 	ps_expect json '.draft' contains '"go: ./cmd/api"'
 	ps_expect json '.draft' contains '"DATABASE_URL: ${db.url}/shop?sslmode=disable"'
 	ps_expect json '.draft' contains '"REDIS_URL: ${cache.url}"'
