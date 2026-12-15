@@ -1,0 +1,5 @@
+{
+  "title": "Envstack release pipeline",
+  "ticket": "HONEY-204",
+  "spec": "examples/envstack-release/spec.md"
+}
