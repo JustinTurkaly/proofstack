@@ -167,6 +167,28 @@ jobs:
           done
           echo "replay demo did not start"; cat /tmp/dlv.log; exit 1
 
+      # Replay phase 2 (HONEY-241): Pulsar and the tea shop's two services,
+      # both under Delve. If they don't start, their pages are left out.
+      - name: Start Pulsar and the tea shop under Delve
+        continue-on-error: true
+        run: |
+          docker run -d --name pulsar -p 127.0.0.1:6650:6650 -p 127.0.0.1:8190:8080 \
+            apachepulsar/pulsar:4.0.4 bin/pulsar standalone -nfw -nss
+          (cd examples/chaindemo && go build -gcflags='all=-N -l' -o /tmp/orders ./cmd/orders \
+            && go build -gcflags='all=-N -l' -o /tmp/kitchen ./cmd/kitchen)
+          for i in $(seq 1 90); do
+            curl -sf -o /dev/null http://127.0.0.1:8190/admin/v2/clusters && break
+            sleep 2
+          done
+          dlv="$(go env GOPATH)/bin/dlv"
+          "$dlv" exec --headless --listen=127.0.0.1:2346 --api-version=2 --accept-multiclient --continue /tmp/orders > /tmp/dlv-orders.log 2>&1 &
+          "$dlv" exec --headless --listen=127.0.0.1:2347 --api-version=2 --accept-multiclient --continue /tmp/kitchen > /tmp/dlv-kitchen.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://127.0.0.1:8188/healthz && curl -sf -o /dev/null http://127.0.0.1:8189/healthz && exit 0
+            sleep 1
+          done
+          echo "tea shop did not start"; exit 1
+
       # Production keeps every published version, so it starts from the last
       # site. A preview starts empty and shows only the PR's own pages.
       - name: Restore the site folder
@@ -354,6 +376,19 @@ jobs:
             proofstack --json publish --site _site --base-url "" out/evidence-replay-demo.html | tee out/published-replay-demo.json
           else
             echo "::warning::The replay run wrote no recorded page, so the replay pages are not published."
+          fi
+          # Replay phase 2 (HONEY-241): an order followed into the kitchen.
+          # The recorded run's page is published last, for the ticket's link.
+          if curl -sf -o /dev/null http://127.0.0.1:8189/healthz; then
+            proofstack plan -o out/plan-replay-chain.html examples/replay/chain/curl
+            proofstack run -o out/run-replay-chain.json --html out/evidence-replay-chain.html --commit "$COMMIT" examples/replay/chain/curl || code=$?
+            proofstack --json publish --site _site --base-url "" out/plan-replay-chain.html out/evidence-replay-chain.html | tee out/published-replay-chain.json
+            if [ -f /tmp/chain-run/evidence.html ]; then
+              cp /tmp/chain-run/evidence.html out/evidence-replay-chain-demo.html
+              proofstack --json publish --site _site --base-url "" out/evidence-replay-chain-demo.html | tee out/published-replay-chain-demo.json
+            fi
+          else
+            echo "::warning::The tea shop did not start, so the HONEY-241 pages are not published."
           fi
           # every spec format by every test format, at /formats/
           rm -rf _site/formats
