@@ -297,6 +297,19 @@ jobs:
           test "$(jq -r .status out/run-envstack-cli.json)" = passed
           proofstack plan -o out/plan-envstack-cli.html "$d/curl"
 
+      - name: Envstack writes a compose file for a repo without one, tested by Proofstack (HONEY-219)
+        run: |
+          d=examples/envstack-compose
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-compose "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-compose
+          proofstack run -o out/run-envstack-compose.json --html out/evidence-envstack-compose.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-compose.json
+          test "$(jq -r .status out/run-envstack-compose.json)" = passed
+          proofstack plan -o out/plan-envstack-compose.html "$d/curl"
+
       - name: Envstack doctor checks a new machine, tested by Proofstack (HONEY-242)
         run: |
           d=examples/envstack-doctor

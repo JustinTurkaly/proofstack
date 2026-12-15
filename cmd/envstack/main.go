@@ -114,6 +114,8 @@ func (a *app) dispatch(args []string) error {
 		return a.profilesCmd(args)
 	case "config":
 		return a.configCmd(args)
+	case "compose":
+		return a.composeCmd(args)
 	case "doctor":
 		return a.doctor(args)
 	case "__stub":
@@ -130,10 +132,9 @@ func (a *app) dispatch(args []string) error {
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
 var planned = map[string]string{
-	"compose": "M7 (generated compose file)",
-	"init":    "M8 (skills and v0.1.0)",
-	"lint":    "M8 (skills and v0.1.0)",
-	"mcp":     "M8 (skills and v0.1.0)",
+	"init": "M8 (skills and v0.1.0)",
+	"lint": "M8 (skills and v0.1.0)",
+	"mcp":  "M8 (skills and v0.1.0)",
 }
 
 const usageText = `envstack: start a repo's running environment and prove it's healthy.
@@ -162,6 +163,10 @@ Works now:
   envstack profiles                  the stack file's profiles and what each starts
   envstack config show NAME [--diff] the config file Envstack wrote for a service, or with
                                      --diff what changed from the committed one
+  envstack compose show|write|eject [--file F]
+                                     for a stack file with no compose: of its own, print or
+                                     write compose.envstack.yaml from its presets and images
+                                     (up writes it too), or eject it so the repo owns it
   envstack down [--keep-data]        stop the services and the instance's Compose project;
                                      --keep-data keeps the volumes and the saved points
   envstack status                    what is running for an instance, every other instance,
