@@ -324,6 +324,19 @@ jobs:
           test "$(jq -r .status out/run-envstack-doctor.json)" = passed
           proofstack plan -o out/plan-envstack-doctor.html "$d/curl"
 
+      - name: Envstack session start hook, tested by Proofstack (HONEY-246)
+        run: |
+          d=examples/envstack-hook
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-hook "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-hook
+          proofstack run -o out/run-envstack-hook.json --html out/evidence-envstack-hook.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-hook.json
+          test "$(jq -r .status out/run-envstack-hook.json)" = passed
+          proofstack plan -o out/plan-envstack-hook.html "$d/curl"
+
       - name: Envstack recipes and fetched binaries, tested by Proofstack (HONEY-194)
         run: |
           d=examples/envstack-recipes

@@ -21,7 +21,7 @@ func TestInitWritesThenRefuses(t *testing.T) {
 		t.Fatalf("exit %d: %s %s", code, out, errOut)
 	}
 	doc := oneJSON(t, out)
-	if w := doc["written"].([]any); len(w) != 1 || !strings.HasSuffix(w[0].(string), "envstack.yaml") {
+	if w := doc["written"].([]any); len(w) != 2 || !strings.HasSuffix(w[0].(string), "envstack.yaml") || !strings.HasSuffix(w[1].(string), filepath.Join(".claude", "settings.json")) {
 		t.Errorf("written = %v", w)
 	}
 	if lint := doc["lint"].(map[string]any); lint["errors"].(float64) != 0 {
