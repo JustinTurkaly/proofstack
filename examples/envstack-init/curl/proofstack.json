@@ -1,0 +1,5 @@
+{
+  "title": "Envstack init, lint, guide, schema and mcp",
+  "ticket": "HONEY-202",
+  "spec": "examples/envstack-init/spec.md"
+}

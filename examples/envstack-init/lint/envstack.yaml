@@ -1,0 +1,25 @@
+# A stack file with four things lint warns about: a compose dependency
+# with no healthcheck, a service with no ready check, a service no
+# surface reaches, and a token that looks real.
+version: 1
+name: lint-demo
+compose: compose.yaml
+dependencies:
+  db:
+    url: postgres://postgres:dev@${host}:${port.5432}
+services:
+  api:
+    go: ./cmd/api
+    needs: [db]
+    env:
+      DATABASE_URL: ${db.url}
+      API_TOKEN: shop-demo-a81f2c9e40b7
+    ready: { http: /healthz }
+  worker:
+    go: ./cmd/worker
+    needs: [db]
+surfaces:
+  api:
+    url: ${api.url}
+    checks:
+      - http: GET /healthz

@@ -1,0 +1,131 @@
+package draft
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
+)
+
+const repos = "../../examples/envstack-init/repos"
+
+func has(t *testing.T, s string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(s, w) {
+			t.Errorf("missing %q in:\n%s", w, s)
+		}
+	}
+}
+
+func gaps(r *Result) string {
+	var b strings.Builder
+	for _, g := range r.Couldnt {
+		b.WriteString(g.What + "\n")
+	}
+	return b.String()
+}
+
+func TestDraftFromCompose(t *testing.T) {
+	r, err := Draft(filepath.Join(repos, "shop"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Name != "shop" || r.NewCompose || r.ComposeFile != "compose.yaml" {
+		t.Fatalf("got %+v", r)
+	}
+	has(t, string(r.Stack),
+		"compose: compose.yaml",
+		"url: postgres://shop:shop@${host}:${port.5432}",
+		"migrate:\n    wait: completed",
+		"go: ./cmd/api",
+		"needs: [cache, db]",
+		`ADDR: "${host}:${port}"`,
+		"DATABASE_URL: ${db.url}/shop?sslmode=disable",
+		"LOG_LEVEL: ${env.LOG_LEVEL:-info}",
+		"ready: { http: /healthz, timeout: 60s }",
+		"pass: { env: CONFIG_FILE }",
+		"db.url: postgres://shop:shop@${host}:${db.port.5432}/shop?sslmode=disable",
+	)
+	has(t, gaps(r), "cache has no healthcheck", "cmd/seed doesn't seem to listen", "search.addr to localhost:9200")
+	if strings.Contains(string(r.Stack), "seed") {
+		t.Error("a program that doesn't listen became a service")
+	}
+}
+
+func TestDraftWithoutCompose(t *testing.T) {
+	r, err := Draft(filepath.Join(repos, "notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.NewCompose {
+		t.Fatal("no compose file drafted")
+	}
+	has(t, string(r.Compose), "image: postgres:17-alpine", "pg_isready", "image: redis:7-alpine", "redis-cli, ping", `ports: ["5432"]`)
+	has(t, string(r.Stack), "DATABASE_URL: ${postgres.url}", "CACHE_URL: ${redis.url}", "PORT: ${port}", "ready: { http: /health,")
+}
+
+// The drafts load cleanly: written next to their compose file, the
+// stack file reader finds nothing wrong.
+func TestDraftsLoad(t *testing.T) {
+	for _, repo := range []string{"shop", "notes"} {
+		t.Run(repo, func(t *testing.T) {
+			r, err := Draft(filepath.Join(repos, repo))
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, os.DirFS(filepath.Join(repos, repo))); err != nil {
+				t.Fatal(err)
+			}
+			files := map[string][]byte{"envstack.yaml": r.Stack}
+			if r.NewCompose {
+				files[r.ComposeFile] = r.Compose
+			}
+			for name, b := range files {
+				if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := stackfile.Load(filepath.Join(dir, "envstack.yaml")); err != nil {
+				t.Fatalf("%v\n%s", err, r.Stack)
+			}
+		})
+	}
+}
+
+func TestParsePort(t *testing.T) {
+	for in, want := range map[any]port{
+		5432:                  {container: 5432},
+		"5432":                {container: 5432},
+		"15432:5432":          {container: 5432, published: 15432},
+		"127.0.0.1:2345:2345": {container: 2345, published: 2345},
+		"8080/tcp":            {container: 8080},
+		"nope":                {},
+	} {
+		if got := parsePort(in); got != want {
+			t.Errorf("parsePort(%v) = %+v, want %+v", in, got, want)
+		}
+	}
+	if got := parsePort(map[string]any{"target": 80, "published": "8081"}); got != (port{80, 8081}) {
+		t.Errorf("long form: %+v", got)
+	}
+}
+
+func TestQuote(t *testing.T) {
+	for in, want := range map[string]string{
+		"${db.url}":       "${db.url}",
+		"${host}:${port}": `"${host}:${port}"`,
+		"info":            "info",
+		"true":            `"true"`,
+		"8080":            `"8080"`,
+		":8080":           `":8080"`,
+		"two words":       `"two words"`,
+	} {
+		if got := q(in); got != want {
+			t.Errorf("q(%q) = %s, want %s", in, got, want)
+		}
+	}
+}

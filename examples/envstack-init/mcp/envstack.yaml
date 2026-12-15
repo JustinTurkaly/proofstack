@@ -1,0 +1,14 @@
+# One service and no containers, so an MCP session can bring it up
+# anywhere: Python's built-in web server, checked on its own port.
+version: 1
+name: init-mcp
+services:
+  files:
+    command: [python3, -m, http.server, "${port}", --bind, 127.0.0.1]
+    ready: { http: / }
+surfaces:
+  files:
+    url: ${files.url}
+    checks:
+      - http: GET /
+        expect: { status: 200, body_contains: envstack.yaml }

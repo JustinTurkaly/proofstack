@@ -336,6 +336,19 @@ jobs:
           test "$(jq -r .status out/run-envstack-skills.json)" = passed
           proofstack plan -o out/plan-envstack-skills.html "$d/curl"
 
+      - name: Envstack init, lint, guide, schema and mcp, tested by Proofstack (HONEY-202)
+        run: |
+          d=examples/envstack-init
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-init "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-init
+          proofstack run -o out/run-envstack-init.json --html out/evidence-envstack-init.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-init.json
+          test "$(jq -r .status out/run-envstack-init.json)" = passed
+          proofstack plan -o out/plan-envstack-init.html "$d/curl"
+
       - name: Envstack reads, checks and plans a stack file, tested by Proofstack (HONEY-187)
         run: |
           d=examples/envstack-stackfile
