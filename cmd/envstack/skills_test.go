@@ -18,7 +18,7 @@ func TestPluginStackSkills(t *testing.T) {
 	for _, s := range skills {
 		have[filepath.Base(filepath.Dir(s))] = true
 	}
-	for _, want := range []string{"stack-up", "stack-debug", "stack-data"} {
+	for _, want := range []string{"stack-up", "stack-debug", "stack-data", "stack-onboard"} {
 		if !have[want] {
 			t.Errorf("the plugin has no %s skill (got %v)", want, skills)
 		}
