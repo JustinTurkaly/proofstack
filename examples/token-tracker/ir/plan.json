@@ -1,0 +1,628 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Token tracker",
+  "ticket": "HONEY-238",
+  "spec": "examples/token-tracker/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "A PR's sessions are totalled from the logs",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Collect PR 41's usage for the shop's folders, with its CI minutes",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --branch claude/honey-901-price-rounding --pr 41 --cwd /work/shop,/work/shop-review --ci examples/token-tracker/fixtures/ci-41.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.ticket",
+              "value": "HONEY-901"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.pr",
+              "value": 41
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.sessions[0].id",
+              "value": "s-build"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.sessions[1].id",
+              "value": "s-review"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.sessions[0].calls",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.seconds",
+              "value": 2400
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.models",
+              "value": [
+                {
+                  "model": "example-model-large",
+                  "calls": 2,
+                  "tokens": {
+                    "input": 30,
+                    "output": 500,
+                    "cache_read": 3000,
+                    "cache_write": 500
+                  }
+                },
+                {
+                  "model": "example-model-small",
+                  "calls": 2,
+                  "tokens": {
+                    "input": 10,
+                    "output": 100,
+                    "cache_read": 800,
+                    "cache_write": 100
+                  }
+                }
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.tokens",
+              "value": {
+                "input": 40,
+                "output": 600,
+                "cache_read": 3800,
+                "cache_write": 600
+              }
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.ci",
+              "value": {
+                "minutes": 14,
+                "runs": 3,
+                "rate": 0.006,
+                "cost": 0.08
+              }
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.usage.unknown",
+              "not": true
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Without the folders, the other repo's session on the same branch name counts too",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --branch claude/honey-901-price-rounding"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.sessions[0].id",
+              "value": "s-elsewhere"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.seconds",
+              "value": 2460
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.unknown",
+              "value": [
+                "CI minutes: not added (pass --ci with scripts/actions-cost --pr N --json)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "What isn't measured is named, not estimated",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Collect a session whose log lacks one reply's token count",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --branch claude/honey-902-tax-label"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.sessions[0].calls",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.sessions[0].measured",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.tokens",
+              "value": {
+                "input": 1,
+                "output": 10,
+                "cache_read": 100,
+                "cache_write": 0
+              }
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.unknown[0]",
+              "value": "tokens for some model calls in session s-tax: its log has no usage block for them"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Collect a branch with no logs",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack --json usage collect --logs examples/token-tracker/fixtures/logs --project shop -o - --branch claude/honey-903-no-logs"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.sessions",
+              "value": []
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.usage.tokens",
+              "not": true
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.usage.models",
+              "not": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.usage.unknown[0]",
+              "value": "model usage: no agent session logs for branch claude/honey-903-no-logs under examples/token-tracker/fixtures/logs"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "The PR description lines say what is unknown",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack usage collect --logs examples/token-tracker/fixtures/logs --branch claude/honey-903-no-logs -o -"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "- **Unknown:** model usage: no agent session logs for branch claude/honey-903-no-logs"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "nothing is estimated"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Tokens in all",
+              "not": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Usage totals by ticket, day and project",
+      "covers": [
+        "REQ-3",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Report the three PRs by ticket",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && sh examples/token-tracker/fixtures/collect.sh $d && proofstack --json usage report --by ticket $d"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].key",
+              "value": "HONEY-901"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].sessions",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].prs",
+              "value": [
+                "#41",
+                "claude/honey-901-rounding-docs"
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].tokens",
+              "value": {
+                "input": 43,
+                "output": 630,
+                "cache_read": 4100,
+                "cache_write": 600
+              }
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].ci_minutes",
+              "value": 14
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].unknown",
+              "value": [
+                "CI minutes for claude/honey-901-rounding-docs"
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[1].key",
+              "value": "HONEY-902"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.total.sessions",
+              "value": 4
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Report them by day in Chicago time",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && sh examples/token-tracker/fixtures/collect.sh $d && proofstack --json usage report --by day --tz America/Chicago $d"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].key",
+              "value": "2026-12-09"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[1].key",
+              "value": "2026-12-10"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[1].sessions",
+              "value": 2
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[2].key",
+              "value": "2026-12-12"
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.groups[1].ci_minutes",
+              "not": true
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.groups[3]",
+              "not": true
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Report them by project",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && sh examples/token-tracker/fixtures/collect.sh $d && proofstack --json usage report --by project $d"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].key",
+              "value": "shop"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].sessions",
+              "value": 4
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].calls",
+              "value": 7
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.groups[0].ci_minutes",
+              "value": 14
+            },
+            {
+              "subject": "json",
+              "op": "exists",
+              "path": "$.groups[1]",
+              "not": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "The evidence page shows what the PR cost",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Run a plan with PR 41's usage file",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && sh examples/token-tracker/fixtures/collect.sh $d && proofstack run -o $d/run.json --html $d/e.html --usage $d/claude-honey-901-price-rounding.json examples/token-tracker/fixture > /dev/null && proofstack validate $d/run.json && sed -n '/aria-label=\"What this PR cost to build\"/,/<\\/section>/p' $d/e.html"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "What PR #41 cost to build"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "2, 40m of session time"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "5,040"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "40 in, 600 out, 3,800 cache read, 600 cache write"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "example-model-large</dt><dd>2 calls, 4,030 tokens"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "14 billable minutes over 3 runs"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "about $0.08 at $0.006 a minute"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Write a saved run's page with the usage file",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && sh examples/token-tracker/fixtures/collect.sh $d && proofstack run -o $d/run.json examples/token-tracker/fixture > /dev/null && proofstack evidence --usage $d/claude-honey-901-rounding-docs.json -o $d/e.html $d/run.json > /dev/null && sed -n '/aria-label=\"What this PR cost to build\"/,/<\\/section>/p' $d/e.html"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "What claude/honey-901-rounding-docs cost to build"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "<dt>CI</dt><dd>unknown"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Not measured: CI minutes"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "The verify skill collects usage for the PR description",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Read the verify skill's usage lines",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -n -e 'usage collect' -e 'never estimate' agents/claude-code/skills/verify/SKILL.md"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "proofstack usage collect --pr"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "never estimate"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

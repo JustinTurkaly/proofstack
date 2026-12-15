@@ -199,13 +199,35 @@ jobs:
           key: cloudflare-site-${{ github.run_id }}
           restore-keys: cloudflare-site-
 
+      # What this PR cost to build (HONEY-238): the usage file the agent
+      # committed for its branch (proofstack usage collect), with the PR's
+      # Actions minutes so far, shown on the main evidence page. The token
+      # stays in this step, away from the example's tests.
+      - name: Add this PR's Actions minutes to its usage file
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          f="usage/${HEAD_REF//\//-}.json"
+          if [ ! -f "$f" ]; then echo "No $f in this PR."; exit 0; fi
+          if scripts/actions-cost --repo "$GITHUB_REPOSITORY" --pr "$PR" > /tmp/actions-ci.json; then
+            proofstack usage collect --from "$f" --pr "$PR" --ci /tmp/actions-ci.json -o /tmp/pr-usage.json
+          else
+            echo "Couldn't read this PR's Actions minutes; the page shows them as unknown."
+            proofstack usage collect --from "$f" --pr "$PR" -o /tmp/pr-usage.json
+          fi
+
       - name: Build the site
         id: site
         run: |
           mkdir -p out
           proofstack plan -o out/plan.html examples/campaign-sync
           code=0
-          proofstack run -o out/run.json --html out/evidence.html --record gif --commit "$COMMIT" examples/campaign-sync || code=$?
+          cost=()
+          if [ -f /tmp/pr-usage.json ]; then cost=(--usage /tmp/pr-usage.json); fi
+          proofstack run -o out/run.json --html out/evidence.html --record gif --commit "$COMMIT" "${cost[@]}" examples/campaign-sync || code=$?
           # The recording is dropped, with a note in the run, when it is too big.
           recording=()
           if [ -f examples/campaign-sync/.proofstack/recordings/walkthrough.gif ]; then
@@ -220,7 +242,7 @@ jobs:
           # (HONEY-215), Pages project setup (HONEY-183), Linear links
           # (HONEY-185), shared setup blocks (HONEY-184); one publish each,
           # for the ticket's own pages
-          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review; do
+          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
             proofstack --json publish --site _site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" | tee "out/published-$d.json"
