@@ -19,6 +19,8 @@ git tag -a v0.1.0 -m "v0.1.0"
 git push origin v0.1.0
 ```
 
+Without a terminal (from a phone, say): open **Actions**, pick **Release**, press **Run workflow**, and give the tag and the commit on `main`. The run checks the tag looks like `v1.2.3`, doesn't exist yet and points at a commit on `main`, then creates it and builds the same draft release.
+
 ## Try the build locally
 
 ```sh
