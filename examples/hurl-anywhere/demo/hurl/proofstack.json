@@ -1,0 +1,17 @@
+{
+  "title": "Hurl anywhere demo: order tea",
+  "ticket": "HONEY-181",
+  "target": {
+    "base_url": "http://127.0.0.1:8191"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8191"
+    },
+    {
+      "name": "api_token",
+      "value": "demo-token-181"
+    }
+  ]
+}

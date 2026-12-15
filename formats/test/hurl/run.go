@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +31,9 @@ type RunOptions struct {
 	Vars     map[string]string // set or override variables, such as secrets from the environment
 	Commit   string            // the commit under test, if known
 	MaxBody  int               // largest response body kept, in bytes (default 16 KiB)
+	// Warn gets warnings about the Hurl used, such as a version that isn't
+	// the pinned one (default os.Stderr).
+	Warn io.Writer
 }
 
 // FolderRun is a finished run: the Run IR, and Hurl's own exit code.
@@ -49,10 +53,14 @@ type FolderRun struct {
 // Run runs every .hurl file in dir with Hurl and turns Hurl's JSON report
 // into Run IR, with each check's expected and actual value and secrets masked.
 func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
-	bin, err := exec.LookPath("hurl")
+	h, err := Find(ctx)
 	if err != nil {
-		return nil, ErrNoHurl
+		return nil, err
 	}
+	if opts.Warn == nil {
+		opts.Warn = os.Stderr
+	}
+	Warn(opts.Warn, h)
 	p, lines, err := readPlan(dir)
 	if err != nil {
 		return nil, err
@@ -90,7 +98,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 	}
 
 	started := time.Now().UTC()
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := h.Command(ctx, []string{dir, tmp}, args...)
 	var stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stderr, &stderr
 	err = cmd.Run()
@@ -414,7 +422,7 @@ func (c converter) errorFor(st plan.Step) string {
 func runWithSQL(ctx context.Context, dir string, p *plan.Plan, vars []plan.RunVar, opts RunOptions) (*FolderRun, error) {
 	code := 0
 	seg := func(ctx context.Context, sub string, v map[string]string) (*run.Report, map[string]string, string, error) {
-		res, err := Run(ctx, sub, RunOptions{Vars: v, Commit: opts.Commit, MaxBody: opts.MaxBody})
+		res, err := Run(ctx, sub, RunOptions{Vars: v, Commit: opts.Commit, MaxBody: opts.MaxBody, Warn: opts.Warn})
 		if err != nil {
 			return nil, nil, "", err
 		}

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -55,9 +54,9 @@ func RunStep(ctx context.Context, dir, file string, entry int) (*RunResult, erro
 	if entry < 1 {
 		return nil, errors.New("bad step number")
 	}
-	hurl, err := exec.LookPath("hurl")
+	h, err := Find(ctx)
 	if err != nil {
-		return nil, errors.New("hurl is not installed or not on PATH")
+		return nil, err
 	}
 	tmp, err := os.MkdirTemp("", "proofstack-run-")
 	if err != nil {
@@ -72,7 +71,7 @@ func RunStep(ctx context.Context, dir, file string, entry int) (*RunResult, erro
 	args = append(args, path)
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, hurl, args...)
+	cmd := h.Command(ctx, []string{dir, tmp, VarsFile(dir)}, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	cmd.Stdout = new(bytes.Buffer)
