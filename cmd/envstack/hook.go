@@ -31,6 +31,14 @@ const hookCommand = `cd "${CLAUDE_PROJECT_DIR:-.}" && if command -v envstack >/d
 // own --wait stays under it.
 const hookTimeout = 300
 
+// maxSessionWait is the longest --wait session-start takes, and
+// sessionGrace is the time on top of it for builds and image pulls,
+// which --wait doesn't bound. Together with the doctor's 20 seconds they
+// stay under hookTimeout, so the summary always comes back.
+const maxSessionWait = 3 * time.Minute
+
+var sessionGrace = time.Minute // a var so tests can shorten it
+
 // Session states session-start reports.
 const (
 	sessionSkipped    = "skipped"     // turned off with ENVSTACK_SESSION_START
@@ -97,6 +105,10 @@ func (a *app) sessionStart(args []string) error {
 	}
 	if *wait <= 0 {
 		return badInput("use a positive duration, like --wait 2m", "--wait %s isn't a usable time", *wait)
+	}
+	if *wait > maxSessionWait {
+		return badInput("use --wait "+maxSessionWait.String()+" or less, so the summary comes back before Claude Code stops the hook",
+			"--wait %s is longer than the hook may run", *wait)
 	}
 	doc := a.runSessionStart(*file, *instName, *wait, *driver)
 	return a.result(doc, func(w io.Writer) { printSession(w, doc) })
@@ -169,7 +181,25 @@ func (a *app) runSessionStart(file, instName string, wait time.Duration, driver 
 		began := time.Now()
 		auto := st != nil && st.AutoPorts
 		a.progress("starting %s for this session", name)
-		rep, err := a.subRun(func(s *app) error { return sessionStartFn(s, f, name, wait, f.Everything(), auto, driver) })
+		type started struct {
+			rep subDoc
+			err error
+		}
+		done := make(chan started, 1)
+		go func() {
+			rep, err := a.subRun(func(s *app) error { return sessionStartFn(s, f, name, wait, f.Everything(), auto, driver) })
+			done <- started{rep, err}
+		}()
+		var res started
+		select {
+		case res = <-done:
+		case <-time.After(wait + sessionGrace):
+			doc.State = sessionNotStarted
+			doc.Why = fmt.Sprintf("still starting after %s (builds or image pulls can take longer the first time)", (wait + sessionGrace).Round(time.Second))
+			doc.Next = append(doc.Next, "envstack up finishes the start", "envstack status shows what is up")
+			return doc
+		}
+		rep, err := res.rep, res.err
 		if err != nil {
 			e := asCLIError(err)
 			doc.State, doc.Why = sessionNotStarted, e.Message
@@ -297,9 +327,6 @@ func installHook(dir string, dry bool) (*hookInstallDoc, error) {
 	case err != nil:
 		return nil, err
 	default:
-		if strings.Contains(string(raw), hookMarker) {
-			return doc, nil
-		}
 		if len(strings.TrimSpace(string(raw))) > 0 {
 			if err := json.Unmarshal(raw, &settings); err != nil {
 				return nil, badInput("fix the JSON in "+path+", then run envstack hook install", "%s isn't valid JSON: %v", path, err)
@@ -313,7 +340,13 @@ func installHook(dir string, dry bool) (*hookInstallDoc, error) {
 		}
 		hooks = map[string]any{}
 	}
-	starts, _ := hooks["SessionStart"].([]any)
+	starts, ok := hooks["SessionStart"].([]any)
+	if !ok && hooks["SessionStart"] != nil {
+		return nil, badInput("make hooks.SessionStart a list in "+path, "%s has a hooks.SessionStart that isn't a list", path)
+	}
+	if hasSessionHook(starts) || localHasSessionHook(filepath.Join(dir, ".claude", "settings.local.json")) {
+		return doc, nil
+	}
 	starts = append(starts, map[string]any{
 		"matcher": "startup|resume",
 		"hooks": []any{map[string]any{
@@ -328,12 +361,50 @@ func installHook(dir string, dry bool) (*hookInstallDoc, error) {
 	if dry {
 		return doc, nil
 	}
-	out, err := json.MarshalIndent(settings, "", "  ")
-	if err != nil {
+	var out strings.Builder
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false) // keep && and 2>/dev/null readable
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(settings); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	return doc, os.WriteFile(path, append(out, '\n'), 0o644)
+	return doc, os.WriteFile(path, []byte(out.String()), 0o644)
+}
+
+// hasSessionHook reports whether a SessionStart list already runs
+// envstack hook session-start.
+func hasSessionHook(starts []any) bool {
+	for _, s := range starts {
+		m, _ := s.(map[string]any)
+		hs, _ := m["hooks"].([]any)
+		for _, h := range hs {
+			hm, _ := h.(map[string]any)
+			if c, _ := hm["command"].(string); strings.Contains(c, hookMarker) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// localHasSessionHook reports whether a settings file (the personal
+// settings.local.json) already runs the hook; one that can't be read
+// doesn't.
+func localHasSessionHook(path string) bool {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var s struct {
+		Hooks struct {
+			SessionStart []any `json:"SessionStart"`
+		} `json:"hooks"`
+	}
+	if json.Unmarshal(raw, &s) != nil {
+		return false
+	}
+	return hasSessionHook(s.Hooks.SessionStart)
 }

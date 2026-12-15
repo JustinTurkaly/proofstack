@@ -56,6 +56,13 @@ func (a *app) initCmd(args []string) error {
 		return badInput("fix the file it names, then run envstack init again", "%v", err)
 	}
 	doc := &initDoc{Result: res, Dir: *dir, DryRun: *dry, Written: []string{}, Stack: stackPath, Draft: string(res.Stack)}
+	if *hook {
+		// Check the settings file first, so a bad one stops init before
+		// it writes anything.
+		if doc.Hook, err = installHook(*dir, true); err != nil {
+			return err
+		}
+	}
 	if !*dry {
 		if err := os.WriteFile(stackPath, res.Stack, 0o644); err != nil {
 			return err
@@ -65,8 +72,8 @@ func (a *app) initCmd(args []string) error {
 			return err
 		}
 	}
-	if *hook {
-		if doc.Hook, err = installHook(*dir, *dry); err != nil {
+	if *hook && !*dry {
+		if doc.Hook, err = installHook(*dir, false); err != nil {
 			return err
 		}
 		if doc.Hook.Added && !*dry {

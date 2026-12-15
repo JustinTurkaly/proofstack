@@ -220,3 +220,73 @@ func TestPluginSessionStartHook(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionStartGivesUpInTime(t *testing.T) {
+	t.Setenv(sessionStartEnv, "")
+	release := make(chan struct{})
+	defer close(release)
+	stubSession(t, map[string]string{"DB_PASSWORD": "dev"}, func() error { <-release; return nil })
+	old := sessionGrace
+	sessionGrace = 50 * time.Millisecond
+	t.Cleanup(func() { sessionGrace = old })
+	doc := sessionJSON(t, "--file", writeDoctorStack(t, doctorStack), "--wait", "50ms")
+	if doc["state"] != sessionNotStarted || !strings.Contains(doc["why"].(string), "still starting") {
+		t.Errorf("a start that runs long: %v", doc)
+	}
+	if code, _, _ := run("hook", "session-start", "--wait", "10m"); code != exitBadInput {
+		t.Errorf("--wait over the cap exits %d, want 2", code)
+	}
+}
+
+func TestHookInstallEdgeCases(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".claude", "settings.json")
+	os.MkdirAll(filepath.Dir(path), 0o755)
+
+	os.WriteFile(path, []byte(`{"hooks":{"SessionStart":"nope"}}`), 0o644)
+	if code, _, _ := run("hook", "install", "--dir", dir); code != exitBadInput {
+		t.Errorf("a SessionStart that isn't a list: exit %d, want 2", code)
+	}
+
+	// The marker in a permission isn't the hook.
+	os.WriteFile(path, []byte(`{"permissions":{"allow":["Bash(envstack hook session-start)"]}}`), 0o644)
+	code, out, _ := run("hook", "install", "--json", "--dir", dir)
+	if code != 0 || oneJSON(t, out)["added"] != true {
+		t.Errorf("a permission naming the command counted as the hook: %s", out)
+	}
+	raw, _ := os.ReadFile(path)
+	if !strings.Contains(string(raw), "&& if command -v envstack") || strings.Contains(string(raw), `\u0026`) {
+		t.Errorf("the command should be written plainly: %s", raw)
+	}
+
+	// A hook in the personal settings counts too.
+	other := t.TempDir()
+	os.MkdirAll(filepath.Join(other, ".claude"), 0o755)
+	local := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"envstack hook session-start"}]}]}}`
+	os.WriteFile(filepath.Join(other, ".claude", "settings.local.json"), []byte(local), 0o644)
+	code, out, _ = run("hook", "install", "--json", "--dir", other)
+	if code != 0 || oneJSON(t, out)["added"] != false {
+		t.Errorf("a hook in settings.local.json wasn't seen: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(other, ".claude", "settings.json")); err == nil {
+		t.Error("install wrote settings.json though the hook was in settings.local.json")
+	}
+}
+
+func TestInitStopsOnBadSettingsBeforeWriting(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(shopRepo)); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(dir, ".claude"), 0o755)
+	os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte("{nope"), 0o644)
+	if code, _, _ := run("init", "--dir", dir); code != exitBadInput {
+		t.Errorf("exit %d, want 2", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "envstack.yaml")); err == nil {
+		t.Error("init wrote envstack.yaml before finding the settings file was bad")
+	}
+	if code, out, _ := run("init", "--hook=false", "--json", "--dir", dir); code != 0 || oneJSON(t, out)["hook"] != nil {
+		t.Errorf("--hook=false: exit %d, %s", code, out)
+	}
+}
