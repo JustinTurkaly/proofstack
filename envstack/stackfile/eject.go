@@ -24,13 +24,22 @@ func (f *File) Eject() ([]string, error) {
 		return nil, fmt.Errorf("names a compose file already, so there is nothing to eject")
 	}
 	path := f.GeneratedPath()
-	have, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		if have, err = f.GenerateCompose(); err != nil {
+	want, err := f.GenerateCompose()
+	if err != nil {
+		return nil, err
+	}
+	// Keep the file on disk only when it holds hand edits; a missing or
+	// stale one is replaced by what the stack file says now, so no newer
+	// setting is lost when the stack file is trimmed.
+	have := want
+	st, err := CheckGenerated(path, want)
+	if err != nil {
+		return nil, err
+	}
+	if st == GeneratedEdited {
+		if have, err = os.ReadFile(path); err != nil {
 			return nil, err
 		}
-	} else if err != nil {
-		return nil, err
 	}
 	body := have
 	if _, _, b, ok := splitHeader(have); ok {

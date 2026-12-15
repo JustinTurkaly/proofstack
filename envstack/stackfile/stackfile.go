@@ -325,6 +325,15 @@ func (f *File) checkMode(name string) []Problem {
 					Fix: "give http: with a path, tcp: true, or command:, and list the port under ports:"})
 			}
 		}
+		if d.Image != "" || d.Preset != "" {
+			for _, k := range sortedKeys(d.Env) {
+				if _, err := composeValue(plainValue(d.Env[k])); err != nil {
+					p := "$.dependencies." + n + ".env." + k
+					ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p, Message: err.Error(),
+						Fix: "use a plain value or ${env.NAME}; the compose file can't know other parts' hosts and ports"})
+				}
+			}
+		}
 		if len(f.Compose) == 0 && d.Image == "" && d.Preset == "" && d.Mock == nil {
 			p := "$.dependencies." + n
 			ps = append(ps, Problem{File: name, Line: f.lines.at(p), Path: p,

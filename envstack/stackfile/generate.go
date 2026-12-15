@@ -108,13 +108,13 @@ func (f *File) composeBody() ([]byte, error) {
 		if d.Image == "" && d.Preset == "" {
 			continue // a mock-only API: the instance's override adds it
 		}
-		svc, vol, err := f.composeService(n, d)
+		svc, named, err := f.composeService(n, d)
 		if err != nil {
 			return nil, err
 		}
 		svcs[n] = svc
-		if vol != "" {
-			vols[vol] = map[string]any{}
+		for _, v := range named {
+			vols[v] = map[string]any{}
 		}
 	}
 	doc := map[string]any{"services": svcs}
@@ -135,7 +135,7 @@ func (f *File) composeBody() ([]byte, error) {
 
 // composeService is one dependency's compose service, and the name of its
 // data volume if it has one.
-func (f *File) composeService(n string, d *Dependency) (map[string]any, string, error) {
+func (f *File) composeService(n string, d *Dependency) (map[string]any, []string, error) {
 	p := presets[d.Preset]
 	svc := map[string]any{}
 	image := d.Image
@@ -153,7 +153,11 @@ func (f *File) composeService(n string, d *Dependency) (map[string]any, string, 
 		env[k] = v
 	}
 	for k, v := range d.Env {
-		env[k] = plainValue(v)
+		cv, err := composeValue(plainValue(v))
+		if err != nil {
+			return nil, nil, fmt.Errorf("dependencies.%s.env.%s: %w", n, k, err)
+		}
+		env[k] = cv
 	}
 	if len(env) > 0 {
 		svc["environment"] = env
@@ -181,19 +185,23 @@ func (f *File) composeService(n string, d *Dependency) (map[string]any, string, 
 		svc["command"] = cmd
 	}
 
-	vol := ""
-	var volumes []string
+	var named, volumes []string
 	if p.data != "" {
-		vol = n + "-data"
-		volumes = append(volumes, vol+":"+p.data)
+		named = append(named, n+"-data")
+		volumes = append(volumes, n+"-data:"+p.data)
 	}
-	volumes = append(volumes, d.Volumes...)
+	for _, v := range d.Volumes {
+		volumes = append(volumes, v)
+		if src, _, ok := strings.Cut(v, ":"); ok && namedVolume(src) {
+			named = append(named, src) // compose needs it declared at the top
+		}
+	}
 	if len(volumes) > 0 {
 		svc["volumes"] = volumes
 	}
 
 	if hc, err := healthcheck(d.Healthcheck, p, f.DepPorts(n)); err != nil {
-		return nil, "", fmt.Errorf("dependencies.%s.healthcheck: %w", n, err)
+		return nil, nil, fmt.Errorf("dependencies.%s.healthcheck: %w", n, err)
 	} else if hc != nil {
 		svc["healthcheck"] = hc
 	}
@@ -209,7 +217,45 @@ func (f *File) composeService(n string, d *Dependency) (map[string]any, string, 
 		svc["depends_on"] = dep
 	}
 	svc["labels"] = map[string]string{"dev.envstack.generated": "true"}
-	return svc, vol, nil
+	return svc, named, nil
+}
+
+// namedVolume reports whether a volume source is a name, not a host path.
+func namedVolume(src string) bool {
+	return src != "" && !strings.HasPrefix(src, "/") && !strings.HasPrefix(src, ".") &&
+		!strings.HasPrefix(src, "~") && !strings.HasPrefix(src, "$")
+}
+
+// composeValue writes a dependency env value for Compose: ${env.NAME}
+// becomes Compose's own ${NAME} (with its :-default), a lone $ is doubled
+// so Compose keeps it, and any other reference is refused, since only
+// Envstack can fill those and Compose reads this file alone.
+func composeValue(s string) (string, error) {
+	var b strings.Builder
+	last := 0
+	esc := func(t string) string { return strings.ReplaceAll(t, "$", "$$") }
+	for _, m := range reRef.FindAllStringSubmatchIndex(s, -1) {
+		b.WriteString(esc(s[last:m[0]]))
+		last = m[1]
+		if s[m[0]:m[1]] == "$${" {
+			b.WriteString("$${")
+			continue
+		}
+		r, err := parseRef(s[m[2]:m[3]])
+		if err != nil {
+			return "", err
+		}
+		if r.Field != "env" {
+			return "", fmt.Errorf("${%s} can't go in a generated compose file; only ${env.NAME} can", r.Raw)
+		}
+		if r.Default != nil {
+			b.WriteString("${" + r.Env + ":-" + esc(*r.Default) + "}")
+		} else {
+			b.WriteString("${" + r.Env + "}")
+		}
+	}
+	b.WriteString(esc(s[last:]))
+	return b.String(), nil
 }
 
 func plainValue(v any) string {
@@ -254,7 +300,8 @@ func healthcheck(c *Check, p preset, ports []int) (map[string]any, error) {
 		if port == 0 {
 			return nil, fmt.Errorf("a tcp check needs a published port")
 		}
-		test = []string{"CMD-SHELL", fmt.Sprintf("nc -z localhost %d || (exec 3<>/dev/tcp/localhost/%d)", port, port)}
+		// /dev/tcp is bash's, so the fallback runs bash, not sh.
+		test = []string{"CMD-SHELL", fmt.Sprintf("nc -z localhost %d || bash -c 'exec 3<>/dev/tcp/localhost/%d'", port, port)}
 	case len(c.Command) == 1:
 		test = []string{"CMD-SHELL", c.Command[0]}
 	case len(c.Command) > 1:
