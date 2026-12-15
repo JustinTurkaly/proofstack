@@ -1,0 +1,24 @@
+# A stack with no compose file of its own: each dependency is a preset or
+# an image, and envstack writes compose.envstack.yaml from them. The plan
+# copies this file to a scratch folder, so the repo copy never changes.
+version: 1
+name: shop
+
+dependencies:
+  db:
+    preset: postgres
+    env: { POSTGRES_DB: shop }
+  cache:
+    preset: redis
+    version: "7.4"
+  payments:
+    image: wiremock/wiremock:3.9.1
+    ports: [8080]
+    healthcheck: { http: /__admin/health }
+    depends_on: [db]
+
+services:
+  api:
+    command: [sleep, "3600"]
+    needs: [db, cache]
+    ready: { tcp: true }

@@ -91,6 +91,7 @@ Envstack starts a repo's running environment from one stack file and proves it h
 
 - **One command up:** `envstack up` starts the dependencies with Compose (Postgres, Redis, Pulsar, Aerospike, WireMock mocks) and the services on the host, and waits for real readiness, not "container started".
 - **A health report an agent can act on:** short when healthy; when not, it names the first thing that failed, what came back and how to fix it. `health` checks again and `restart NAME` rebuilds one service.
+- **No compose file needed:** a repo without one names each dependency by preset (postgres, redis, pulsar, aerospike, wiremock) or image, and `envstack up` writes `compose.envstack.yaml` from it. `envstack compose show|write|eject` prints it, writes it, or hands it to the repo; a hand-edited file is never written over.
 - **Setup check:** `envstack doctor` checks a new machine before the first `up`: Docker and Compose, Go, Hurl, curl, jq, Node, Proofstack, the secrets the stack file reads from the environment and its fixed ports, each with a pass, warn or fail and a fix.
 - **Real, mock or stub per part:** a profile or a plan's `requires` block picks what starts and how, and `envstack plan` shows why, starting nothing.
 - **Config written for you:** each service gets its own config file pointing at what's running; the committed one never changes (`config show NAME --diff`).

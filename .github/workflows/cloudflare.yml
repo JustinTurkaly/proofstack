@@ -242,7 +242,7 @@ jobs:
           # (HONEY-215), Pages project setup (HONEY-183), Linear links
           # (HONEY-185), shared setup blocks (HONEY-184); one publish each,
           # for the ticket's own pages
-          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker; do
+          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
             proofstack --json publish --site _site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" | tee "out/published-$d.json"
@@ -250,6 +250,9 @@ jobs:
           # envstack's command line, tested by Proofstack (HONEY-186)
           proofstack plan -o out/plan-envstack-cli.html examples/envstack-cli/curl
           proofstack run -o out/run-envstack-cli.json --html out/evidence-envstack-cli.html --commit "$COMMIT" examples/envstack-cli/curl || code=$?
+          # envstack writing a compose file for a repo without one (HONEY-219)
+          proofstack plan -o out/plan-envstack-compose.html examples/envstack-compose/curl
+          proofstack run -o out/run-envstack-compose.json --html out/evidence-envstack-compose.html --commit "$COMMIT" examples/envstack-compose/curl || code=$?
           # envstack doctor checking a new machine (HONEY-242)
           proofstack plan -o out/plan-envstack-doctor.html examples/envstack-doctor/curl
           proofstack run -o out/run-envstack-doctor.json --html out/evidence-envstack-doctor.html --commit "$COMMIT" examples/envstack-doctor/curl || code=$?
@@ -334,6 +337,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan.html out/evidence.html "${recording[@]}" | tee out/published.json
           proofstack --json publish --site _site --base-url "" out/plan-cli-steps.html out/evidence-cli-steps.html | tee out/published-cli-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-cli.html out/evidence-envstack-cli.html | tee out/published-envstack-cli.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-compose.html out/evidence-envstack-compose.html | tee out/published-envstack-compose.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-doctor.html out/evidence-envstack-doctor.html | tee out/published-envstack-doctor.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-skills.html out/evidence-envstack-skills.html | tee out/published-envstack-skills.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-stackfile.html out/evidence-envstack-stackfile.html | tee out/published-envstack-stackfile.json
