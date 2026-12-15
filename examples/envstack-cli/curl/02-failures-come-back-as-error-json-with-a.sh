@@ -7,17 +7,18 @@
 # plan: {"id":"SC-2","title":"Failures come back as error JSON with a fix","covers":["REQ-1","REQ-2"],"steps":null}
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
-# step: SC-2.1 Run a command that comes in a later milestone
-# plan: {"id":"SC-2.1","kind":"cli","name":"Run a command that comes in a later milestone","cli":{"command":"envstack","args":["compose","--json"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"json","path":"$.error.code","op":"equals","value":2},{"subject":"json","path":"$.error.message","op":"contains","value":"comes in M7"},{"subject":"json","path":"$.error.fix","op":"contains","value":"milestones"},{"subject":"stderr","op":"is_empty"}]}
+# step: SC-2.1 Run a command with an argument it doesn't take
+# plan: {"id":"SC-2.1","kind":"cli","name":"Run a command with an argument it doesn't take","cli":{"command":"envstack","args":["init","extra","--json"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"json","path":"$.error.code","op":"equals","value":2},{"subject":"json","path":"$.error.message","op":"contains","value":"init doesn't take"},{"subject":"json","path":"$.error.fix","op":"contains","value":"flags only"},{"subject":"stderr","op":"is_empty"}]}
 step_1() {
 	ps_cli 'envstack' \
-		--arg 'compose' \
+		--arg 'init' \
+		--arg 'extra' \
 		--arg '--json'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '2'
 	ps_expect json '.error.code' equals '2'
-	ps_expect json '.error.message' contains '"comes in M7"'
-	ps_expect json '.error.fix' contains '"milestones"'
+	ps_expect json '.error.message' contains '"init doesn'\''t take"'
+	ps_expect json '.error.fix' contains '"flags only"'
 	ps_expect stderr '' is_empty
 }
 

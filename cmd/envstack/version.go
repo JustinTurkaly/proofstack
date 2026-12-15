@@ -71,17 +71,27 @@ func (a *app) schema(args []string) error {
 
 const guideText = `Envstack: a running environment an agent can trust.
 
-Today (M0) envstack only describes itself. Start here:
-1. envstack schema stack     the stack file's shape: dependencies from the repo's compose file,
-                             the repo's own services, surfaces with health checks, profiles.
-2. envstack schema report    what up and health will print with --json.
-3. docs/envstack/design.md   the whole design and the milestones.
+New repo: envstack init drafts envstack.yaml; envstack lint checks it; envstack doctor checks the machine.
 
-Rules that already hold, and will hold for every command:
+The loop:
+1. up        envstack up --json            start everything; the report says what is healthy
+2. check     envstack health --json        check every part and surface again, restarting nothing
+3. fix       read the failing part's actual and fix, then envstack logs NAME or envstack restart NAME
+4. exec      envstack exec -- CMD          run tests with the outputs as PROOFSTACK_VAR_*
+5. down      envstack down                 stop it all (--keep-data keeps the volumes)
+
+Between tests: envstack reset puts the stores back; envstack data load NAME loads a dataset.
+For a plan: envstack ensure --requires plan.json starts only what the plan needs.
+
+Rules:
 - Add --json. You get exactly one JSON document on stdout; logs go to stderr.
-- Errors are {"error":{"code","message","fix"}}. Do what fix says.
+- Errors are {"error":{"code","message","fix"}}. Do what fix says before anything else.
 - Exit codes: 0 ok, 1 unhealthy, 2 bad input, 3 a tool is missing.
-- A command that isn't built yet says which milestone brings it.
+- Trust the health report, not a started process: a part is ready only when its check passes.
+- Never edit committed config to point at the stack; Envstack writes each instance's copy.
+- Put secrets in the environment and reference them as ${env.NAME}; lint flags them in the file.
+- Two worktrees at once: up --instance auto --ports auto keeps them apart.
+- envstack mcp serves every command as an MCP tool with the same answers.
 `
 
 type guideDoc struct {
@@ -89,7 +99,7 @@ type guideDoc struct {
 	Steps []string `json:"steps"`
 }
 
-var guideSteps = []string{"envstack schema stack", "envstack schema report", "envstack version --json"}
+var guideSteps = []string{"envstack up --json", "envstack health --json", "envstack logs NAME", "envstack exec -- CMD", "envstack down"}
 
 func (a *app) guide(args []string) error {
 	if _, err := a.flags(newFlags("guide"), args); err != nil {

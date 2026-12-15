@@ -60,6 +60,14 @@
       "items": {
         "$ref": "#/$defs/environment"
       }
+    },
+    "usage": {
+      "$ref": "#/$defs/usage",
+      "description": "What the PR this run checks cost to build: model usage from the agent's session logs and billable CI minutes (proofstack usage collect, then run or evidence --usage). Nothing in it is estimated."
+    },
+    "mutation": {
+      "$ref": "#/$defs/mutation",
+      "description": "How strongly the tests prove each requirement: deliberate changes to the code each requirement covers, and which a linked test caught (proofstack mutate, then run or evidence --mutation)."
     }
   },
   "additionalProperties": false,
@@ -644,6 +652,317 @@
         "from",
         "to",
         "at"
+      ]
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "proofstack.usage/v1"
+        },
+        "project": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pr": {
+          "type": "integer"
+        },
+        "ticket": {
+          "type": "string"
+        },
+        "collected_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source": {
+          "type": "string"
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/usage_session"
+          }
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model_use"
+          }
+        },
+        "tokens": {
+          "$ref": "#/$defs/tokens",
+          "description": "Left out when no session had a token count, so a missing number never reads as zero."
+        },
+        "seconds": {
+          "type": "integer"
+        },
+        "ci": {
+          "$ref": "#/$defs/usage_ci"
+        },
+        "unknown": {
+          "type": "array",
+          "description": "What couldn't be measured.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "branch",
+        "collected_at",
+        "sessions",
+        "seconds"
+      ]
+    },
+    "usage_session": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "started": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ended": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "seconds": {
+          "type": "integer"
+        },
+        "calls": {
+          "type": "integer"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model_use"
+          }
+        },
+        "measured": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "started",
+        "ended",
+        "seconds",
+        "calls",
+        "measured"
+      ]
+    },
+    "model_use": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "calls": {
+          "type": "integer"
+        },
+        "tokens": {
+          "$ref": "#/$defs/tokens"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "calls",
+        "tokens"
+      ]
+    },
+    "tokens": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "integer"
+        },
+        "cache_read": {
+          "type": "integer"
+        },
+        "cache_write": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "input",
+        "output",
+        "cache_read",
+        "cache_write"
+      ]
+    },
+    "usage_ci": {
+      "type": "object",
+      "properties": {
+        "minutes": {
+          "type": "integer"
+        },
+        "runs": {
+          "type": "integer"
+        },
+        "rate": {
+          "type": "number"
+        },
+        "cost": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "minutes",
+        "runs",
+        "rate",
+        "cost"
+      ]
+    },
+    "mutation": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "proofstack.mutation/v1"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "strong",
+            "weak"
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mutants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mutant"
+          }
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mutation_requirement"
+          }
+        },
+        "unknown": {
+          "type": "array",
+          "description": "What wasn't tried, in words.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "status",
+        "files",
+        "mutants",
+        "requirements"
+      ]
+    },
+    "mutant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "killed": {
+          "type": "boolean"
+        },
+        "killed_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timed_out": {
+          "type": "boolean"
+        },
+        "broke": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "file",
+        "line",
+        "from",
+        "to",
+        "requirements",
+        "killed"
+      ]
+    },
+    "mutation_requirement": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "strength": {
+          "type": "string",
+          "enum": [
+            "strong",
+            "partial",
+            "weak",
+            "untested"
+          ]
+        },
+        "mutants": {
+          "type": "integer"
+        },
+        "killed": {
+          "type": "integer"
+        },
+        "survived": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "strength",
+        "mutants",
+        "killed"
       ]
     }
   }

@@ -1,0 +1,116 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/JustinTurkaly/proofstack/core/term"
+	"github.com/JustinTurkaly/proofstack/envstack/draft"
+)
+
+type initDoc struct {
+	*draft.Result
+	Dir     string   `json:"dir"`
+	DryRun  bool     `json:"dry_run"`
+	Written []string `json:"written"`
+	// Lint is envstack lint on the written draft; dry runs skip it.
+	Lint  *lintDoc `json:"lint,omitempty"`
+	Stack string   `json:"stack_file"`
+	// Draft is the stack file's text, so a dry run shows it.
+	Draft string `json:"draft"`
+}
+
+// initCmd runs envstack init [--dir D] [--force] [--dry-run]: draft a stack
+// file from the repo's compose file, cmd/ folders, config and .env files.
+func (a *app) initCmd(args []string) error {
+	flags := newFlags("init")
+	dir := flags.String("dir", ".", "the repo to draft a stack file for")
+	force := flags.Bool("force", false, "replace an existing envstack.yaml")
+	dry := flags.Bool("dry-run", false, "show the draft, write nothing")
+	pos, err := a.flags(flags, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) > 0 {
+		return badInput("init takes flags only; run envstack init -h", "init doesn't take %q", pos[0])
+	}
+	stackPath := filepath.Join(*dir, "envstack.yaml")
+	if _, err := os.Lstat(stackPath); !errors.Is(err, fs.ErrNotExist) && !*force && !*dry {
+		return badInput("check it with envstack lint, or pass --force to draft a new one over it",
+			"%s already exists", stackPath)
+	}
+	res, err := draft.Draft(*dir)
+	if err != nil {
+		var pe *os.PathError
+		if errors.As(err, &pe) {
+			return badInput("pass --dir with a repo folder", "%v", err)
+		}
+		return badInput("fix the file it names, then run envstack init again", "%v", err)
+	}
+	doc := &initDoc{Result: res, Dir: *dir, DryRun: *dry, Written: []string{}, Stack: stackPath, Draft: string(res.Stack)}
+	if !*dry {
+		if err := os.WriteFile(stackPath, res.Stack, 0o644); err != nil {
+			return err
+		}
+		doc.Written = append(doc.Written, stackPath)
+		if doc.Lint, err = lintFile(stackPath); err != nil {
+			return err
+		}
+	}
+	return a.result(doc, func(w io.Writer) { printInit(w, doc) })
+}
+
+func printInit(w io.Writer, doc *initDoc) {
+	t := term.For(w)
+	if doc.DryRun {
+		fmt.Fprintf(w, "%s (dry run, nothing written)\n\n%s\n", doc.Stack, doc.Draft)
+	}
+	for _, p := range doc.Written {
+		fmt.Fprintf(w, "%s wrote %s\n", t.Green("OK"), p)
+	}
+	if doc.Generated && strings.Contains(doc.Draft, "\ndependencies:") {
+		fmt.Fprintf(w, "No compose file, so the stack file defines its dependencies; envstack up writes compose.envstack.yaml from it.\n")
+	}
+	if len(doc.Found) > 0 {
+		fmt.Fprintf(w, "\nFound in the repo:\n")
+		for _, f := range doc.Found {
+			fmt.Fprintf(w, "  %s %s: %s (%s)\n", f.Kind, f.Name, f.Detail, where(f.File, f.Line))
+		}
+	}
+	if len(doc.Guesses) > 0 {
+		fmt.Fprintf(w, "\nGuessed, check these:\n")
+		for _, g := range doc.Guesses {
+			fmt.Fprintf(w, "  %s = %s: %s\n", g.Path, g.Value, g.Why)
+		}
+	}
+	if len(doc.Couldnt) > 0 {
+		fmt.Fprintf(w, "\nCouldn't settle:\n")
+		for _, g := range doc.Couldnt {
+			fmt.Fprintf(w, "  %s %s\n    fix: %s\n", t.Amber("WARN "), g.What, g.Fix)
+		}
+	}
+	if doc.Lint != nil {
+		fmt.Fprintf(w, "\nenvstack lint: %d error(s), %d warning(s)\n", doc.Lint.Errors, doc.Lint.Warnings)
+		for _, p := range doc.Lint.Problems {
+			fmt.Fprintf(w, "  %s %s: %s\n", p.Level, p.Path, p.Message)
+		}
+	}
+	if !doc.DryRun {
+		fmt.Fprintf(w, "\nNext: envstack up --dry-run, then envstack up.\n")
+	}
+}
+
+func where(file string, line int) string {
+	switch {
+	case file == "":
+		return "drafted"
+	case line > 0:
+		return fmt.Sprintf("%s:%d", file, line)
+	}
+	return file
+}

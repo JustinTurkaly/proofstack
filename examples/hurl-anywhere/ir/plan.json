@@ -1,0 +1,299 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Run Hurl plans without installing Hurl",
+  "ticket": "HONEY-181",
+  "spec": "examples/hurl-anywhere/spec.md",
+  "vars": [
+    {
+      "name": "pinned",
+      "value": "8.0.1"
+    },
+    {
+      "name": "linux_amd64_sha256",
+      "value": "cac7c4670d69444db120edb21fe06c97ba8c80dcc52279957c8dd18f05fb0c06"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Run with a fetched Hurl",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Run the demo suite with an empty cache and no local Hurl",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/h181 && rm -rf /tmp/h181/run && mkdir -p /tmp/h181/ir && cp -r examples/hurl-anywhere/demo/hurl /tmp/h181/run && PROOFSTACK_CACHE_DIR=/tmp/h181/cache PROOFSTACK_HURL_SKIP=path,container proofstack --json run /tmp/h181/run && cp /tmp/h181/run/.proofstack/run.json /tmp/h181/ir/fetch.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.summary.passed",
+              "value": 3
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Read the checksum kept with the cached Hurl",
+          "cli": {
+            "command": "cat",
+            "args": [
+              "/tmp/h181/cache/hurl/8.0.1-linux-amd64/.sha256"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "{{linux_amd64_sha256}}"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Ask the cached Hurl its version",
+          "cli": {
+            "command": "/tmp/h181/cache/hurl/8.0.1-linux-amd64/hurl",
+            "args": [
+              "--version"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "starts_with",
+              "value": "hurl {{pinned}} "
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Run Hurl from its container image",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run the demo suite with fetching left out",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/h181/run && mkdir -p /tmp/h181/ir && cp -r examples/hurl-anywhere/demo/hurl /tmp/h181/run && PROOFSTACK_CACHE_DIR=/tmp/h181/cache PROOFSTACK_HURL_SKIP=path,fetch proofstack --json run /tmp/h181/run && cp /tmp/h181/run/.proofstack/run.json /tmp/h181/ir/container.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.summary.passed",
+              "value": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Same Run IR whichever way",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Run the demo suite with the local Hurl",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/h181/run && mkdir -p /tmp/h181/ir && cp -r examples/hurl-anywhere/demo/hurl /tmp/h181/run && PROOFSTACK_CACHE_DIR=/tmp/h181/cache PROOFSTACK_HURL_SKIP=fetch,container proofstack --json run /tmp/h181/run && cp /tmp/h181/run/.proofstack/run.json /tmp/h181/ir/local.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Compare the three Run IRs, leaving out times, dates and order numbers",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "cd /tmp/h181/ir && for w in fetch container local; do jq -S 'walk(if type == \"object\" then with_entries(select(.key | test(\"(_ms|_at)$\") | not)) else . end) | walk(if type == \"array\" then map(select(type != \"object\" or .name != \"Date\")) elif type == \"string\" then gsub(\"ord-[0-9]+\"; \"ord-N\") else . end)' $w.json > $w.norm; done && cmp fetch.norm container.norm && cmp fetch.norm local.norm && echo same"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "same"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "Warn about another local version",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Run the demo suite with a local Hurl that says 7.1.0",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "mkdir -p /tmp/h181/old && printf '#!/bin/sh\\nif [ \"$1\" = --version ]; then echo \"hurl 7.1.0 (old)\"; exit 0; fi\\nexec /tmp/h181/cache/hurl/8.0.1-linux-amd64/hurl \"$@\"\\n' > /tmp/h181/old/hurl && chmod +x /tmp/h181/old/hurl && rm -rf /tmp/h181/run && mkdir -p /tmp/h181/ir && cp -r examples/hurl-anywhere/demo/hurl /tmp/h181/run && PATH=/tmp/h181/old:$PATH PROOFSTACK_CACHE_DIR=/tmp/h181/cache PROOFSTACK_HURL_SKIP=fetch,container proofstack --json run /tmp/h181/run 2>&1 && cp /tmp/h181/run/.proofstack/run.json /tmp/h181/ir/old.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "warning: Hurl on PATH is 7.1.0, and Proofstack and CI use {{pinned}}"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "\"status\": \"passed\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "Say what was tried when nothing works",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "cli",
+          "name": "Run the demo suite with every way left out",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/h181/run && cp -r examples/hurl-anywhere/demo/hurl /tmp/h181/run && PROOFSTACK_HURL_SKIP=path,fetch,container proofstack --json run /tmp/h181/run"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 3
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "path: left out by PROOFSTACK_HURL_SKIP"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "fetch: left out"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.message",
+              "value": "container: left out"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "install Hurl {{pinned}}"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error.fix",
+              "value": "start Docker"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

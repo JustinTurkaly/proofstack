@@ -1,0 +1,5 @@
+{
+  "title": "Lock modes",
+  "ticket": "HONEY-239",
+  "spec": "examples/lock-modes/spec.md"
+}

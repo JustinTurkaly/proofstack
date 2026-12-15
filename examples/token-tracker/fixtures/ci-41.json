@@ -1,0 +1,13 @@
+{
+  "repo": "example/shop",
+  "pr": 41,
+  "branch": "claude/honey-901-price-rounding",
+  "rate": 0.006,
+  "runs": 3,
+  "minutes": 14,
+  "cost": 0.08,
+  "by_workflow": {
+    "CI": 10,
+    "Publish": 4
+  }
+}

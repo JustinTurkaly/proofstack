@@ -119,7 +119,7 @@ In a `.feature` file each Rule is one requirement, and so is a Feature that has 
 
 Coverage joins the spec, the tests and the run by requirement id. It lists requirements that no scenario covers first, along with scenarios that have no steps and covered ids the spec doesn't have. The plan and evidence pages show the same gaps at the top whenever the folder has a spec.
 
-Running a Hurl folder needs [Hurl](https://hurl.dev) on your `PATH`; a curl folder needs bash, curl and jq. Rendering and browsing need neither. Commands find a folder's format from its files (`.hurl` files, or `.sh` scripts beside `proofstack.sh`), so `read`, `run`, `status`, `coverage` and `plan` work on both. `serve` runs steps with Hurl, so it takes Hurl folders only.
+Running a Hurl folder needs [Hurl](https://hurl.dev), and Proofstack finds one itself: the `hurl` on your `PATH` (with a warning when it isn't 8.0.1, the version CI uses), else Hurl 8.0.1 fetched into Proofstack's cache and checked against a SHA-256 pinned in Proofstack, else the pinned Hurl image under Docker. `PROOFSTACK_HURL_SKIP=path,fetch,container` leaves ways out (`fetch` on a machine that mustn't download), and `PROOFSTACK_CACHE_DIR` moves the cache. The fetched Linux build needs libcurl and libxml2. The container uses host networking, which Docker Desktop on macOS has only when host networking is turned on in its settings. `examples/hurl-anywhere` tests each way. A curl folder needs bash, curl and jq. Rendering and browsing need neither. Commands find a folder's format from its files (`.hurl` files, or `.sh` scripts beside `proofstack.sh`), so `read`, `run`, `status`, `coverage` and `plan` work on both. `serve` runs steps with Hurl, so it takes Hurl folders only.
 
 A curl folder holds one script per scenario and a shared `proofstack.sh` runtime. Each step carries its Plan IR in a `# plan:` comment, which is how `read` gets the plan back exactly and how it spots a script someone edited.
 
@@ -278,6 +278,29 @@ The review skill starts two or more reviewers on a PR, each in its own git workt
 - a `missing-requirement` finding must bring the EARS line and the Plan IR step that would add it, and both are checked.
 
 It exits 1 while any finding is kept, which blocks the merge, 0 when none is, and 2 when the file has problems. `--markdown FILE` writes the PR comment, with each kept finding's repro and the dropped ones folded away. `examples/proven-review` shows a review with two findings kept (one merged from two reviewers) and two left out.
+
+### Mutation testing
+
+A passing test proves a requirement only if it would fail with the requirement's code broken. `proofstack mutate --src FILE DIR` makes one small change at a time to the code (a flipped comparison such as `<` to `<=` or `==` to `!=`, the other arithmetic or logic operator, `true` to `false`, a number one higher), runs the test folder after each change and puts the file back before the next. Comments, text in quotes and docstrings are left alone. The tests must pass on the code as it is first.
+
+Each test is linked to requirements through its scenario's or step's `covers`. `--src REQ-1,REQ-2=FILE` says which requirements a file is the code for; a bare `--src FILE` links it to every requirement the plan covers. A requirement is **strong** when a linked test failed on every change to its code, **partial** when on some, **weak** when on none (the tests pass, and still pass with the code broken), and **untested** when no change could be made. A run that hangs past `--timeout` counts as caught. `--max N` (default 40) caps the changes per file, spread through it.
+
+It writes `DIR/.proofstack/mutation.json` (or `-o FILE`), and exits 1 on a weak requirement only with `--fail-weak`. `--markdown FILE` writes the PR comment. `proofstack run --mutation FILE` and `proofstack evidence --mutation FILE` show the result on the evidence page. Each change is made in place, with a copy kept in `DIR/.proofstack/mutate-backup` until the file is back, so run it on a checkout, not on files open in an editor. Every write gets a newer modification time, so bytecode caches and build tools never reuse a stale result. `examples/mutation-testing` checks it on a made-up library's loan rules: the late fee tests are strong and the loan length test is weak.
+
+### What a PR cost to build
+
+`proofstack usage collect` reads the agent's own session logs for a branch (Claude Code's JSON Lines transcripts under `~/.claude/projects`, or `--logs DIR`) and records each model it ran, the token counts the model API returned (input, output, cache read, cache write) and the session time, totalled over every session and review pass on that branch. A reply counts once, even when it is written over several log lines or copied into a resumed session, and a session's time counts only its stretches on the branch. Lines from other branches are left out, and so are lines from folders outside this repo's checkouts and worktrees; `--cwd` names other folders instead, and `--cwd any` keeps every folder. `--ci FILE` adds the PR's billable minutes from `scripts/actions-cost --pr N --json`. Nothing is estimated: a count the logs don't hold is listed under `unknown`. It writes `usage/BRANCH.json`; commit it with the PR. `--markdown FILE` writes the lines for the PR description's `## Agent usage` section.
+
+`proofstack run --usage FILE` and `proofstack evidence --usage FILE` put that file in the run and show it on the evidence page beside the CI minutes. `proofstack usage report --by pr|ticket|day|project [--tz ZONE] usage/` totals the files, so you can compare cost before and after a change. `examples/token-tracker` checks all of it against made-up logs.
+
+### Approved specs and plans
+
+Once a person approves a spec and its plan, `proofstack lock approve --by NAME PATH...` fingerprints the files in `proofstack.lock.json` at the repo's root, with each requirement's fingerprint, who approved them and when. The lock's `mode` says how far an agent may change them:
+
+- **flexible** (the default, for day-to-day work): an agent may add requirements and change specs and plans. `proofstack lock check` passes and lists each file added, changed or removed, and which requirements moved, for the PR comment.
+- **strict** (for production): `proofstack lock check` exits 1 while a PR adds, changes or removes an approved spec or plan and no person has approved the change (`--approved-by NAME`).
+
+`overrides` set another mode for the branch a PR merges into (`--branch`, a glob in the lock) or an environment (`--env`, default `$PROOFSTACK_ENV`), the last match winning, such as `{"branch": "release/*", "mode": "strict"}`. A file under `watch` (default `**/spec.md`, `**/*.feature`, `**/ir/plan.json`) that isn't approved counts as added. `--base REF` judges the PR by the lock as it is on the base branch, so a PR that re-approves its own changes still fails, and a change to the lock file itself, or its removal, is a change to approve. When the base branch has a lock file, `.github/workflows/lock.yml` runs on `pull_request_target`, so the workflow and the checker both come from the base branch and the PR's files are only read. It counts an approving review of the PR's latest commit by someone other than the PR's author, not withdrawn since; after approving, re-run the check. It posts the result as one PR comment. `examples/lock-modes` shows both modes on a made-up library's loan rules.
 
 ### Sharing the pages
 

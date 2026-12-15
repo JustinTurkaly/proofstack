@@ -1,0 +1,5 @@
+{
+  "title": "Mutation testing",
+  "ticket": "HONEY-240",
+  "spec": "examples/mutation-testing/spec.md"
+}

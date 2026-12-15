@@ -4,6 +4,9 @@ package run
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/JustinTurkaly/proofstack/core/mutate"
+	"github.com/JustinTurkaly/proofstack/core/usage"
 )
 
 // Schema is the version string every Run IR document carries.
@@ -34,6 +37,12 @@ type Report struct {
 	// Environment is what the scenarios ran against, when Envstack
 	// brought it up: one block for each environment the plan needed.
 	Environment []Environment `json:"environment,omitempty"`
+	// Usage is what the PR this run checks cost to build: model usage
+	// from the agent's session logs and billable CI minutes (HONEY-238).
+	Usage *usage.Record `json:"usage,omitempty"`
+	// Mutation says how strongly the tests prove each requirement: which
+	// deliberate changes to its code a linked test caught (HONEY-240).
+	Mutation *mutate.Result `json:"mutation,omitempty"`
 }
 
 // Kinds of recording.

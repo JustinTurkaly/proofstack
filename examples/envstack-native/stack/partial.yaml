@@ -1,0 +1,12 @@
+# One dependency has no native: block, so this stack can't run as local
+# processes. --driver native refuses it and names the dependency.
+version: 1
+name: native-partial
+compose: compose.yaml
+
+dependencies:
+  files:
+    native:
+      run: [python3, -m, http.server, "${port.8000}", --bind, "${host}", --directory, "${data}"]
+  files-init:
+    wait: completed

@@ -1,0 +1,7 @@
+#!/bin/sh
+# A store plugin that answers describe with a field the protocol doesn't
+# have, so conformance shows how a bad answer is reported.
+case "$1" in
+describe) echo '{"protocol":1,"kind":"broken","actions":["read"],"color":"blue"}' ;;
+*) echo '{"records":[]}' ;;
+esac

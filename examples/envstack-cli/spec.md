@@ -24,8 +24,8 @@ Covers: REQ-1, REQ-3
 
 Covers: REQ-1, REQ-2
 
-- When I run a command that isn't built yet
-- Then it exits 2 and the error names the milestone that brings it, with a fix
+- When I run a command with an argument it doesn't take
+- Then it exits 2 and the error names the argument, with a fix
 - When I run an unknown command
 - Then it exits 2 with one error document whose fix points at envstack help, and nothing on stderr
 

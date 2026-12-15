@@ -1,0 +1,5 @@
+db:
+  url: postgres://shop:shop@localhost:5432/shop?sslmode=disable
+search:
+  addr: localhost:9200
+page_size: 50

@@ -1,0 +1,5 @@
+{
+  "title": "Token tracker",
+  "ticket": "HONEY-238",
+  "spec": "examples/token-tracker/spec.md"
+}

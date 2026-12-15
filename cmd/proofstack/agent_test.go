@@ -291,7 +291,7 @@ func TestMCPToolsMatchCommands(t *testing.T) {
 			}
 		}
 	}
-	re := regexp.MustCompile(`(?m)^  ([a-z]+)\b(?: (read|write|show)\b)?`)
+	re := regexp.MustCompile(`(?m)^  ([a-z]+)\b(?: (read|write|show|collect|report|approve|check)\b)?`)
 	for _, m := range re.FindAllStringSubmatch(usageText, -1) {
 		cmd := m[1]
 		if m[2] != "" {
@@ -356,7 +356,7 @@ func TestPluginSkills(t *testing.T) {
 				}
 				// Check the command and its flags exist: same command, --help.
 				cmd := []string{fields[1]}
-				if fields[1] == "spec" {
+				if fields[1] == "spec" || fields[1] == "usage" || fields[1] == "lock" {
 					cmd = []string{fields[1], fields[2]}
 				}
 				_, help, _ := call(append(append([]string{}, cmd...), "--help")...)

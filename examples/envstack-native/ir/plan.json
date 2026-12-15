@@ -1,0 +1,377 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack without Docker",
+  "ticket": "HONEY-193",
+  "spec": "examples/envstack-native/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Auto picks native without a Docker daemon and docker with one",
+      "covers": [
+        "REQ-5",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Dry run with no Docker daemon answering",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--dry-run",
+              "--json",
+              "--file",
+              "examples/envstack-native/stack/envstack.yaml"
+            ],
+            "env": [
+              {
+                "name": "DOCKER_HOST",
+                "value": "unix:///nonexistent/docker.sock"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.driver.name",
+              "value": "native"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.driver.reason",
+              "value": "the Docker daemon isn't answering, and every dependency has a native: block"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Dry run with a docker command that answers",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; PATH=\"$PWD/examples/envstack-native/stack/fakebin:$PATH\" envstack up --dry-run --json --file examples/envstack-native/stack/envstack.yaml | jq -c .driver"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "{\"name\":\"docker\",\"reason\":\"the Docker daemon answers\"}\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "The stack runs as local processes and stops cleanly",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Start the stack with the native driver",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--json",
+              "--driver",
+              "native",
+              "--instance",
+              "plan",
+              "--file",
+              "examples/envstack-native/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.driver.name",
+              "value": "native"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].name",
+              "value": "files"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "healthy"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].name",
+              "value": "files-init"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].state",
+              "value": "completed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[1].exit_code",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.services[0].state",
+              "value": "healthy"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Read the file the setup command wrote",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; curl -fsS \"$(envstack status --json --instance plan --file examples/envstack-native/stack/envstack.yaml | jq -r '.dependencies[0].url')/hello.txt\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "hello from setup\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Check status",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "status",
+              "--json",
+              "--instance",
+              "plan",
+              "--file",
+              "examples/envstack-native/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.running",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "running"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.4",
+          "kind": "cli",
+          "name": "Read the file server's log",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; envstack logs files --instance plan --file examples/envstack-native/stack/envstack.yaml | grep -c '^Serving HTTP on 127.0.0.1'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "1\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.5",
+          "kind": "cli",
+          "name": "Stop the stack and check nothing is left",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; u=$(envstack status --json --instance plan --file examples/envstack-native/stack/envstack.yaml | jq -r '.dependencies[0].url'); envstack down --json --instance plan --file examples/envstack-native/stack/envstack.yaml | jq -c '[.stopped_dependencies, .kept_data]'; test ! -e examples/envstack-native/stack/.envstack/plan/data && echo data removed; curl -s -o /dev/null --max-time 2 \"$u\" || echo port free"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "[[\"files\"],false]\ndata removed\nport free\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A crashed dependency shows its exit code and last log lines",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Start the crashing stack and read status after the crash",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; envstack up --driver native --instance plan-broken --file examples/envstack-native/stack/broken.yaml >/dev/null 2>&1; sleep 5; envstack status --json --instance plan-broken --file examples/envstack-native/stack/broken.yaml | jq -c '.dependencies[0] | [.state, .exit_code, (.log_tail | last)]'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "[\"failed\",7,\"disk full, giving up\"]\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "Check health",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "health",
+              "--json",
+              "--instance",
+              "plan-broken",
+              "--file",
+              "examples/envstack-native/stack/broken.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.healthy",
+              "value": false
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].state",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.dependencies[0].exit_code",
+              "value": 7
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "cli",
+          "name": "Stop the crashed stack",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; envstack down --instance plan-broken --file examples/envstack-native/stack/broken.yaml >/dev/null 2>&1; envstack status --json --instance plan-broken --file examples/envstack-native/stack/broken.yaml | jq .running"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "false\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "A dependency with no native block is refused",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Ask for the native driver on a stack missing a native block",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "up",
+              "--driver",
+              "native",
+              "--file",
+              "examples/envstack-native/stack/partial.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stderr",
+              "op": "contains",
+              "value": "--driver native can't run files-init: no native: block"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

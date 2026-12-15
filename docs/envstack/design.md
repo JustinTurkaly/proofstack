@@ -28,7 +28,7 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
 
 ### Non-goals (for v0.x)
 
-- Running without Docker. Plain local processes for every dependency are listed under Later, for when a machine has no Docker at all.
+- Fetched server binaries and recipes for running without Docker. The native driver itself shipped (HONEY-193): a `native:` block on a dependency says how to run it as a local process, and `--driver auto` uses it when no Docker daemon answers.
 - Our own way to run databases and brokers. Compose and the official images already do that well; Envstack doesn't wrap them in recipes of its own.
 - Checking what a test wrote. That is Proofstack's job, after the test; Envstack starts the environment, seeds it and hands over the connection details.
 - Production or shared deployments, Kubernetes, Helm or Terraform.
@@ -158,7 +158,7 @@ outputs:
 
 Ad Tracer's compose file already has healthchecks on every service and a `pulsar-init` container that creates the tenant, namespaces, retention and topics, so it needs no change. The services and ports above are Ad Tracer's real ones (console 8081, integration 8082, platformsim 8090 and web 8080 when fixed); the smoke Hurl files are illustrative. When Ad Tracer's platform mocks move to WireMock (HONEY-131), `platformsim` becomes a `platforms` dependency in the compose file, which is what the WireMock examples below assume.
 
-A repo with no compose file can let `envstack init` draft a stack file in the generated mode, with presets for its dependencies, so the shape stays the same.
+A repo with no compose file can let `envstack init` draft the generated mode instead: its dependencies go into the stack file as presets or official images, and Envstack writes the compose file from it (see Generating the compose file, below).
 
 
 ### Generating the compose file
@@ -299,7 +299,7 @@ profiles:
 - A `serve` stub is a small listener Envstack runs on the host (`envstack __stub`), stopped by `down` like any service. It looks up who connected when the connection opens, so a caller that sends data is named by the service Envstack started (or its process name) in a warning from `up` and `health`.
 - A `set` stub's keys go into the config file of each service with a `config:` block that needs the part (HONEY-218). For a service with no `config:` block, they become environment variables of the services that need the part, so keys there must be valid variable names (`CACHE_ENABLED`, not `cache.enabled`). An `env:` key that points at a part that doesn't run is left out and listed under `unset` in the plan.
 - `up` on an instance that is already up, with another environment, stops the Compose services the new one doesn't need and keeps the rest, but still builds and starts the host services again, as `up` always has. Leaving an instance that already matches as it is belongs to `envstack ensure`, which is what `proofstack run` calls.
-- `lint` checks of profiles come with `lint` in M8; until then `up`, `plan` and `profiles` refuse a profile that names an unknown part or a mode the part doesn't support, with exit 2.
+- `lint` doesn't check profiles yet; `up`, `plan` and `profiles` refuse a profile that names an unknown part or a mode the part doesn't support, with exit 2.
 
 ### Service config files
 
@@ -364,7 +364,7 @@ log:
   level: debug
 ```
 
-`envstack config show console --diff` prints the generated file and its difference from the committed one. `plan` and `up` warn when a `set` key isn't in the committed file, which catches a renamed key before a service starts with the wrong address; `lint` will repeat the warning in M8.
+`envstack config show console --diff` prints the generated file and its difference from the committed one. `plan` and `up` warn when a `set` key isn't in the committed file, which catches a renamed key before a service starts with the wrong address; `lint` reports it too, as `set-key-missing`.
 
 Settled while building it (HONEY-218):
 
@@ -445,7 +445,7 @@ Built for agents first, with the same rules as Proofstack: `--json` on every com
 | `envstack data snapshot [NAME]` / `data restore [NAME]` | Save the current data as a named reset point, or go back to one. |
 | `envstack data infer` / `data lint` | Draft factories from the live schemas; flag factories that no longer match them. |
 | `envstack ensure --requires JSON` | What Proofstack calls: bring up what is missing, load the dataset, return the vars. |
-| `envstack init` | Draft an `envstack.yaml` from the compose files, config files, `cmd/` folders, Makefiles, Dockerfiles and `.env` examples; with no compose file, in the generated mode with presets. With `--json` it also returns what it found, each item with the file and line that suggested it. |
+| `envstack init` | Draft an `envstack.yaml` from the compose file, config files, `cmd/` folders and `.env` files; with no compose file, also a compose file of official images with healthchecks. It never replaces a stack file without `--force`, and `--dry-run` writes nothing. With `--json` it returns what it found, guessed and couldn't settle, each with the file and line that suggested it, and lints what it wrote. |
 | `envstack compose write` / `compose eject` | Write `compose.envstack.yaml` from the stack file; or hand it over to the repo and switch to the layered mode. |
 | `envstack lint` / `envstack schema [stack\|report]` / `envstack guide` | Check the stack file, print the stack file's or the report's JSON Schema (`schema/envstack/`), print a short how-to for agents. |
 | `envstack version` | The version, commit and schema versions (`envstack.stack/v1`, `envstack.report/v1`). |
@@ -471,7 +471,7 @@ Every run belongs to an instance, `main` by default, or named after the git work
 - **Any Compose service is a dependency.** A new database, broker or mock needs no Envstack code: add it to the compose file with a healthcheck and list it under `dependencies`.
 - **Any program is a service.** `go:` covers Go packages; `command:` runs anything else with a readiness check.
 - **Any check is a Hurl file or a command.** Surface checks and `ready` checks take Hurl files and commands as well as plain HTTP.
-- **Stores are built in for v0.1** (Postgres, Aerospike, Redis, Pulsar, WireMock, HTTP). A store plugin protocol, for data in something else, is listed under Later; it would use the same JSON-over-stdin shape as Proofstack's plugins.
+- **Stores:** Postgres, Aerospike, Redis, Pulsar, WireMock and HTTP are built in. Data in anything else plugs in as a store plugin, `envstack-store-NAME` on PATH, with the same JSON-over-stdin shape as Proofstack's plugins and a conformance suite. See [docs/store-plugins.md](../store-plugins.md).
 
 ## Seed data
 
@@ -656,7 +656,7 @@ Shipped in the same Claude Code plugin as Proofstack's skills. The skills stay t
 
 Asked for by Justin on Dec 14 (HONEY-220): point an agent at a repo that has never seen Envstack, and it works out the setup on its own, tries to start everything, fixes its own setup until the stack is healthy, and leaves the repo ready for Envstack and Proofstack from then on. The `stack-onboard` skill does this, using only Envstack commands:
 
-1. **Read the repo.** `envstack init --json` looks at the compose files (with any override file), config files such as `config/local.yaml`, Go main packages under `cmd/`, Makefiles, Dockerfiles and `.env` examples. It drafts `envstack.yaml` and returns what it found: dependencies, services, config files, ports, health endpoints and the variables they read, each with the file and line that suggested it. With a compose file it drafts the layered mode; without one, the generated mode with presets.
+1. **Read the repo.** `envstack init --json` looks at the compose files (with any override file), config files such as `config/local.yaml`, Go main packages under `cmd/`, Makefiles, Dockerfiles and `.env` examples. It drafts `envstack.yaml` and returns what it found: dependencies, services, config files, ports, health endpoints and the variables they read, each with the file and line that suggested it. With a compose file it drafts the layered mode; without one it also drafts a compose file of official images, each with a healthcheck.
 2. **Finish the draft.** The skill checks the draft against those findings and fills what `init` couldn't settle: services with `go:` for Go main packages and `command:` for anything else (a Makefile target, a Node script), `needs`, `config` blocks that match the config file's hosts and ports to the dependencies, and a `ready` check per service.
 3. **Try, read, fix, try again.** It runs `envstack up --json`, reads the report's first failure and its `fix`, changes only Envstack's own setup files (the stack file, mock mappings, seed files) and tries again, up to a cap (8 tries by default). In the generated mode it fixes the stack file and lets `up` write the compose file again, never the written file itself. It stops at once, without using its tries, when the fix belongs to someone else: a change to the repo's code or to its own compose file (it says which change; `stack-debug` may make those, onboarding doesn't), or a variable only a person can set, such as an API key (it names the variable).
 4. **Fill in the rest.** Once the stack is healthy: a surface check per public surface (the UI and each public API, not internal services or mocks), one profile per service under test, and starter factories drafted with `data infer` from the live schemas, trimmed to the tables the services use.
@@ -715,7 +715,7 @@ One Go module and one release: GoReleaser builds both binaries for macOS and Lin
 | M6 | Proofstack integration | Vars, including connection details for every store; pinned tools and `exec`; `ensure` for plans that declare `requires`; the `seed` step in Proofstack; `environment` in evidence; Ad Tracer's E2E job runs on Envstack. |
 | M7 | Generated compose file | Presets, the generated mode, `compose write` and `compose eject`, `init` for a repo with no compose file; the kitchen-sink stack passes in both modes. |
 | M8 | Skills and v0.1.0 | `init`, `guide`, `lint`, `mcp`, the four skills tried end to end, Ad Tracer and a repo with no compose file onboarded from nothing by `stack-onboard`, release pipeline. |
-| Later | Run without Docker | Dependencies as plain local processes for machines with no Docker at all. Only if a real machine needs it. |
+| Done | Run without Docker | The native driver (HONEY-193): each dependency's `native:` block runs it as a local process, with data and logs under `.envstack/INSTANCE/`. Recipes and fetched binaries are HONEY-194. |
 | Later | Store plugins | A JSON-over-stdin protocol for stores Envstack doesn't ship, with the same conformance suite. |
 
 ## What changed in this pass

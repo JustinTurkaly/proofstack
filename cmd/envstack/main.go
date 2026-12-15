@@ -31,6 +31,10 @@ const (
 
 func main() { os.Exit(cli(os.Args[1:], os.Stdout, os.Stderr)) }
 
+// stdin is what exec's command and data insert - read. envstack mcp
+// empties it, because its own stdin carries the protocol.
+var stdin io.Reader = os.Stdin
+
 type app struct {
 	out  io.Writer // the answer: one JSON document with --json
 	log  io.Writer // progress and anything else, never JSON
@@ -114,8 +118,18 @@ func (a *app) dispatch(args []string) error {
 		return a.profilesCmd(args)
 	case "config":
 		return a.configCmd(args)
+	case "compose":
+		return a.composeCmd(args)
+	case "conformance":
+		return a.conformance(args)
 	case "doctor":
 		return a.doctor(args)
+	case "init":
+		return a.initCmd(args)
+	case "lint":
+		return a.lint(args)
+	case "mcp":
+		return a.mcp(args)
 	case "__stub":
 		return a.stubCmd(args)
 	}
@@ -129,12 +143,7 @@ func (a *app) dispatch(args []string) error {
 
 // planned are the commands in the design that later milestones build, so
 // an agent that tries one learns when it lands instead of a bare "unknown".
-var planned = map[string]string{
-	"compose": "M7 (generated compose file)",
-	"init":    "M8 (skills and v0.1.0)",
-	"lint":    "M8 (skills and v0.1.0)",
-	"mcp":     "M8 (skills and v0.1.0)",
-}
+var planned = map[string]string{}
 
 const usageText = `envstack: start a repo's running environment and prove it's healthy.
 
@@ -155,6 +164,10 @@ Works now:
                                      and runs each real, as a mock or as a stub;
                                      --ports auto gives every part a free port, so
                                      instances run side by side
+  envstack up --driver auto|docker|native
+                                     native runs the dependencies as local processes
+                                     from their native: blocks; auto picks native when
+                                     no Docker daemon answers and every one has a block
   envstack up --dry-run              check the stack file and print what up would start
   envstack plan [--profile P | --requires FILE]
                                      the parts an environment needs, each with its mode and
@@ -162,6 +175,10 @@ Works now:
   envstack profiles                  the stack file's profiles and what each starts
   envstack config show NAME [--diff] the config file Envstack wrote for a service, or with
                                      --diff what changed from the committed one
+  envstack compose show|write|eject [--file F]
+                                     for a stack file with no compose: of its own, print or
+                                     write compose.envstack.yaml from its presets and images
+                                     (up writes it too), or eject it so the repo owns it
   envstack down [--keep-data]        stop the services and the instance's Compose project;
                                      --keep-data keeps the volumes and the saved points
   envstack status                    what is running for an instance, every other instance,
@@ -201,18 +218,32 @@ Works now:
                                      envstack/factories; lists every guess
   envstack data lint                 check every factory against the live schemas: fields,
                                      refs, allowed values, required columns
+  envstack conformance store NAME --url ADDRESS [--path PATH]
+                                     run the suite every store passes against the store
+                                     plugin envstack-store-NAME on PATH; clears PATH's data
   envstack logs NAME [--tail N]      one part's last log lines, container or host service
   envstack env [--format dotenv|json|shell]
                                      the healthy instance's outputs, for Proofstack or a shell
   envstack exec -- CMD               run CMD with the outputs as PROOFSTACK_VAR_* and the
                                      pinned tools first on PATH; exits with CMD's code
   envstack tools                     fetch the stack file's pinned tools and list them
-  envstack guide [--json]            a short how-to for agents
+  envstack init [--dir D] [--force] [--dry-run]
+                                     draft envstack.yaml from the repo's compose file,
+                                     healthchecks, cmd/ folders, config and .env files (and a
+                                     compose file when there is none); lists every guess and
+                                     what it couldn't settle; never overwrites without --force
+  envstack lint [--file F] [--strict]
+                                     check the stack file: schema errors, unknown references,
+                                     missing ready checks, dependencies with no healthcheck,
+                                     parts no surface covers, secrets in values; each with a
+                                     fix; exits 2 on errors (and on warnings with --strict)
+  envstack mcp                       serve every command as an MCP tool over stdio, answering
+                                     with the same JSON as --json
+  envstack guide [--json]            the loop and its rules, in under 30 lines
   envstack help                      this list
 
 Coming, by milestone (docs/envstack/design.md):
   M7  compose write|eject
-  M8  init, lint, mcp
 
 Every command takes --json: one JSON document on stdout, logs on stderr,
 errors as {"error":{"code","message","fix"}}.

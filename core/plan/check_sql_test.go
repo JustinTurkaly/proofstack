@@ -100,7 +100,7 @@ func TestCheckData(t *testing.T) {
 		{ID: "S.1", Kind: KindData, Data: &Data{Store: "redis", Connection: "cache", Command: []string{"DEL", "k"}}},
 		{ID: "S.2", Kind: KindData, Data: &Data{Store: "redis", Connection: "c", Command: []string{"GET"}}},
 		{ID: "S.3", Kind: KindData, Data: &Data{Store: "aerospike", Connection: "kv", Set: "orders", Topic: "x"}},
-		{ID: "S.4", Kind: KindData, Data: &Data{Store: "mongo", Connection: "m"}},
+		{ID: "S.4", Kind: KindData, Data: &Data{Store: "postgres", Connection: "m"}},
 		{ID: "S.5", Kind: KindData, Data: &Data{Store: "pulsar", Connection: "bus", Topic: "orders"}, Expect: []Expect{{Subject: "status", Op: "equals"}}},
 		{ID: "S.6", Kind: KindWait, Wait: &Wait{Step: "S.5", TimeoutMs: 10}},
 	}}}}
@@ -115,7 +115,7 @@ func TestCheckData(t *testing.T) {
 		`steps[1].data.command: GET takes 2 words, not 1`,
 		`steps[2].data: an Aerospike read needs namespace and set`,
 		`steps[2].data.topic: is set, but the aerospike read doesn't use it`,
-		`steps[3].data.store: "mongo" is not a store`,
+		`steps[3].data.store: "postgres" is not a store`,
 		`steps[4].expect: a data step has no status to check`,
 		`steps[5].wait.step: "S.5" is a data step`,
 	} {
@@ -156,5 +156,19 @@ func TestCheckRows(t *testing.T) {
 		if !strings.Contains(all, want) {
 			t.Errorf("no problem says %q; got:\n%s", want, all)
 		}
+	}
+}
+
+func TestCheckDataPlugin(t *testing.T) {
+	p := &Plan{Scenarios: []Scenario{{ID: "S", Steps: []Step{
+		{ID: "S.1", Kind: KindData, Data: &Data{Store: "jsonfile", Connection: "docs", Path: "customers", Key: "1"}, Expect: []Expect{{Subject: "row_count", Op: "equals", Value: json.RawMessage("1")}}},
+		{ID: "S.2", Kind: KindData, Data: &Data{Store: "jsonfile", Connection: "docs", Topic: "orders"}},
+	}}}}
+	var got []string
+	for _, pr := range Check(p) {
+		got = append(got, pr.Path+": "+pr.Message)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "steps[1].data.topic: is set, but the jsonfile read doesn't use it") {
+		t.Fatalf("got %q", got)
 	}
 }

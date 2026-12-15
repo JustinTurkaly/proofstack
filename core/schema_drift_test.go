@@ -8,10 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/mutate"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/replay"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/spec"
+	"github.com/JustinTurkaly/proofstack/core/usage"
 	"github.com/JustinTurkaly/proofstack/schema"
 )
 
@@ -71,6 +73,14 @@ var shapes = []struct {
 	{run.Schema, "env_part", run.EnvPart{}},
 	{run.Schema, "env_data", run.EnvData{}},
 	{run.Schema, "health_change", run.HealthChange{}},
+	{run.Schema, "usage", usage.Record{}},
+	{run.Schema, "usage_session", usage.Session{}},
+	{run.Schema, "model_use", usage.ModelUse{}},
+	{run.Schema, "tokens", usage.Tokens{}},
+	{run.Schema, "usage_ci", usage.CI{}},
+	{run.Schema, "mutation", mutate.Result{}},
+	{run.Schema, "mutant", mutate.Mutant{}},
+	{run.Schema, "mutation_requirement", mutate.Requirement{}},
 	{replay.Schema, "", replay.Replay{}},
 	{replay.Schema, "request", replay.Request{}},
 	{replay.Schema, "stop", replay.Stop{}},
@@ -175,6 +185,8 @@ func jsonType(t reflect.Type) string {
 		return "boolean"
 	case reflect.Int, reflect.Int64, reflect.Uint, reflect.Uint64:
 		return "integer"
+	case reflect.Float32, reflect.Float64:
+		return "number"
 	}
 	return "?"
 }

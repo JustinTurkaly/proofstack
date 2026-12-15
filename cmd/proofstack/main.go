@@ -17,6 +17,9 @@
 //	proofstack validate FILE...                         check Spec, Plan or Run IR files against their schemas
 //	proofstack schema NAME                              print a schema: spec, plan or run
 //	proofstack lint [--to FORMAT] DIR|PLAN.json         check ids, secrets in files and what a format can run
+//	proofstack usage collect|report                     what a PR cost to build: model usage and CI minutes
+//	proofstack lock check [--base REF]                  what a PR changed in approved specs and plans
+//	proofstack mutate --src FILE DIR                    change the code on purpose and see which requirements' tests notice
 //	proofstack guide                                    a short how-to for agents
 //	proofstack mcp                                      serve the commands as MCP tools over stdio
 //
@@ -90,6 +93,27 @@ Tests:
                                         root causes, drop remarks; exits 1 while any finding is kept
   conformance --format NAME [--keep DIR]
                                         hold a test format to the kitchen-sink suite; exits 1 on a problem
+  mutate --src [REQ-ID,...=]FILE [--max N] [--timeout D] [-o FILE] [--markdown FILE] [--fail-weak] DIR
+                                        make small changes to the code the tests cover, one at a time, and rerun
+                                        the tests after each; a requirement whose linked tests never fail is
+                                        weakly proven (default DIR/.proofstack/mutation.json); run and evidence
+                                        take --mutation FILE to show it
+
+What a PR cost to build:
+  usage collect [--logs DIR] [--branch NAME] [--pr N] [--ci FILE] [-o FILE] [--markdown FILE]
+                                        the agent's model calls, tokens and session time for a branch, read from
+                                        its session logs (default ~/.claude/projects), with the PR's CI minutes
+                                        from scripts/actions-cost --pr N --json; never estimates (default
+                                        usage/BRANCH.json); run and evidence take --usage FILE to show it
+  usage report [--by pr|ticket|day|project] [--tz ZONE] [--markdown] [FILE|DIR...]
+                                        total usage files (default folder usage) to compare before and after a change
+
+Approved specs and plans:
+  lock approve --by NAME [--mode flexible|strict] PATH...
+                                        fingerprint the spec and plan files a person approved in proofstack.lock.json
+  lock check [--base REF] [--approved-by NAME] [--markdown FILE]
+                                        list approved specs and plans a PR added, changed or removed; in strict
+                                        mode exits 1 until a person approves them
 
 Sharing:
   publish [--site DIR] [--ticket KEY] [--base-url URL] PAGE...
@@ -178,8 +202,14 @@ func (a *app) dispatch(args []string) error {
 		return a.mcp(args)
 	case "lint":
 		return a.lint(args)
+	case "mutate":
+		return a.mutateCmd(args)
 	case "findings":
 		return a.findingsCmd(args)
+	case "usage":
+		return a.usageCmd(args)
+	case "lock":
+		return a.lockCmd(args)
 	case "publish":
 		return a.publish(args)
 	case "validate":
@@ -296,7 +326,7 @@ func asCLIError(err error) *cliError {
 	case errors.As(err, &se):
 		return badInput(fmt.Sprintf("fix line %d, column %d of %s, then read it again", se.Line, se.Column, se.Path), "%v", err)
 	case errors.Is(err, hurl.ErrNoHurl):
-		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl (https://hurl.dev) and make sure hurl is on PATH"}
+		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl " + hurl.PinnedVersion + " (https://hurl.dev) on PATH, let Proofstack fetch it (take fetch out of PROOFSTACK_HURL_SKIP), or start Docker so it can run the Hurl image"}
 	case errors.Is(err, sqlrun.ErrNoEnvstack):
 		return &cliError{Code: 3, Message: err.Error() + ", so no step ran", Fix: "install envstack (go install github.com/JustinTurkaly/proofstack/cmd/envstack@latest) and put it on PATH, or take the seed steps out"}
 	case errors.Is(err, curl.ErrNoTools):

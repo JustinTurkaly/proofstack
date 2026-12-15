@@ -1,0 +1,190 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Store plugins",
+  "ticket": "HONEY-214",
+  "spec": "examples/store-plugins/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "The sample plugin passes conformance",
+      "covers": [
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Build the sample plugin and run conformance against it",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/store-plugins && mkdir -p /tmp/store-plugins/bin && go build -o /tmp/store-plugins/bin/envstack-store-jsonfile ./examples/store-plugins/envstack-store-jsonfile && PATH=/tmp/store-plugins/bin:$PATH envstack conformance store jsonfile --url jsonfile:///tmp/store-plugins/data --path customers --json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "path": "$.passed",
+              "op": "equals",
+              "value": true
+            },
+            {
+              "subject": "json",
+              "path": "$.plugin",
+              "op": "equals",
+              "value": "envstack-store-jsonfile"
+            },
+            {
+              "subject": "json",
+              "path": "$.cases[0].id",
+              "op": "equals",
+              "value": "SP-1"
+            },
+            {
+              "subject": "json",
+              "path": "$.cases[3].status",
+              "op": "equals",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "path": "$.cases[6].status",
+              "op": "equals",
+              "value": "passed"
+            }
+          ],
+          "covers": [
+            "REQ-2",
+            "REQ-3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A plugin that answers wrongly is named with its first mismatch",
+      "covers": [
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run conformance against the broken plugin",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "PATH=$PWD/examples/store-plugins/broken:$PATH envstack conformance store broken --url broken://nowhere; echo \"exit=$?\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "failed  SP-1"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "store plugin envstack-store-broken describe"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "unknown field \"color\""
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "skipped SP-7"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "exit=1"
+            }
+          ],
+          "covers": [
+            "REQ-4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A data step reads through the plugin",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Insert Acme through the plugin and read it in a data step",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/store-plugins/data /tmp/store-plugins-read && cp -r examples/store-plugins/fixtures/read /tmp/store-plugins-read && echo '{\"protocol\":1,\"url\":\"jsonfile:///tmp/store-plugins/data\",\"path\":\"customers\",\"record\":{\"name\":\"Acme\",\"plan\":\"pro\"}}' | /tmp/store-plugins/bin/envstack-store-jsonfile insert >&2 && PATH=/tmp/store-plugins/bin:$PATH PROOFSTACK_VAR_docs_url=jsonfile:///tmp/store-plugins/data proofstack run -o /tmp/store-plugins-read.json /tmp/store-plugins-read >&2; jq '{status, steps: [.scenarios[0].steps[] | {id, status, query: .query.text, count: .query.row_count}]}' /tmp/store-plugins-read.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "path": "$.status",
+              "op": "equals",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "path": "$.steps[0].status",
+              "op": "equals",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "path": "$.steps[0].query",
+              "op": "equals",
+              "value": "read through envstack-store-jsonfile at customers"
+            },
+            {
+              "subject": "json",
+              "path": "$.steps[0].count",
+              "op": "equals",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "path": "$.steps[1].status",
+              "op": "equals",
+              "value": "passed"
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2"
+          ]
+        }
+      ]
+    }
+  ]
+}
