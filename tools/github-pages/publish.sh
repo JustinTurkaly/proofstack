@@ -19,6 +19,7 @@
 #   OPEN_PRS    the open PRs' numbers; read from the GitHub API when unset
 #   COMMIT      the commit the pages describe, kept in the PR folder's record
 #   GH_TOKEN    the token for the API and the push
+#   COMMENT_AUTHOR  the login whose comment is updated (default: github-actions[bot])
 #   NOW         the publish time, in UTC (for tests; default: now)
 #
 # A branch this script made carries a .proofstack-pages file and holds one
@@ -51,7 +52,7 @@ check_settings() {
   [ -n "$REPO" ] || die "REPO is not set (owner/name)."
   [[ $KEEP =~ ^[0-9]+$ ]] || die "keep must be a whole number, not \"$KEEP\"."
   [[ $BRANCH =~ ^[A-Za-z0-9._/-]+$ && $BRANCH != *..* ]] || die "branch \"$BRANCH\" isn't a plain branch name."
-  [[ -z $PAGES_PATH || ($PAGES_PATH =~ ^[A-Za-z0-9._/-]+$ && $PAGES_PATH != *..*) ]] ||
+  [[ -z $PAGES_PATH || ($PAGES_PATH =~ ^[A-Za-z0-9._/-]+$ && /$PAGES_PATH != */.*) ]] ||
     die "path \"$PAGES_PATH\" must be a plain folder inside the branch."
 }
 
@@ -84,7 +85,7 @@ open_prs() {
 # prune DIR CURRENT OPEN_FILE: drops PR folders that aren't open (when the
 # list is known) and the oldest beyond KEEP. CURRENT, when set, stays.
 prune_dir() {
-  local dir=$1 current=$2 open=$3 d n removed=()
+  local dir=$1 current=$2 open=$3 d n at removed=()
   shopt -s nullglob
   for d in "$dir"/pr-*/; do
     d=${d%/} n=${d##*/pr-}
@@ -97,7 +98,8 @@ prune_dir() {
     for d in "$dir"/pr-*/; do
       d=${d%/} n=${d##*/pr-}
       [[ $n =~ ^[0-9]+$ ]] || continue
-      list+=("$(jq -r '.published_at // ""' "$d/.proofstack-pr.json" 2>/dev/null || true) $n")
+      at=$(jq -r '.published_at // ""' "$d/.proofstack-pr.json" 2>/dev/null || true)
+      list+=("${at:-0000} $n")
     done
     while read -r _ n; do
       [ -n "$n" ] || continue
@@ -139,12 +141,16 @@ write_index() {
 update() {
   local mode=$1 site=${2-} try work base owned dir open="" msg
   local tmp=$TMP_DIR
-  if open_prs >"$tmp/open"; then open=$tmp/open; else echo "::warning::Couldn't list the open PRs, so only the keep limit removes old folders."; fi
+  local heads
   for try in 1 2 3 4 5; do
+    # read each try, so a PR opened meanwhile isn't taken for closed
+    open=""
+    if open_prs >"$tmp/open"; then open=$tmp/open; else echo "::warning::Couldn't list the open PRs, so only the keep limit removes old folders."; fi
     work=$tmp/work-$try
     git init -q "$work"
     base=""
-    if [ -n "$(git_auth -C "$work" ls-remote --heads "$REMOTE" "refs/heads/$BRANCH")" ]; then
+    heads=$(git_auth -C "$work" ls-remote --heads "$REMOTE" "refs/heads/$BRANCH") || die "Couldn't read $BRANCH from the remote."
+    if [ -n "$heads" ]; then
       git_auth -C "$work" fetch -q --depth=1 "$REMOTE" "refs/heads/$BRANCH"
       base=$(git -C "$work" rev-parse FETCH_HEAD)
       git -C "$work" checkout -q --detach FETCH_HEAD
@@ -183,6 +189,10 @@ update() {
       commit=$(git "${who[@]}" -C "$work" commit-tree "$tree" -p "$base" -m "$msg")
       git_auth -C "$work" push -q "$REMOTE" "$commit:refs/heads/$BRANCH" 2>"$tmp/push.err" && return 0
     fi
+    if ! grep -qE 'stale info|fetch first|non-fast-forward|cannot lock ref|failed to update ref' "$tmp/push.err"; then
+      sed 's/^/  /' "$tmp/push.err" >&2
+      die "Couldn't push to $BRANCH. The job needs contents: write, and the branch must allow pushes from Actions."
+    fi
     echo "Another job changed $BRANCH first; trying again ($try)."
     sed 's/^/  /' "$tmp/push.err" >&2
     sleep "${PUBLISH_PAUSE:-$((try * 2))}"
@@ -190,12 +200,32 @@ update() {
   die "Couldn't push to $BRANCH after 5 tries."
 }
 
+# pages_url: the PR folders' parent address, only when the Pages site serves
+# BRANCH and the folder holding them; fails otherwise.
 pages_url() {
-  if [ -n "${PAGES_URL:-}" ]; then printf '%s' "${PAGES_URL%/}"; return 0; fi
-  local u
-  u=$(gh api "repos/$REPO/pages" --jq '.html_url' 2>/dev/null) || return 1
+  if [ -n "${PAGES_URL:-}" ]; then printf '%s' "${PAGES_URL%/}${PAGES_PATH:+/$PAGES_PATH}"; return 0; fi
+  local u kind src sp rel
+  gh api "repos/$REPO/pages" >"$TMP_DIR/pages.json" 2>/dev/null || return 1
+  u=$(jq -r '.html_url // ""' "$TMP_DIR/pages.json")
+  kind=$(jq -r '.build_type // "legacy"' "$TMP_DIR/pages.json")
+  src=$(jq -r '.source.branch // ""' "$TMP_DIR/pages.json")
+  sp=$(jq -r '.source.path // "/"' "$TMP_DIR/pages.json")
   [[ $u == https://* ]] || return 1
-  printf '%s' "${u%/}"
+  if [ "$kind" != legacy ] || [ "$src" != "$BRANCH" ]; then
+    local what="a workflow's site"
+    [ "$kind" != legacy ] || what=$src
+    echo "::warning::GitHub Pages serves $what ($kind), not the branch $BRANCH." >&2
+    return 1
+  fi
+  sp=${sp#/} sp=${sp%/}
+  if [ -z "$sp" ]; then rel=$PAGES_PATH
+  elif [ "$PAGES_PATH" = "$sp" ]; then rel=""
+  elif [[ $PAGES_PATH == "$sp"/* ]]; then rel=${PAGES_PATH#"$sp"/}
+  else
+    echo "::warning::GitHub Pages serves the /$sp folder of $BRANCH, and the pages are in /${PAGES_PATH}." >&2
+    return 1
+  fi
+  printf '%s' "${u%/}${rel:+/$rel}"
 }
 
 TMP_DIR=$(mktemp -d)
@@ -212,11 +242,11 @@ case $cmd in
     check_settings; need_pr
     update publish "$site"
     if base=$(pages_url); then
-      url="$base${PAGES_PATH:+/$PAGES_PATH}/pr-$PR"
+      url="$base/pr-$PR"
       echo "Published PR #$PR's pages to $url/"
       out "url=$url"
     else
-      echo "::warning::The pages are on $BRANCH, but GitHub Pages isn't serving them yet. In the repo's settings, under Pages, set the source to \"Deploy from a branch\" and pick $BRANCH, or give the url input."
+      echo "::warning::The pages are on $BRANCH, but GitHub Pages isn't serving them yet. In the repo's settings, under Pages, set the source to \"Deploy from a branch\" and pick $BRANCH${PAGES_PATH:+ (folder / or the one holding $PAGES_PATH)}, or give the url input."
       out "url="
     fi ;;
   prune)
@@ -227,13 +257,15 @@ case $cmd in
     file=${2-}
     [ -s "$file" ] || die "comment needs a file with the comment."
     check_settings; need_pr
+    COMMENT_AUTHOR=${COMMENT_AUTHOR:-github-actions[bot]}
     body=$(cat "$file")
     grep -qxF "$MARK" <<<"$body" || body="$MARK"$'\n'"$body"
     id="" page=1
     while :; do
       gh api "repos/$REPO/issues/$PR/comments?per_page=100&page=$page" >"$TMP_DIR/comments.json" ||
         die "Couldn't read the PR's comments."
-      id=$(jq -r --arg m "$MARK" '[.[] | select(.body | contains($m)) | .id] | first // empty' "$TMP_DIR/comments.json")
+      id=$(jq -r --arg m "$MARK" --arg who "$COMMENT_AUTHOR" \
+        '[.[] | select(.user.login == $who and (.body | startswith($m))) | .id] | first // empty' "$TMP_DIR/comments.json")
       [ -z "$id" ] || break
       [ "$(jq length "$TMP_DIR/comments.json")" -lt 100 ] && break
       page=$((page + 1))

@@ -10,7 +10,8 @@ path=$1
 case "$method $path" in
   "GET repos/"*/pages)
     [ -n "${FAKE_PAGES_URL:-}" ] || { echo '{"message":"Not Found"}'; exit 1; }
-    echo "$FAKE_PAGES_URL" ;;
+    jq -n --arg u "$FAKE_PAGES_URL" --arg b "${FAKE_PAGES_BRANCH:-gh-pages}" --arg p "${FAKE_PAGES_SOURCE_PATH:-/}" --arg k "${FAKE_PAGES_KIND:-legacy}" \
+      '{html_url: $u, build_type: $k, source: {branch: $b, path: $p}}' ;;
   "GET repos/"*/pulls\?*)
     [ -z "${FAKE_PULLS_FAIL:-}" ] || { echo '{"message":"Bad credentials"}' >&2; exit 1; }
     tr ' ' '\n' <<<"${FAKE_OPEN_PRS:-}" | grep . || true ;;
