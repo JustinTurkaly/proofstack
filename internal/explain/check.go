@@ -65,7 +65,7 @@ func Words(usage string) []string {
 	f := strings.Fields(usage)
 	var out []string
 	for _, w := range f[1:] {
-		if !regexp.MustCompile(`^[a-z]+$`).MatchString(w) || len(out) == 2 {
+		if !regexp.MustCompile(`^[a-z][a-z-]*$`).MatchString(w) || len(out) == 2 {
 			break
 		}
 		out = append(out, w)

@@ -268,6 +268,9 @@ jobs:
           # envstack doctor checking a new machine (HONEY-242)
           proofstack plan -o out/plan-envstack-doctor.html examples/envstack-doctor/curl
           proofstack run -o out/run-envstack-doctor.json --html out/evidence-envstack-doctor.html --commit "$COMMIT" examples/envstack-doctor/curl || code=$?
+          # envstack's session start hook for Claude Code (HONEY-246)
+          proofstack plan -o out/plan-envstack-hook.html examples/envstack-hook/curl
+          proofstack run -o out/run-envstack-hook.json --html out/evidence-envstack-hook.html --commit "$COMMIT" examples/envstack-hook/curl || code=$?
           # envstack recipes and fetched binaries (HONEY-194)
           proofstack plan -o out/plan-envstack-recipes.html examples/envstack-recipes/curl
           proofstack run -o out/run-envstack-recipes.json --html out/evidence-envstack-recipes.html --commit "$COMMIT" examples/envstack-recipes/curl || code=$?
@@ -360,6 +363,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-envstack-cli.html out/evidence-envstack-cli.html | tee out/published-envstack-cli.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-compose.html out/evidence-envstack-compose.html | tee out/published-envstack-compose.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-doctor.html out/evidence-envstack-doctor.html | tee out/published-envstack-doctor.json
+          proofstack --json publish --site _site --base-url "" out/plan-envstack-hook.html out/evidence-envstack-hook.html | tee out/published-envstack-hook.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-skills.html out/evidence-envstack-skills.html | tee out/published-envstack-skills.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-onboard.html out/evidence-envstack-onboard.html | tee out/published-envstack-onboard.json
           proofstack --json publish --site _site --base-url "" out/plan-envstack-init.html out/evidence-envstack-init.html | tee out/published-envstack-init.json

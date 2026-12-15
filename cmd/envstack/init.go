@@ -23,6 +23,8 @@ type initDoc struct {
 	Stack string   `json:"stack_file"`
 	// Draft is the stack file's text, so a dry run shows it.
 	Draft string `json:"draft"`
+	// Hook is the Claude Code session start hook init added (or found).
+	Hook *hookInstallDoc `json:"hook,omitempty"`
 }
 
 // initCmd runs envstack init [--dir D] [--force] [--dry-run]: draft a stack
@@ -32,6 +34,7 @@ func (a *app) initCmd(args []string) error {
 	dir := flags.String("dir", ".", "the repo to draft a stack file for")
 	force := flags.Bool("force", false, "replace an existing envstack.yaml")
 	dry := flags.Bool("dry-run", false, "show the draft, write nothing")
+	hook := flags.Bool("hook", true, "add the Claude Code session start hook to .claude/settings.json (--hook=false skips it)")
 	pos, err := a.flags(flags, args)
 	if err != nil {
 		return err
@@ -53,6 +56,13 @@ func (a *app) initCmd(args []string) error {
 		return badInput("fix the file it names, then run envstack init again", "%v", err)
 	}
 	doc := &initDoc{Result: res, Dir: *dir, DryRun: *dry, Written: []string{}, Stack: stackPath, Draft: string(res.Stack)}
+	if *hook {
+		// Check the settings file first, so a bad one stops init before
+		// it writes anything.
+		if doc.Hook, err = installHook(*dir, true); err != nil {
+			return err
+		}
+	}
 	if !*dry {
 		if err := os.WriteFile(stackPath, res.Stack, 0o644); err != nil {
 			return err
@@ -60,6 +70,14 @@ func (a *app) initCmd(args []string) error {
 		doc.Written = append(doc.Written, stackPath)
 		if doc.Lint, err = lintFile(stackPath); err != nil {
 			return err
+		}
+	}
+	if *hook && !*dry {
+		if doc.Hook, err = installHook(*dir, false); err != nil {
+			return err
+		}
+		if doc.Hook.Added && !*dry {
+			doc.Written = append(doc.Written, doc.Hook.Settings)
 		}
 	}
 	return a.result(doc, func(w io.Writer) { printInit(w, doc) })
@@ -99,6 +117,10 @@ func printInit(w io.Writer, doc *initDoc) {
 		for _, p := range doc.Lint.Problems {
 			fmt.Fprintf(w, "  %s %s: %s\n", p.Level, p.Path, p.Message)
 		}
+	}
+	if doc.Hook != nil {
+		fmt.Fprintln(w)
+		printHookInstall(w, doc.Hook)
 	}
 	if !doc.DryRun {
 		fmt.Fprintf(w, "\nNext: envstack up --dry-run, then envstack up.\n")

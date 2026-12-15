@@ -268,7 +268,8 @@
               "subject": "json",
               "op": "equals",
               "value": [
-                "envstack.yaml"
+                "envstack.yaml",
+                "settings.json"
               ],
               "path": "$.written"
             },

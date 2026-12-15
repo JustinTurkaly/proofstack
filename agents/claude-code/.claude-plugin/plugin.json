@@ -1,7 +1,7 @@
 {
   "name": "proofstack",
-  "version": "0.3.0",
-  "description": "Scope, plan, verify, features and review skills that drive the proofstack loop (requirements, a test plan to review, then a run and its evidence), stack-onboard, stack-up, stack-debug and stack-data skills that set a repo up for Envstack, start its environment, prove it healthy and seed it, and an explain skill that lists everything both tools can do.",
+  "version": "0.4.0",
+  "description": "Scope, plan, verify, features and review skills that drive the proofstack loop (requirements, a test plan to review, then a run and its evidence), stack-onboard, stack-up, stack-debug and stack-data skills that set a repo up for Envstack, start its environment, prove it healthy and seed it, an explain skill that lists everything both tools can do, and a SessionStart hook that gets the stack ready when a session opens.",
   "author": { "name": "Justin Turkaly" },
   "repository": "https://github.com/JustinTurkaly/proofstack",
   "keywords": ["testing", "requirements", "ears", "hurl", "evidence", "envstack", "test-environment"]

@@ -44,7 +44,13 @@ func TestExplainListsEveryCommand(t *testing.T) {
 		}
 	}
 	for _, tl := range mcpTools {
-		if !listed[strings.Join(tl.Command, " ")] {
+		var words []string
+		for _, w := range tl.Command {
+			if !strings.HasPrefix(w, "-") {
+				words = append(words, w)
+			}
+		}
+		if !listed[strings.Join(words, " ")] {
 			t.Errorf("MCP tool %s (envstack %s) is not in explain's list", tl.Name, strings.Join(tl.Command, " "))
 		}
 	}

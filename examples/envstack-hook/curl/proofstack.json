@@ -1,0 +1,5 @@
+{
+  "title": "Envstack session start hook",
+  "ticket": "HONEY-246",
+  "spec": "examples/envstack-hook/spec.md"
+}

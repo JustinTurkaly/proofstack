@@ -14,7 +14,9 @@ import (
 var capabilities = []explain.Area{
 	{Area: "Set up", About: "get a repo and a machine ready for Envstack", Capabilities: []explain.Capability{
 		{Command: "doctor", Usage: "envstack doctor [--file F]", About: "check this machine can run the stack and its plans: Go, Docker and Compose, git, Hurl, curl, jq, Node, Proofstack, env vars and fixed ports"},
-		{Command: "init", Usage: "envstack init [--dir D] [--dry-run]", About: "draft envstack.yaml from the repo's compose file, cmd/ folders, config and .env files, listing every guess"},
+		{Command: "init", Usage: "envstack init [--dir D] [--dry-run] [--hook=false]", About: "draft envstack.yaml from the repo's compose file, cmd/ folders, config and .env files, listing every guess, and add the Claude Code session start hook"},
+		{Command: "hook session-start", Usage: "envstack hook session-start [--file F] [--wait 2m]", About: "the Claude Code session start hook: run the setup check, keep or start the stack and print a short ready summary; ENVSTACK_SESSION_START=off or doctor turns it off or limits it to the check"},
+		{Command: "hook install", Usage: "envstack hook install [--dir D] [--dry-run]", About: "add the session start hook to the repo's .claude/settings.json, keeping the rest of the file"},
 		{Command: "lint", Usage: "envstack lint [--file F] [--strict]", About: "check the stack file: schema errors, unknown references, missing ready checks, secrets in values, each with a fix"},
 		{Command: "compose", Usage: "envstack compose show|write|eject", About: "for a stack file with no compose file, print or write compose.envstack.yaml from its presets, or hand it to the repo"},
 		{Command: "tools", Usage: "envstack tools", About: "fetch the stack file's pinned tools, such as Hurl, and list them"},
@@ -74,7 +76,13 @@ func (a *app) explain(args []string) error {
 	}
 	tools := map[string]string{}
 	for _, t := range mcpTools {
-		tools[strings.Join(t.Command, " ")] = t.Name
+		var words []string
+		for _, w := range t.Command {
+			if !strings.HasPrefix(w, "-") {
+				words = append(words, w)
+			}
+		}
+		tools[strings.Join(words, " ")] = t.Name
 	}
 	topic := strings.Join(pos, " ")
 	areas := explain.Filter(explain.WithTools(capabilities, tools), topic)

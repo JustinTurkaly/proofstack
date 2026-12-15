@@ -275,7 +275,7 @@
             {
               "subject": "stdout",
               "op": "contains",
-              "value": "{\"written\":[\"envstack.yaml\"],\"errors\":0}"
+              "value": "{\"written\":[\"envstack.yaml\",\"settings.json\"],\"errors\":0}"
             },
             {
               "subject": "stdout",

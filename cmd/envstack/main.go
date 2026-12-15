@@ -126,6 +126,8 @@ func (a *app) dispatch(args []string) error {
 		return a.conformance(args)
 	case "doctor":
 		return a.doctor(args)
+	case "hook":
+		return a.hook(args)
 	case "init":
 		return a.initCmd(args)
 	case "lint":
@@ -231,11 +233,20 @@ Works now:
   envstack exec -- CMD               run CMD with the outputs as PROOFSTACK_VAR_* and the
                                      pinned tools first on PATH; exits with CMD's code
   envstack tools                     fetch the stack file's pinned tools and list them
-  envstack init [--dir D] [--force] [--dry-run]
+  envstack init [--dir D] [--force] [--dry-run] [--hook=false]
                                      draft envstack.yaml from the repo's compose file,
                                      healthchecks, cmd/ folders, config and .env files (and a
                                      compose file when there is none); lists every guess and
-                                     what it couldn't settle; never overwrites without --force
+                                     what it couldn't settle; never overwrites without --force;
+                                     adds the session start hook to .claude/settings.json
+  envstack hook session-start [--wait 2m] [--driver auto]
+                                     get a coding session's stack ready: the doctor's checks,
+                                     the instance kept when healthy or else started, and a
+                                     short summary; always exits 0; ENVSTACK_SESSION_START=off
+                                     turns it off, =doctor runs the checks only
+  envstack hook install [--dir D] [--dry-run]
+                                     add that hook to the repo's .claude/settings.json,
+                                     keeping the rest of the file
   envstack lint [--file F] [--strict]
                                      check the stack file: schema errors, unknown references,
                                      missing ready checks, dependencies with no healthcheck,
