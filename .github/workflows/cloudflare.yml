@@ -242,7 +242,7 @@ jobs:
           # (HONEY-215), Pages project setup (HONEY-183), Linear links
           # (HONEY-185), shared setup blocks (HONEY-184); one publish each,
           # for the ticket's own pages
-          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes mutation-testing evidence-styles; do
+          for d in lint-helpers curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes mutation-testing evidence-styles github-pages; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
             proofstack --json publish --site _site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" | tee "out/published-$d.json"

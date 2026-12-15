@@ -249,13 +249,14 @@ jobs:
           if grep -q not-a-real-token-221 out/run-cli-steps.json out/evidence-cli-steps.html; then echo 'secret leaked'; exit 1; fi
           proofstack plan -o out/plan-cli-steps.html "$d/curl"
 
-      - name: Small fixes tested by Proofstack (HONEY-230, HONEY-215, HONEY-183, HONEY-185, HONEY-184, HONEY-225, HONEY-226, HONEY-238, HONEY-239, HONEY-245)
+      - name: Small fixes tested by Proofstack (HONEY-230, HONEY-215, HONEY-183, HONEY-185, HONEY-184, HONEY-225, HONEY-226, HONEY-238, HONEY-239, HONEY-240, HONEY-243, HONEY-245)
         run: |
           # cookies in curl, Hurl failure messages, Pages project setup and
           # Linear links (both against stand-in APIs), shared setup blocks and the
           # feature map, the proven-only review, the token tracker, lock modes,
-          # mutation testing and evidence page styles
-          for d in curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes mutation-testing evidence-styles; do
+          # mutation testing, evidence page styles and each PR on GitHub Pages
+          # (against a local git remote)
+          for d in curl-cookies hurl-failures pages-project linear-links setup-blocks feature-map proven-review token-tracker lock-modes mutation-testing evidence-styles github-pages; do
             proofstack spec read --strict "examples/$d/spec.md"
             proofstack validate "examples/$d/ir/plan.json"
             proofstack lint "examples/$d/ir/plan.json"
@@ -1177,6 +1178,107 @@ jobs:
           name: evidence-order-form
           path: out/
           retention-days: 30
+
+  github-pages:
+    name: GitHub Pages publish, end to end
+    # Runs the real actions/github-pages step against a local git remote
+    # (HONEY-243): it builds the exact Pages branch and PR comment a repo
+    # would get, without turning on Pages or pushing anywhere.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Build a PR's site
+        run: |
+          go build -o /tmp/bin/proofstack ./cmd/proofstack
+          export PATH=/tmp/bin:$PATH
+          git init -q --bare /tmp/pages-remote.git
+          mkdir -p out
+          d=examples/pages-project
+          proofstack plan -o out/plan.html "$d/curl"
+          proofstack run -o out/run.json --html out/evidence.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack --json publish --site _pr_site --base-url "" out/plan.html out/evidence.html > out/published.json
+
+      - name: Leave it off
+        id: off
+        uses: ./actions/github-pages
+        with:
+          enabled: ''
+          site: _pr_site
+          pr: '41'
+          closed: 'false'
+          remote: /tmp/pages-remote.git
+          url: https://acme.github.io/shop
+          comment-pairs: out/published.json:out/run.json
+          post-comment: 'false'
+
+      - name: Check that off pushed nothing
+        run: |
+          test "${{ steps.off.outputs.enabled }}" = off
+          test -z "$(git --git-dir=/tmp/pages-remote.git for-each-ref)"
+
+      - name: Publish PR 41
+        id: pub
+        uses: ./actions/github-pages
+        env:
+          OPEN_PRS: '41'
+        with:
+          enabled: 'on'
+          site: _pr_site
+          pr: '41'
+          closed: 'false'
+          remote: /tmp/pages-remote.git
+          url: https://acme.github.io/shop
+          comment-pairs: out/published.json:out/run.json
+          comment-names: honey-183-pages Pages project
+          post-comment: 'false'
+
+      - name: Check the branch and the comment
+        env:
+          OFF: ${{ steps.off.outputs.enabled }}
+          URL: ${{ steps.pub.outputs.url }}
+          COMMENT: ${{ steps.pub.outputs.comment-file }}
+        run: |
+          set -x
+          test "$OFF" = off
+          test "$URL" = https://acme.github.io/shop/pr-41
+          r=/tmp/pages-remote.git
+          git --git-dir=$r show gh-pages:pr-41/HONEY-183/evidence.html | grep -q 'Pages project setup'
+          git --git-dir=$r show gh-pages:pr-41/HONEY-183/plan.html > /dev/null
+          git --git-dir=$r show gh-pages:.nojekyll > /dev/null
+          git --git-dir=$r show gh-pages:index.html | grep -q 'href="pr-41/"'
+          head -1 "$COMMENT" | grep -qx '<!-- proofstack-github-pages -->'
+          ! grep -qxF '<!-- proofstack-pages -->' "$COMMENT"
+          # every link in the comment opens a file that is on the branch
+          links=$(grep -oE 'https://acme\.github\.io/shop/pr-41/[^)" ]+' "$COMMENT" | sort -u)
+          grep -q '/HONEY-183/evidence-' <<<"$links"
+          for l in $links; do
+            f=${l#https://acme.github.io/shop/}
+            case $f in */) f=${f}index.html ;; esac
+            git --git-dir=$r cat-file -e "gh-pages:$f"
+          done
+          grep -qF '[All of this PR'"'"'s pages](https://acme.github.io/shop/pr-41/)' "$COMMENT"
+          cat "$COMMENT"
+
+      - name: Close PR 41
+        uses: ./actions/github-pages
+        env:
+          OPEN_PRS: ''
+        with:
+          enabled: 'on'
+          pr: '41'
+          closed: 'true'
+          remote: /tmp/pages-remote.git
+          url: https://acme.github.io/shop
+
+      - name: Check the folder is gone
+        run: |
+          r=/tmp/pages-remote.git
+          ! git --git-dir=$r ls-tree --name-only gh-pages | grep -qx pr-41
+          ! git --git-dir=$r show gh-pages:index.html | grep -q 'pr-41/'
 
   vuln:
     name: Vulnerability scan

@@ -1,0 +1,95 @@
+# Publishes each pull request's plan and evidence pages to this repo's GitHub
+# Pages site, at pr-N/, and links them in a PR comment (HONEY-243). With
+# private Pages (GitHub Enterprise Cloud), only people who can read the repo
+# can open them. A closed or merged PR's folder is removed.
+#
+# Off until the Actions variable PROOFSTACK_GITHUB_PAGES is "on". Set it on
+# the organization to turn this on for every repo that has the workflow, and
+# set it to "off" on a repo to leave that repo out. While it's off the job is
+# skipped, so it uses no Actions minutes.
+#
+# Before turning it on: in the repo's settings, under Pages, set the source to
+# "Deploy from a branch" with the branch gh-pages (the first run creates the
+# branch if it's missing; until Pages serves it, the run warns and posts no
+# comment). For private Pages, an org owner first allows it (Organization
+# settings > Pages), then the repo's Pages visibility is set to Private.
+# docs/publishing.md has the full steps.
+#
+# As written, it runs two of this repo's example plans, which use stand-ins
+# and hold no secrets. In your own repo, replace "Run the plans" with yours,
+# each followed by `proofstack --json publish --site _pr_site --base-url ""`.
+name: Publish to GitHub Pages
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+
+permissions:
+  contents: write # to push the Pages branch
+  pages: read # for the site's address
+  pull-requests: write # for the comment
+
+concurrency:
+  # Per PR: a new push replaces that PR's run still going. Two PRs publishing
+  # at once is fine; the publish retries when the other pushed first.
+  group: github-pages-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
+
+jobs:
+  publish:
+    name: Publish this PR's pages
+    if: >-
+      contains(fromJSON('["on","ON","On","true","yes","1"]'), vars.PROOFSTACK_GITHUB_PAGES) &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]' &&
+      (github.event.action == 'closed' || !github.event.pull_request.draft)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # A closed PR's test merge may be gone; its base branch is enough
+          # to remove the folder.
+          ref: ${{ github.event.action == 'closed' && github.event.pull_request.base.ref || '' }}
+
+      - uses: actions/setup-go@v6
+        if: github.event.action != 'closed'
+        with:
+          go-version: stable
+
+      - name: Build the CLI
+        if: github.event.action != 'closed'
+        run: |
+          mkdir -p /tmp/bin
+          go build -o /tmp/bin/proofstack ./cmd/proofstack
+          echo /tmp/bin >> "$GITHUB_PATH"
+
+      - name: Run the plans
+        id: plans
+        if: github.event.action != 'closed'
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p out
+          code=0 pairs=()
+          for d in github-pages pages-project; do
+            proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
+            proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
+            proofstack --json publish --site _pr_site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" > "out/published-$d.json"
+            pairs+=("out/published-$d.json:out/run-$d.json")
+          done
+          echo "pairs=${pairs[*]}" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to GitHub Pages
+        uses: ./actions/github-pages
+        with:
+          enabled: ${{ vars.PROOFSTACK_GITHUB_PAGES }}
+          site: _pr_site
+          comment-pairs: ${{ steps.plans.outputs.pairs }}
+
+      - name: Fail if a plan failed
+        if: github.event.action != 'closed' && steps.plans.outputs.code != '0'
+        run: |
+          echo "A plan exited with code ${{ steps.plans.outputs.code }}; its evidence page is published."
+          exit 1

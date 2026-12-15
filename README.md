@@ -125,7 +125,7 @@ At a terminal both tools print in color, with a spinner while they wait. Piped o
 - [docs/cli.md](docs/cli.md): every command, the plan and evidence pages, writing `.hurl` files, conformance
 - [docs/design.md](docs/design.md): the design and the models
 - [docs/plugins.md](docs/plugins.md): adding a test format
-- [docs/publishing.md](docs/publishing.md): sharing the pages on GitHub Pages or Cloudflare Pages
+- [docs/publishing.md](docs/publishing.md): sharing the pages on GitHub Pages (each PR, privately, on Enterprise Cloud) or Cloudflare Pages
 - [docs/releasing.md](docs/releasing.md): cutting a release
 - [docs/replay/design.md](docs/replay/design.md): execution replay, stepping through the Go code a plan step ran (one service now, the chain through Pulsar later)
 - [docs/envstack/design.md](docs/envstack/design.md): Envstack's design and milestones

@@ -69,6 +69,70 @@ public unless your GitHub plan offers private Pages.
    cache that goes unused for 7 days; if your runs are further apart, keep the
    folder on a branch or in a bucket instead.
 
+### Each PR on private GitHub Pages
+
+`.github/workflows/github-pages.yml` publishes each pull request's plan and
+evidence pages to the repo's own GitHub Pages site, in a folder of their own
+(`pr-N/`), and posts the links as one PR comment that each push updates. When
+the PR is closed or merged, its folder is removed. With private Pages, only
+people who can read the repo can open the pages, with no sharing step.
+The work is done by the `actions/github-pages` step, which any workflow can
+use after its own runs.
+
+**One switch.** It is off until the Actions variable `PROOFSTACK_GITHUB_PAGES`
+is `on` (`true`, `yes` and `1` work too). While it's off the job is skipped and
+costs nothing.
+
+- **One repo:** set the variable on the repo (Settings > Secrets and variables >
+  Actions > Variables).
+- **Every repo by default:** set it to `on` on the organization (Organization
+  settings > Secrets and variables > Actions > Variables). Every repo with the
+  workflow publishes.
+- **Leave one repo out:** set the variable to `off` on that repo. A repo's
+  variable wins over the organization's.
+
+Each repo still needs the workflow file. To have it everywhere without adding
+it repo by repo, put it in your repo template, or on GitHub Enterprise Cloud
+add it as a required workflow with an organization ruleset (Organization
+settings > Rules > Rulesets).
+
+**Setting up private Pages.** Private visibility needs GitHub Enterprise Cloud.
+On any other plan the Pages site is public, so publish only what anyone may
+see.
+
+1. An organization owner allows private Pages: Organization settings > Pages,
+   then allow members to publish private sites.
+2. In the repo's settings, under Pages, set the source to "Deploy from a
+   branch" with the branch `gh-pages` and the folder `/ (root)`, and set the
+   visibility to Private. If the branch doesn't exist yet, open a PR with the
+   switch on first: the run creates the branch and warns that Pages isn't
+   serving it yet, with no comment. Then pick the branch and push again.
+3. Set `PROOFSTACK_GITHUB_PAGES` to `on`, as above.
+4. In your copy of the workflow, replace "Run the plans" with your runs, each
+   followed by `proofstack --json publish --site _pr_site --base-url ""`, and
+   pass the published and run files as `comment-pairs`.
+
+**What it does with the branch.** A `gh-pages` branch the step made holds one
+commit, replaced on each publish, so old pages don't pile up in the repo's
+history. A branch that already had a site (docs, say) is never rewritten: the
+step adds ordinary commits that change only the PR folders, and with the
+`path` input the folders go in a subfolder, such as `proofstack/`, so they
+stay out of the docs' way. Folders of closed PRs are removed on each publish,
+and `keep` (default 20) caps how many PR folders stay, removing the oldest
+first. Two PRs publishing at once is fine: a push that loses the race starts
+again from the new branch.
+
+**Permissions and cost.** The job needs `contents: write` to push the branch,
+`pages: read` for the site's address and `pull-requests: write` for the
+comment. It runs on a Linux runner and takes about a minute plus your plans'
+run time; Actions minutes on a private repo count against your plan. PRs from
+forks and Dependabot are skipped, because their token can't push.
+
+The CI job "GitHub Pages publish, end to end" runs the real step against a
+local git remote, building the exact branch and comment a repo would get.
+Who can open a private site is enforced by GitHub, so it isn't something
+these tests can check.
+
 ### Cloudflare Pages
 
 `.github/workflows/cloudflare.yml` builds the same site and deploys it to
