@@ -124,7 +124,11 @@ jobs:
       # The commit the pages describe: a PR's head, not its test merge.
       COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
+      # The token can push here, so checkout doesn't keep it in .git/config;
+      # the GitHub Pages step brings its own.
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v6
         with:
           go-version: stable
@@ -646,7 +650,7 @@ jobs:
     if: >-
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      vars.PROOFSTACK_PR_PAGES != 'cloudflare' && vars.PROOFSTACK_PR_PAGES != 'off'
+      github.actor != 'dependabot[bot]' && vars.PROOFSTACK_PR_PAGES != 'off'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
