@@ -40,7 +40,7 @@ jobs:
       PROOFSTACK_TEST_POSTGRES: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
       PROOFSTACK_CONFORMANCE_DB: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -121,7 +121,7 @@ jobs:
       PROOFSTACK_TEST_POSTGRES: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
       PROOFSTACK_CONFORMANCE_DB: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -902,7 +902,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -1187,7 +1187,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -1285,7 +1285,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -1301,7 +1301,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: actions/setup-go@v7

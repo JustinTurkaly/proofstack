@@ -48,7 +48,7 @@ jobs:
       PROOFSTACK_TEST_POSTGRES: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
       PROOFSTACK_CONFORMANCE_DB: postgres://postgres:not-a-real-password-180@localhost:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-go@v7

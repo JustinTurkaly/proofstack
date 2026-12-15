@@ -126,7 +126,7 @@ jobs:
     steps:
       # The token can push here, so checkout doesn't keep it in .git/config;
       # the GitHub Pages step brings its own.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-go@v7
@@ -658,7 +658,7 @@ jobs:
       pull-requests: read # to keep the folders of PRs still open
     steps:
       # The base branch: a closed PR's own branch may be gone.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.ref }}
       - uses: ./actions/github-pages
