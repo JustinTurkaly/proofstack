@@ -19,7 +19,12 @@ const (
 	KindNative = "native"
 	KindSQL    = "sql"
 	KindSeed   = "seed"
+	KindData   = "data"
 )
+
+// Own says whether Proofstack runs a step of this kind itself, between the
+// back end's segments: sql, seed and data steps.
+func Own(kind string) bool { return kind == KindSQL || kind == KindSeed || kind == KindData }
 
 // Plan is a test plan: scenarios made of typed steps.
 type Plan struct {
@@ -130,7 +135,7 @@ type Source struct {
 }
 
 // Step is one action and what it should produce. Kind says which of
-// Request, UI, CLI, Wait, Native, SQL or Seed is set.
+// Request, UI, CLI, Wait, Native, SQL, Seed or Data is set.
 type Step struct {
 	ID     string   `json:"id"`
 	Kind   string   `json:"kind"`
@@ -145,6 +150,7 @@ type Step struct {
 	Native   *Native   `json:"native,omitempty"`
 	SQL      *SQL      `json:"sql,omitempty"`
 	Seed     *Seed     `json:"seed,omitempty"`
+	Data     *Data     `json:"data,omitempty"`
 	Expect   []Expect  `json:"expect,omitempty"`
 	Capture  []Capture `json:"capture,omitempty"`
 	Retry    *Retry    `json:"retry,omitempty"`
@@ -241,6 +247,51 @@ type Seed struct {
 	Set     []Pair `json:"set,omitempty"`
 	As      string `json:"as,omitempty"`
 	Dataset string `json:"dataset,omitempty"`
+}
+
+// Data stores a data step reads.
+const (
+	StoreRedis     = "redis"
+	StoreAerospike = "aerospike"
+	StorePulsar    = "pulsar"
+	StoreWireMock  = "wiremock"
+)
+
+// RedisReads are the Redis commands a data step may send, with how many
+// words each takes, the command's name included.
+var RedisReads = map[string]int{"GET": 2, "HGET": 3, "HGETALL": 2, "SMEMBERS": 2, "LRANGE": 4, "ZRANGE": 4, "SCAN": 2}
+
+// Stores lists the stores a data step reads, in the order docs name them.
+var Stores = []string{StoreRedis, StoreAerospike, StorePulsar, StoreWireMock}
+
+// Data reads a store other than Postgres after a test, in the store's own
+// words, and checks the records it finds as a sql step checks rows: with
+// row_count, row and column. Connection names a var or environment
+// variable that holds the store's address (redis://, aerospike://, the
+// Pulsar broker's http:// admin address, WireMock's http:// address); the
+// address itself is never written in a plan. Only reads are sent.
+//
+//   - redis: Command is one read: GET, HGET, HGETALL, SMEMBERS, LRANGE,
+//     ZRANGE, or SCAN with a key pattern, which reads every matching key.
+//   - aerospike: Namespace and Set, and Key to look one record up; with no
+//     Key the set is scanned.
+//   - pulsar: Topic, read from its earliest message.
+//   - wiremock: the requests WireMock received, matched by Method and Path.
+//
+// Where keeps only the records whose field equals the value; a field may
+// be a dotted path into a JSON value (body.campaign.id). Values may use
+// {{vars}} in Command, Key, Topic, Path and Where.
+type Data struct {
+	Store      string   `json:"store"`
+	Connection string   `json:"connection"`
+	Command    []string `json:"command,omitempty"`
+	Namespace  string   `json:"namespace,omitempty"`
+	Set        string   `json:"set,omitempty"`
+	Key        string   `json:"key,omitempty"`
+	Topic      string   `json:"topic,omitempty"`
+	Method     string   `json:"method,omitempty"`
+	Path       string   `json:"path,omitempty"`
+	Where      []Pair   `json:"where,omitempty"`
 }
 
 // SeedName is what Seed.As may hold, so the vars it names are usable.

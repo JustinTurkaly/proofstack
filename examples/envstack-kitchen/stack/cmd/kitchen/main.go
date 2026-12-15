@@ -20,7 +20,7 @@ import (
 	aero "github.com/aerospike/aerospike-client-go/v8"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/JustinTurkaly/proofstack/envstack/resp"
+	"github.com/JustinTurkaly/proofstack/internal/resp"
 )
 
 func main() {

@@ -43,7 +43,7 @@ var ErrNoConnection = errors.New("no connection string")
 func Lookup(name string, vars map[string]string) (string, error) {
 	if !plan.ConnectionName.MatchString(name) {
 		// It may be a connection string pasted in by hand: never echo it.
-		return "", errors.New("sql.connection must name a var (letters, digits and _), not hold a connection string; put the string in that var")
+		return "", errors.New("the connection must name a var (letters, digits and _), not hold a connection string; put the string in that var")
 	}
 	if v := vars[name]; v != "" {
 		return v, nil
@@ -167,22 +167,7 @@ func Step(ctx context.Context, st plan.Step, vars map[string]string, mask *run.M
 		if err != nil {
 			out.Status, out.Error = run.Errored, mask.Text(err.Error())
 		} else {
-			hideSecretColumns(rows, mask)
-			record(out.Query, rows, mask)
-			out.Status = run.Passed
-			for _, e := range st.Expect {
-				res := Expect(e, rows, mask)
-				if res.Status != run.Passed {
-					out.Status = run.Failed
-				}
-				out.Expects = append(out.Expects, res)
-			}
-			if out.Status == run.Passed {
-				out.Captures, captured, err = Capture(st.Capture, rows, mask)
-				if err != nil {
-					out.Status, out.Error = run.Failed, mask.Text(err.Error())
-				}
-			}
+			captured = judge(&out, st, rows, mask)
 		}
 		if out.Status == run.Passed || try == tries || ctx.Err() != nil {
 			break
@@ -193,6 +178,29 @@ func Step(ctx context.Context, st plan.Step, vars map[string]string, mask *run.M
 		}
 	}
 	return out, captured
+}
+
+// judge records the rows in the step's query and runs its expects and,
+// when they pass, its captures.
+func judge(out *run.Step, st plan.Step, rows *Rows, mask *run.Masker) (captured map[string]string) {
+	hideSecretColumns(rows, mask)
+	record(out.Query, rows, mask)
+	out.Status = run.Passed
+	for _, e := range st.Expect {
+		res := Expect(e, rows, mask)
+		if res.Status != run.Passed {
+			out.Status = run.Failed
+		}
+		out.Expects = append(out.Expects, res)
+	}
+	if out.Status == run.Passed {
+		var err error
+		out.Captures, captured, err = Capture(st.Capture, rows, mask)
+		if err != nil {
+			out.Status, out.Error = run.Failed, mask.Text(err.Error())
+		}
+	}
+	return captured
 }
 
 var rePassword = regexp.MustCompile(`(?i)\bpassword\s*=\s*('(?:[^'\\]|\\.)*'|[^\s&]+)`)

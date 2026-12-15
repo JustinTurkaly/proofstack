@@ -177,7 +177,8 @@
             "wait",
             "native",
             "sql",
-            "seed"
+            "seed",
+            "data"
           ]
         },
         "name": {
@@ -214,6 +215,9 @@
         },
         "seed": {
           "$ref": "#/$defs/seed"
+        },
+        "data": {
+          "$ref": "#/$defs/data"
         },
         "expect": {
           "type": "array",
@@ -357,6 +361,23 @@
           "then": {
             "required": [
               "seed"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "data"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "data"
             ]
           }
         }
@@ -596,6 +617,71 @@
         }
       },
       "additionalProperties": false
+    },
+    "data": {
+      "type": "object",
+      "description": "A read of a store other than Postgres after a test, in the store's own words. The records it finds are checked as a sql step's rows are, with row_count, row and column. Only reads are sent.",
+      "properties": {
+        "store": {
+          "type": "string",
+          "enum": [
+            "redis",
+            "aerospike",
+            "pulsar",
+            "wiremock"
+          ]
+        },
+        "connection": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "The name of a var or environment variable that holds the store's address: redis://, aerospike://, the Pulsar broker's http:// admin address or WireMock's http:// address. The address itself never goes in a plan."
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Redis: one read, such as [\"HGETALL\", \"order:{{id}}\"]: GET, HGET, HGETALL, SMEMBERS, LRANGE, ZRANGE, or SCAN with a key pattern."
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Aerospike: the namespace."
+        },
+        "set": {
+          "type": "string",
+          "description": "Aerospike: the set."
+        },
+        "key": {
+          "type": "string",
+          "description": "Aerospike: the key of one record to look up; a whole number is an integer key. Without it the set is scanned."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Pulsar: the topic, read from its earliest message: orders, or tenant/namespace/topic."
+        },
+        "method": {
+          "type": "string",
+          "description": "WireMock: the method of the requests to find."
+        },
+        "path": {
+          "type": "string",
+          "description": "WireMock: the URL path of the requests to find."
+        },
+        "where": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pair"
+          },
+          "description": "Keep only the records whose field equals the value. A field may be a dotted path into a JSON value."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "store",
+        "connection"
+      ]
     },
     "expect": {
       "type": "object",

@@ -30,7 +30,7 @@ func Has(p *plan.Plan) bool {
 }
 
 // own says whether Proofstack runs a step itself, between the back end's.
-func own(st plan.Step) bool { return st.Kind == plan.KindSQL || st.Kind == plan.KindSeed }
+func own(st plan.Step) bool { return plan.Own(st.Kind) }
 
 // Connections lists the var names a plan's sql steps connect with.
 func Connections(p *plan.Plan) []string {
@@ -64,7 +64,8 @@ type Folder struct {
 	Run    Segment
 	Vars   []plan.RunVar
 	Commit string
-	Query  Querier // nil means Postgres
+	Query  Querier    // nil means Postgres
+	Read   DataReader // nil means Read: the real stores
 	// Envstack is the envstack binary seed steps run; empty means look
 	// it up on PATH.
 	Envstack string
@@ -118,6 +119,18 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 	for _, v := range f.Plan.Vars {
 		if !conns[v.Name] {
 			subVars = append(subVars, v)
+		}
+	}
+	// A data step's address can be one the steps around it use too, such
+	// as WireMock's, so it stays declared, but any password in it is
+	// masked from the start.
+	for _, sc := range f.Plan.Scenarios {
+		for _, st := range sc.Steps {
+			if st.Data != nil {
+				if v := vars[st.Data.Connection]; v != "" {
+					mask.Add(Secrets(v)...)
+				}
+			}
 		}
 	}
 	for c := range conns {
@@ -232,9 +245,12 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 				}
 				var res run.Step
 				var caps map[string]string
-				if st.Kind == plan.KindSeed {
+				switch st.Kind {
+				case plan.KindSeed:
 					res, caps = Seed(ctx, f.Envstack, st, all, mask)
-				} else {
+				case plan.KindData:
+					res, caps = DataStep(ctx, st, all, mask, f.Read)
+				default:
 					res, caps = Step(ctx, st, all, mask, f.Query)
 				}
 				out.Steps = append(out.Steps, res)
@@ -337,7 +353,7 @@ func rebase(s *run.Scenario, rel string) {
 // kind and its expect and capture subjects. Checks on a sql step are run
 // by Proofstack, so they take every op the back end claims.
 func WithSQL(c plan.Caps) plan.Caps {
-	c.Kinds = append(append([]string{}, c.Kinds...), plan.KindSQL, plan.KindSeed)
+	c.Kinds = append(append([]string{}, c.Kinds...), plan.KindSQL, plan.KindSeed, plan.KindData)
 	c.Subjects = append(append([]string{}, c.Subjects...), Subjects...)
 	c.Captures = append(append([]string{}, c.Captures...), Subjects...)
 	return c

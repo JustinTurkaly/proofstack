@@ -25,6 +25,12 @@
         "row_total": "2",
         "names": "[\"Kit\",\"Kip\"]"
       }
+    },
+    "KS-18.2": {
+      "status": "passed",
+      "captures": {
+        "seen_url": "/pass/json"
+      }
     }
   },
   "fail": {
@@ -414,6 +420,17 @@
     },
     "KS-16.2": {
       "status": "failed"
+    },
+    "KS-18.2": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "failed"
+        },
+        {
+          "status": "failed"
+        }
+      ]
     }
   }
 }

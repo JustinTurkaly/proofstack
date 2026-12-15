@@ -1,0 +1,147 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Reads of what isn't there",
+  "ticket": "HONEY-209",
+  "requires": {
+    "stack": "kitchen",
+    "under_test": [
+      "writer"
+    ]
+  },
+  "vars": [
+    {
+      "name": "cache_url"
+    },
+    {
+      "name": "kv_url"
+    },
+    {
+      "name": "bus_admin"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "M-1",
+      "title": "A Redis key that isn't there",
+      "steps": [
+        {
+          "id": "M-1.1",
+          "kind": "data",
+          "name": "Read a key no one wrote",
+          "data": {
+            "store": "redis",
+            "connection": "cache_url",
+            "command": [
+              "GET",
+              "order:none"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M-2",
+      "title": "An Aerospike record that isn't there",
+      "steps": [
+        {
+          "id": "M-2.1",
+          "kind": "data",
+          "name": "Look up a key no one wrote",
+          "data": {
+            "store": "aerospike",
+            "connection": "kv_url",
+            "namespace": "test",
+            "set": "orders",
+            "key": "999999"
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M-3",
+      "title": "An Aerospike set that isn't there",
+      "steps": [
+        {
+          "id": "M-3.1",
+          "kind": "data",
+          "name": "Scan a set no one wrote",
+          "data": {
+            "store": "aerospike",
+            "connection": "kv_url",
+            "namespace": "test",
+            "set": "nosuchset"
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M-4",
+      "title": "An Aerospike namespace that isn't there",
+      "steps": [
+        {
+          "id": "M-4.1",
+          "kind": "data",
+          "name": "Look up in a namespace the server lacks",
+          "data": {
+            "store": "aerospike",
+            "connection": "kv_url",
+            "namespace": "nope",
+            "set": "orders",
+            "key": "1"
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M-5",
+      "title": "A Pulsar topic that isn't there",
+      "steps": [
+        {
+          "id": "M-5.1",
+          "kind": "data",
+          "name": "Read a topic no one made",
+          "data": {
+            "store": "pulsar",
+            "connection": "bus_admin",
+            "topic": "no-such-topic"
+          },
+          "expect": [
+            {
+              "subject": "row_count",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

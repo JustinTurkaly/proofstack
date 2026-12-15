@@ -40,7 +40,7 @@ func reviewPlan(dir string) (*hurl.Plan, error) {
 	// Hurl reader skips, so a scenario with one is drawn from the Plan IR.
 	for _, sc := range ir.Scenarios {
 		for _, st := range sc.Steps {
-			if st.Kind == plan.KindSQL || st.Kind == plan.KindSeed {
+			if plan.Own(st.Kind) {
 				notHurl[sc.ID] = true
 			}
 		}
@@ -224,6 +224,9 @@ func irStep(st plan.Step, n int) hurl.Step {
 		for i, p := range st.SQL.Params {
 			hs.Details = append(hs.Details, [2]string{fmt.Sprintf("$%d", i+1), string(p)})
 		}
+	case st.Data != nil:
+		hs.Action = fmt.Sprintf("Read %s (%s, read-only)", st.Data.Store, st.Data.Connection)
+		hs.Body, hs.BodyKind = sqlrun.Describe(*st.Data), "text"
 	case st.Seed != nil:
 		if st.Seed.Dataset != "" {
 			hs.Action = "Load dataset " + st.Seed.Dataset + " with Envstack"
