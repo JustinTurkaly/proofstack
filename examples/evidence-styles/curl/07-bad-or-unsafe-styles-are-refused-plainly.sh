@@ -41,6 +41,18 @@ step_3() {
 	ps_expect stdout '' contains '"pages never fetch styles"'
 }
 
+# step: SC-7.4 A file outside the repo
+# plan: {"id":"SC-7.4","kind":"cli","name":"A file outside the repo","cli":{"command":"sh","args":["-c","d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack --json plan --style /etc/os-release -o p.html tests"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"stdout","op":"contains","value":"must be a .css file inside the repo"}]}
+step_4() {
+	ps_cli 'sh' \
+		--arg '-c' \
+		--arg 'd=$(mktemp -d) && mkdir "$d/.git" && cp -r examples/lock-modes/curl "$d/tests" && cd "$d" && proofstack --json plan --style /etc/os-release -o p.html tests'
+	[ "${1:-}" != request ] || return 0
+	ps_expect exit_code '' equals '2'
+	ps_expect stdout '' contains '"must be a .css file inside the repo"'
+}
+
 ps_run step_1 'SC-7.1' 0 0 || exit 1
 ps_run step_2 'SC-7.2' 0 0 || exit 1
 ps_run step_3 'SC-7.3' 0 0 || exit 1
+ps_run step_4 'SC-7.4' 0 0 || exit 1

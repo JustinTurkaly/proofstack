@@ -205,7 +205,20 @@ func TestBadNames(t *testing.T) {
 	if f := fix(t, err); !strings.Contains(f, "default, compact, light") {
 		t.Fatalf("the fix should list the styles: %s", f)
 	}
-	for _, v := range []string{"https://example.com/a.css", "Bad Name", "missing.css"} {
+	outside := filepath.Join(t.TempDir(), "outside.css")
+	write(t, outside, "body{}")
+	write(t, filepath.Join(root, "notes.txt"), "body{}")
+	if err := os.Symlink(outside, filepath.Join(root, "link.css")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, Dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, Dir, "sneaky.css")); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"https://example.com/a.css", "Bad Name", "missing.css", outside, "/proc/self/environ",
+		"../outside.css", "notes.txt", "link.css", "sneaky"} {
 		if _, err := Load(root, v, "flag"); err == nil {
 			t.Errorf("%q should be refused", v)
 		} else {
@@ -239,6 +252,11 @@ func TestCheck(t *testing.T) {
 		`.x{background:image-set("https://example.com/a.png" 1x)}`,
 		`.x{background:u\72l(https://example.com/a.png)}`,
 		`@\69mport "a.css";`,
+		"a{content:\"x\n}b{background:\\75rl(https://example.com/x.png)}/*\"*/",
+		"a{content:'x\n}@\\69mport 'https://example.com/a.css';/*'*/",
+		"a{content:\"x\r}b{background:\\75rl(https://example.com/x.png)}/*\"*/",
+		"body{}\x00",
+		"body{color:\xff}",
 		strings.Repeat("a", MaxBytes+1),
 	}
 	for _, c := range bad {

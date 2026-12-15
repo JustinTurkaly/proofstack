@@ -476,6 +476,30 @@
               "value": "pages never fetch styles"
             }
           ]
+        },
+        {
+          "id": "SC-7.4",
+          "kind": "cli",
+          "name": "A file outside the repo",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "d=$(mktemp -d) && mkdir \"$d/.git\" && cp -r examples/lock-modes/curl \"$d/tests\" && cd \"$d\" && proofstack --json plan --style /etc/os-release -o p.html tests"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "must be a .css file inside the repo"
+            }
+          ]
         }
       ]
     }

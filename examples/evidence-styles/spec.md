@@ -9,9 +9,9 @@ A team picks how Proofstack's plan and evidence pages look when it sets a repo u
 - **REQ-3** When a person picks a style with `proofstack style use` or `envstack init --evidence-style`, the tool shall save it in the repo's `proofstack.config.json` and render every page under that repo in it.
 - **REQ-4** Where the repo sets no style, the tool shall use the `PROOFSTACK_STYLE` environment variable as an organization-wide default.
 - **REQ-5** When `--style` is given to plan, run, evidence, serve or publish, or a style is given to the Pages workflow, the tool shall render those pages in it without changing the repo's config.
-- **REQ-6** When a person ejects a style, the tool shall copy it into `proofstack-styles/NAME.css`, where an edited copy replaces the built-in for that repo, and shall not overwrite an edited copy without `--force`.
+- **REQ-6** When a person ejects a style, the tool shall copy it into `proofstack-styles/NAME.css`, where an edited copy replaces the built-in for that repo and is kept unless `--force` is given.
 - **REQ-7** When a person adds a preset, the tool shall require its SHA-256, write nothing if the download doesn't match it, and record the preset's source and checksum in the config.
-- **REQ-8** If a style doesn't exist, is a URL, or would load anything from elsewhere or break out of the page's style tag, then the tool shall refuse it with exit code 2 and say how to fix it.
+- **REQ-8** If a style doesn't exist, is a URL or a file outside the repo, or would load anything from elsewhere or break out of the page's style tag, then the tool shall refuse it with exit code 2 and say how to fix it.
 
 ## Scenarios
 
@@ -65,5 +65,5 @@ Covers: REQ-7
 
 Covers: REQ-8
 
-- When I ask for a style that doesn't exist, one that loads a file from elsewhere, or a URL
+- When I ask for a style that doesn't exist, one that loads a file from elsewhere, a URL, or a file outside the repo
 - Then each is refused with exit code 2 and a fix

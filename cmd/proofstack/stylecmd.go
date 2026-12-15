@@ -42,6 +42,7 @@ type styleEntry struct {
 	Name    string `json:"name"`
 	From    string `json:"from"` // built-in, or the file in proofstack-styles
 	Current bool   `json:"current"`
+	Refused string `json:"refused,omitempty"` // why the file can't be used
 }
 
 func (a *app) styleList(args []string) error {
@@ -59,7 +60,9 @@ func (a *app) styleList(args []string) error {
 	for _, n := range style.Names(root) {
 		s, err := style.Load(root, n, "")
 		if err != nil {
-			return styleErr(err)
+			// One broken file shouldn't hide the rest: list it with why.
+			list = append(list, styleEntry{Name: n, From: filepath.ToSlash(filepath.Join(style.Dir, n+".css")), Refused: err.Error()})
+			continue
 		}
 		list = append(list, styleEntry{Name: n, From: builtinOr(s.From), Current: n == cur.Name})
 	}
@@ -70,6 +73,10 @@ func (a *app) styleList(args []string) error {
 			mark := "  "
 			if e.Current {
 				mark = st.Green("* ")
+			}
+			if e.Refused != "" {
+				fmt.Fprintf(w, "%s%-12s %s %s\n", mark, e.Name, st.Dim(e.From), st.Red("refused: "+e.Refused))
+				continue
 			}
 			fmt.Fprintf(w, "%s%-12s %s\n", mark, e.Name, st.Dim(e.From))
 		}

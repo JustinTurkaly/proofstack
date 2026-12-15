@@ -119,4 +119,27 @@ func TestStyleCommands(t *testing.T) {
 	if code, out, _ = call("--json", "style", "add", "--dir", root, "--name", "x", "http://example.com/x.css"); code != 2 || !strings.Contains(out, "sha256") {
 		t.Fatalf("add without a checksum: %d %s", code, out)
 	}
+	if err := os.WriteFile(filepath.Join(root, "proofstack-styles", "broken.css"), []byte("@import 'x.css';"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = call("--json", "style", "list", "--dir", root)
+	if code != 0 || !strings.Contains(out, `"refused"`) || !strings.Contains(out, "compact") {
+		t.Fatalf("a broken file should be listed as refused, not hide the rest: %d %s", code, out)
+	}
+}
+
+// A run that writes no page doesn't read the style, so a bad style
+// setting can't stop the tests.
+func TestRunWithoutPagesIgnoresStyle(t *testing.T) {
+	t.Setenv(style.EnvVar, "neon")
+	dir := copyExample(t)
+	tmp := t.TempDir()
+	code, _, errOut := call("run", "--style", "neon", "-o", filepath.Join(tmp, "run.json"), dir)
+	if code == 2 && strings.Contains(errOut, "neon") {
+		t.Fatalf("run with no page failed over the style: %s", errOut)
+	}
+	code, out, _ := call("--json", "run", "--html", filepath.Join(tmp, "e.html"), "-o", filepath.Join(tmp, "run.json"), dir)
+	if code != 2 || !strings.Contains(out, "neon") {
+		t.Fatalf("with --html the bad org default should stop the run: %d %s", code, out)
+	}
 }

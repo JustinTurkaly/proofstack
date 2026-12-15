@@ -309,9 +309,13 @@ func (a *app) run(args []string) error {
 	if len(pos) > 0 {
 		styleDir = pos[0]
 	}
-	st, err := pageStyle(styleDir, *styleFlag)
-	if err != nil {
-		return err
+	// The style matters only for the pages; a run that writes none
+	// doesn't read it.
+	var st *style.Style
+	if *htmlOut != "" || *recordAs != "" {
+		if st, err = pageStyle(styleDir, *styleFlag); err != nil {
+			return err
+		}
 	}
 	var res *folderRun
 	var dir string

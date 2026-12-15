@@ -44,6 +44,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // ConfigFile is the repo's Proofstack settings, at the repo root.
@@ -226,11 +227,12 @@ func Load(root, value, set string) (*Style, error) {
 			Fix: "download it once with proofstack style add URL --sha256 HEX, then use its name"}
 	}
 	if isPath(value) {
-		p := value
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(root, p)
+		if filepath.IsAbs(value) || !strings.HasSuffix(value, ".css") {
+			return nil, &Error{Msg: fmt.Sprintf("style file %q must be a .css file inside the repo, given relative to its root", value),
+				Fix: "put the file in the repo, such as proofstack-styles/NAME.css, and give its path from the repo's root"}
 		}
-		css, err := readCSS(p)
+		p := filepath.Join(root, value)
+		css, err := readCSS(root, p)
 		if err != nil {
 			return nil, err
 		}
@@ -241,7 +243,7 @@ func Load(root, value, set string) (*Style, error) {
 			Fix: "use one of: " + strings.Join(Names(root), ", ") + ", or a path to a .css file"}
 	}
 	if p := filepath.Join(root, Dir, value+".css"); exists(p) {
-		css, err := readCSS(p)
+		css, err := readCSS(root, p)
 		if err != nil {
 			return nil, err
 		}
@@ -295,8 +297,29 @@ func RepoStyles(root string) []string {
 	return out
 }
 
-func readCSS(p string) (string, error) {
-	f, err := os.Open(p)
+// readCSS reads a style file, which must sit inside root once symlinks are
+// followed, so a style setting can't pull another file into a page.
+func readCSS(root, p string) (string, error) {
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", &Error{Msg: fmt.Sprintf("style file %s doesn't exist", p),
+				Fix: "check the path, or run proofstack style list"}
+		}
+		return "", err
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", err
+	}
+	if rel, err := filepath.Rel(realRoot, real); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", &Error{Msg: fmt.Sprintf("style file %s is outside the repo", p),
+			Fix: "copy the style into the repo, such as proofstack-styles/NAME.css"}
+	}
+	if fi, err := os.Stat(real); err == nil && !fi.Mode().IsRegular() {
+		return "", &Error{Msg: fmt.Sprintf("style file %s isn't a regular file", p), Fix: "point at a .css file"}
+	}
+	f, err := os.Open(real)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", &Error{Msg: fmt.Sprintf("style file %s doesn't exist", p),
@@ -336,9 +359,11 @@ func escapedOutsideStrings(css []byte) bool {
 		c := css[i]
 		switch {
 		case quote != 0:
+			// A raw newline ends a CSS string (as a bad string), so what
+			// follows is CSS again, whatever the quotes seem to say.
 			if c == '\\' {
 				i++
-			} else if c == quote {
+			} else if c == quote || c == '\n' || c == '\r' || c == '\f' {
 				quote = 0
 			}
 		case c == '"' || c == '\'':
@@ -363,6 +388,9 @@ func escapedOutsideStrings(css []byte) bool {
 func Check(css []byte) error {
 	if len(css) > MaxBytes {
 		return &Error{Msg: fmt.Sprintf("the style is over %d KB", MaxBytes>>10), Fix: "styles are CSS; trim it down"}
+	}
+	if !utf8.Valid(css) || bytes.IndexByte(css, 0) >= 0 {
+		return &Error{Msg: "the style isn't plain UTF-8 text", Fix: "a style is a CSS file; check it's the file you meant"}
 	}
 	if closeRE.Match(css) {
 		return &Error{Msg: "the style holds </ or an HTML comment, which could break out of the page's <style> tag",
