@@ -10,7 +10,7 @@ Once a person approves a spec and its plan, the team picks how far an agent may 
 - **REQ-4** The tool shall take the mode from the lock's overrides for the branch the PR merges into or the environment, the last match winning, and from the lock's own mode otherwise.
 - **REQ-5** When the lock is read from the base branch, the tool shall judge the PR by the base branch's lock, and count a change to the lock file itself, or its removal, as a change to approve.
 - **REQ-6** When a person approves files, the tool shall fingerprint each file and each requirement with who approved them and when, and refuse an approval with no name.
-- **REQ-7** Where the base branch has a lock file, the CI check shall run on each PR with the base branch's checker, count only a person's approval of the PR's latest commit, and post its section on the PR.
+- **REQ-7** Where the base branch has a lock file, the CI check shall run on each PR with the base branch's checker, unless the PR edits the workflow, count only a person's approval of the PR's latest commit, and post its section on the PR.
 
 ## Scenarios
 

@@ -10,8 +10,9 @@
 # The checker and the lock both come from the base branch: the PR's code is
 # never built or run here, and its files are only read. It runs on
 # pull_request, because pull_request_target runs never started in this repo
-# (every one ended in startup_failure). So a PR could edit this file; such an
-# edit shows in the PR's diff for the reviewer to see.
+# (every one ended in startup_failure). So a PR could edit this file and skip
+# the check; such an edit shows in the PR's diff, and protecting this file
+# with CODEOWNERS or a ruleset closes that gap.
 name: Approved specs and plans
 
 on:
@@ -42,10 +43,12 @@ jobs:
       - name: Does the base branch have a lock file?
         id: has
         env:
-          PR: ${{ github.event.pull_request.number }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY" "+refs/heads/$BASE_REF:refs/lock/base" "+refs/pull/$PR/head:refs/lock/head"
+          # The same base commit the checker is built from, and the exact head
+          # commit that approvals are matched against.
+          git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY" "+$BASE_SHA:refs/lock/base" "+$HEAD_SHA:refs/lock/head"
           if git cat-file -e refs/lock/base:proofstack.lock.json 2>/dev/null; then
             echo lock=yes >> "$GITHUB_OUTPUT"
           else
@@ -92,7 +95,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           CODE: ${{ steps.check.outputs.code }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
+          # A fork PR's token can't comment; the result is in the job summary.
+          if [ "$SAME_REPO" != true ]; then echo "A fork PR: the result is in the job summary."; exit "${CODE:-2}"; fi
           { echo '<!-- proofstack-lock -->'; cat /tmp/lock.md; } > /tmp/comment.md
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
             --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- proofstack-lock -->")))][0].id // empty')
