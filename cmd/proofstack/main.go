@@ -318,7 +318,7 @@ func asCLIError(err error) *cliError {
 	case errors.As(err, &se):
 		return badInput(fmt.Sprintf("fix line %d, column %d of %s, then read it again", se.Line, se.Column, se.Path), "%v", err)
 	case errors.Is(err, hurl.ErrNoHurl):
-		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl (https://hurl.dev) and make sure hurl is on PATH"}
+		return &cliError{Code: 3, Message: err.Error(), Fix: "install Hurl " + hurl.PinnedVersion + " (https://hurl.dev) on PATH, let Proofstack fetch it (take fetch out of PROOFSTACK_HURL_SKIP), or start Docker so it can run the Hurl image"}
 	case errors.Is(err, sqlrun.ErrNoEnvstack):
 		return &cliError{Code: 3, Message: err.Error() + ", so no step ran", Fix: "install envstack (go install github.com/JustinTurkaly/proofstack/cmd/envstack@latest) and put it on PATH, or take the seed steps out"}
 	case errors.Is(err, curl.ErrNoTools):
