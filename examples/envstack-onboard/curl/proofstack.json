@@ -1,0 +1,5 @@
+{
+  "title": "Onboard a repo to Envstack with the stack-onboard skill",
+  "ticket": "HONEY-220",
+  "spec": "examples/envstack-onboard/spec.md"
+}

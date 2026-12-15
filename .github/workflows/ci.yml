@@ -323,6 +323,19 @@ jobs:
           test "$(jq -r .status out/run-envstack-skills.json)" = passed
           proofstack plan -o out/plan-envstack-skills.html "$d/curl"
 
+      - name: Envstack onboarding skill in the Claude Code plugin, tested by Proofstack (HONEY-220)
+        run: |
+          d=examples/envstack-onboard
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/envstack-onboard "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/envstack-onboard
+          proofstack run -o out/run-envstack-onboard.json --html out/evidence-envstack-onboard.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-envstack-onboard.json
+          test "$(jq -r .status out/run-envstack-onboard.json)" = passed
+          proofstack plan -o out/plan-envstack-onboard.html "$d/curl"
+
       - name: Envstack reads, checks and plans a stack file, tested by Proofstack (HONEY-187)
         run: |
           d=examples/envstack-stackfile

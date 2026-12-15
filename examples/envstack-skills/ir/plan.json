@@ -38,6 +38,7 @@
                 "scope",
                 "stack-data",
                 "stack-debug",
+                "stack-onboard",
                 "stack-up",
                 "verify"
               ],
@@ -59,7 +60,7 @@
             "command": "bash",
             "args": [
               "-c",
-              "set -o pipefail; jq -c '{name, stack: (.description | test(\"stack-up, stack-debug and stack-data\"))}' agents/claude-code/.claude-plugin/plugin.json"
+              "set -o pipefail; jq -c '{name, stack: (.description | test(\"stack-onboard, stack-up, stack-debug and stack-data\"))}' agents/claude-code/.claude-plugin/plugin.json"
             ]
           },
           "expect": [
