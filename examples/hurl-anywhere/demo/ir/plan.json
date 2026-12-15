@@ -1,0 +1,119 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Hurl anywhere demo: order tea",
+  "ticket": "HONEY-181",
+  "target": {
+    "base_url": "http://127.0.0.1:8191"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8191"
+    },
+    {
+      "name": "api_token",
+      "value": "demo-token-181"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "The shop is up",
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "http",
+          "name": "Ask for the shop's health",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/healthz"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            },
+            {
+              "subject": "text",
+              "op": "contains",
+              "value": "ok"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Order tea",
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "http",
+          "name": "Order two cups of tea",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "headers": [
+              {
+                "name": "Authorization",
+                "value": "Bearer {{api_token}}"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "json": {
+                "item": "tea",
+                "qty": 2
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 201
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.item",
+              "value": "tea"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "http",
+          "name": "Order without a token",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "headers": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "json": {
+                "item": "tea",
+                "qty": 2
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 401
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -10,7 +10,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -607,8 +606,10 @@ func (a *app) serve(args []string) error {
 		return err
 	}
 	logger := log.New(a.log, "", log.LstdFlags)
-	if _, err := exec.LookPath("hurl"); err != nil {
-		logger.Printf("warning: hurl is not on PATH, so Run will not work until it is installed")
+	if h, err := hurl.Find(context.Background()); err != nil {
+		logger.Printf("warning: %v, so Run will not work until one does", err)
+	} else if h.Note != "" {
+		logger.Printf("warning: %s", h.Note)
 	}
 	page := func(p *hurl.Plan) ([]byte, error) { return planPage(dir, p, true) }
 
