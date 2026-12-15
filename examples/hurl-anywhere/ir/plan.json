@@ -56,11 +56,11 @@
         {
           "id": "SC-1.2",
           "kind": "cli",
-          "name": "Read the checked mark on the cached Hurl",
+          "name": "Read the checksum kept with the cached Hurl",
           "cli": {
             "command": "cat",
             "args": [
-              "/tmp/h181/cache/tools/hurl/8.0.1/linux-amd64-cac7c4670d69/.ok"
+              "/tmp/h181/cache/hurl/8.0.1-linux-amd64/.sha256"
             ]
           },
           "expect": [
@@ -81,7 +81,7 @@
           "kind": "cli",
           "name": "Ask the cached Hurl its version",
           "cli": {
-            "command": "/tmp/h181/cache/tools/hurl/8.0.1/linux-amd64-cac7c4670d69/bin/hurl",
+            "command": "/tmp/h181/cache/hurl/8.0.1-linux-amd64/hurl",
             "args": [
               "--version"
             ]
@@ -214,7 +214,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "mkdir -p /tmp/h181/old && printf '#!/bin/sh\\nif [ \"$1\" = --version ]; then echo \"hurl 7.1.0 (old)\"; exit 0; fi\\nexec /tmp/h181/cache/tools/hurl/8.0.1/linux-amd64-cac7c4670d69/bin/hurl \"$@\"\\n' > /tmp/h181/old/hurl && chmod +x /tmp/h181/old/hurl && rm -rf /tmp/h181/run && mkdir -p /tmp/h181/ir && cp -r examples/hurl-anywhere/demo/hurl /tmp/h181/run && PATH=/tmp/h181/old:$PATH PROOFSTACK_CACHE_DIR=/tmp/h181/cache PROOFSTACK_HURL_SKIP=fetch,container proofstack --json run /tmp/h181/run 2>&1 && cp /tmp/h181/run/.proofstack/run.json /tmp/h181/ir/old.json"
+              "mkdir -p /tmp/h181/old && printf '#!/bin/sh\\nif [ \"$1\" = --version ]; then echo \"hurl 7.1.0 (old)\"; exit 0; fi\\nexec /tmp/h181/cache/hurl/8.0.1-linux-amd64/hurl \"$@\"\\n' > /tmp/h181/old/hurl && chmod +x /tmp/h181/old/hurl && rm -rf /tmp/h181/run && mkdir -p /tmp/h181/ir && cp -r examples/hurl-anywhere/demo/hurl /tmp/h181/run && PATH=/tmp/h181/old:$PATH PROOFSTACK_CACHE_DIR=/tmp/h181/cache PROOFSTACK_HURL_SKIP=fetch,container proofstack --json run /tmp/h181/run 2>&1 && cp /tmp/h181/run/.proofstack/run.json /tmp/h181/ir/old.json"
             ]
           },
           "expect": [

@@ -19,20 +19,20 @@ step_1() {
 	ps_expect json '.summary.passed' equals '3'
 }
 
-# step: SC-1.2 Read the checked mark on the cached Hurl
-# plan: {"id":"SC-1.2","kind":"cli","name":"Read the checked mark on the cached Hurl","cli":{"command":"cat","args":["/tmp/h181/cache/tools/hurl/8.0.1/linux-amd64-cac7c4670d69/.ok"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"{{linux_amd64_sha256}}"}]}
+# step: SC-1.2 Read the checksum kept with the cached Hurl
+# plan: {"id":"SC-1.2","kind":"cli","name":"Read the checksum kept with the cached Hurl","cli":{"command":"cat","args":["/tmp/h181/cache/hurl/8.0.1-linux-amd64/.sha256"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"{{linux_amd64_sha256}}"}]}
 step_2() {
 	ps_cli 'cat' \
-		--arg '/tmp/h181/cache/tools/hurl/8.0.1/linux-amd64-cac7c4670d69/.ok'
+		--arg '/tmp/h181/cache/hurl/8.0.1-linux-amd64/.sha256'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' contains '"{{linux_amd64_sha256}}"'
 }
 
 # step: SC-1.3 Ask the cached Hurl its version
-# plan: {"id":"SC-1.3","kind":"cli","name":"Ask the cached Hurl its version","cli":{"command":"/tmp/h181/cache/tools/hurl/8.0.1/linux-amd64-cac7c4670d69/bin/hurl","args":["--version"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"starts_with","value":"hurl {{pinned}} "}]}
+# plan: {"id":"SC-1.3","kind":"cli","name":"Ask the cached Hurl its version","cli":{"command":"/tmp/h181/cache/hurl/8.0.1-linux-amd64/hurl","args":["--version"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"starts_with","value":"hurl {{pinned}} "}]}
 step_3() {
-	ps_cli '/tmp/h181/cache/tools/hurl/8.0.1/linux-amd64-cac7c4670d69/bin/hurl' \
+	ps_cli '/tmp/h181/cache/hurl/8.0.1-linux-amd64/hurl' \
 		--arg '--version'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'

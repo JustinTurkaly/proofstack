@@ -1,11 +1,17 @@
 package hurl
 
 import (
+	"archive/tar"
+	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,8 +22,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/JustinTurkaly/proofstack/envstack/tools"
 )
 
 // PinnedVersion is the Hurl version Proofstack runs plans with, the one CI
@@ -29,19 +33,21 @@ const PinnedVersion = "8.0.1"
 const pinnedImage = "ghcr.io/orange-opensource/hurl:" + PinnedVersion +
 	"@sha256:49a02dc39d7084e5a6e8c57e2d4754ef102e4ee3761a02ef6dc0e305ab1a832d"
 
-// pinnedSHA256 are the SHA-256s of PinnedVersion's release archives, checked
-// against the .sha256 files the Hurl project publishes. The fetch itself is
-// Envstack's tools fetcher, so both share one checked cache per machine.
-var pinnedSHA256 = map[string]string{
-	"linux/amd64":  "cac7c4670d69444db120edb21fe06c97ba8c80dcc52279957c8dd18f05fb0c06",
-	"linux/arm64":  "bc4732df4754748e9bf296aa3832ec019f798afb399f1279b72ed37b6e04525c",
-	"darwin/amd64": "55e95bb7a8d61ae6919eaaf96f260f0836f5b34c1b0f7731e38be803f6984367",
-	"darwin/arm64": "b57928e246617df73cb1b2157f31f507dcbde6ae12e828cc53dde0e40e05bbbb",
+type archive struct{ name, sha256 string }
+
+// pinnedArchives are the release archives of PinnedVersion with their
+// SHA-256, checked against the .sha256 files the Hurl project publishes.
+var pinnedArchives = map[string]archive{
+	"linux/amd64":   {"hurl-8.0.1-x86_64-unknown-linux-gnu.tar.gz", "cac7c4670d69444db120edb21fe06c97ba8c80dcc52279957c8dd18f05fb0c06"},
+	"linux/arm64":   {"hurl-8.0.1-aarch64-unknown-linux-gnu.tar.gz", "bc4732df4754748e9bf296aa3832ec019f798afb399f1279b72ed37b6e04525c"},
+	"darwin/amd64":  {"hurl-8.0.1-x86_64-apple-darwin.tar.gz", "55e95bb7a8d61ae6919eaaf96f260f0836f5b34c1b0f7731e38be803f6984367"},
+	"darwin/arm64":  {"hurl-8.0.1-aarch64-apple-darwin.tar.gz", "b57928e246617df73cb1b2157f31f507dcbde6ae12e828cc53dde0e40e05bbbb"},
+	"windows/amd64": {"hurl-8.0.1-x86_64-pc-windows-msvc.zip", "2bb8c64ea3dbde464b92432cedd48aaa0fafdff4a39cb9c05c271c306bc8f124"},
 }
 
-// archiveURL and archivePath override where the archive is and where hurl is
-// inside it; empty means the tools fetcher's own Hurl layout. Tests set them.
-var archiveURL, archivePath string
+// releaseURL is where the archives are fetched from; tests point it at a
+// local server.
+var releaseURL = "https://github.com/Orange-OpenSource/hurl/releases/download/" + PinnedVersion + "/"
 
 // Ways Proofstack finds Hurl, in the order it tries them. PROOFSTACK_HURL_SKIP
 // takes a comma-separated list of them to leave out, such as "fetch" on a
@@ -254,33 +260,43 @@ func onPath(ctx context.Context) (*Hurl, error) {
 	return h, nil
 }
 
-// cacheDir is PROOFSTACK_CACHE_DIR, else the cache Envstack keeps its tools in.
+// cacheDir is PROOFSTACK_CACHE_DIR/hurl, else proofstack/hurl in the
+// user's cache folder. Proofstack keeps its own cache: it doesn't import
+// Envstack.
 func cacheDir() (string, error) {
 	if d := os.Getenv("PROOFSTACK_CACHE_DIR"); d != "" {
-		return d, nil
+		return filepath.Join(d, "hurl"), nil
 	}
-	return tools.DefaultCache()
+	d, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(d, "proofstack", "hurl"), nil
 }
 
 func fetch(ctx context.Context) (*Hurl, error) {
 	plat := runtime.GOOS + "/" + runtime.GOARCH
-	if pinnedSHA256[plat] == "" {
+	a, ok := pinnedArchives[plat]
+	if !ok {
 		return nil, fmt.Errorf("Hurl %s has no pinned release archive for %s", PinnedVersion, plat)
 	}
 	root, err := cacheDir()
 	if err != nil {
 		return nil, fmt.Errorf("no cache folder: %v", err)
 	}
-	// Path lists no folder, so the fetcher doesn't look for other copies:
-	// onPath already did.
-	f := &tools.Fetcher{Cache: root, Path: string(os.PathListSeparator)}
-	ctx2, cancel := context.WithTimeout(ctx, 3*time.Minute)
-	got, err := f.Ensure(ctx2, map[string]*tools.Pin{"hurl": {Version: PinnedVersion, SHA256: pinnedSHA256, URL: archiveURL, Path: archivePath}})
-	cancel()
-	if err != nil {
-		return nil, err
+	dir := filepath.Join(root, PinnedVersion+"-"+runtime.GOOS+"-"+runtime.GOARCH)
+	exe := "hurl"
+	if runtime.GOOS == "windows" {
+		exe = "hurl.exe"
 	}
-	bin := got[0].Bin
+	bin := filepath.Join(dir, exe)
+	// A cached copy carries the archive's checksum, written only after the
+	// archive was checked and unpacked.
+	if b, err := os.ReadFile(filepath.Join(dir, ".sha256")); err != nil || strings.TrimSpace(string(b)) != a.sha256 {
+		if err := download(ctx, a, root, dir); err != nil {
+			return nil, err
+		}
+	}
 	vctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	v, err := version(vctx, exec.CommandContext(vctx, bin, "--version"))
@@ -295,6 +311,132 @@ func fetch(ctx context.Context) (*Hurl, error) {
 		return nil, fmt.Errorf("the fetched Hurl says it is %s, not %s", v, PinnedVersion)
 	}
 	return &Hurl{Way: WayFetch, Version: v, Path: bin}, nil
+}
+
+// maxArchive caps a download; the real archives are under 10 MB.
+const maxArchive = 64 << 20
+
+// download fetches a, checks its SHA-256 before unpacking anything, and
+// moves the unpacked folder into place whole, so a failed or refused
+// download leaves nothing behind.
+func download(ctx context.Context, a archive, root, dir string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseURL+a.name, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("download of %s failed: %v", a.name, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download of %s got HTTP %d", a.name, resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxArchive+1))
+	if err != nil {
+		return fmt.Errorf("download of %s failed: %v", a.name, err)
+	}
+	if len(body) > maxArchive {
+		return fmt.Errorf("%s is over %d MB", a.name, maxArchive>>20)
+	}
+	sum := sha256.Sum256(body)
+	if got := hex.EncodeToString(sum[:]); got != a.sha256 {
+		return fmt.Errorf("%s has SHA-256 %s, not the pinned %s", a.name, got, a.sha256)
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(root, ".fetch-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	if strings.HasSuffix(a.name, ".zip") {
+		err = unzip(body, tmp)
+	} else {
+		err = untar(body, tmp)
+	}
+	if err != nil {
+		return fmt.Errorf("unpacking %s: %v", a.name, err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, ".sha256"), []byte(a.sha256+"\n"), 0o644); err != nil {
+		return err
+	}
+	_ = os.RemoveAll(dir) // a folder left from an older or broken fetch
+	if err := os.Rename(tmp, dir); err != nil {
+		// Another run may have finished the same fetch first.
+		if b, rerr := os.ReadFile(filepath.Join(dir, ".sha256")); rerr == nil && strings.TrimSpace(string(b)) == a.sha256 {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+// untar writes the archive's bin/hurl to dst/hurl, and nothing else.
+func untar(body []byte, dst string) error {
+	zr, err := gzip.NewReader(bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return errors.New("bin/hurl isn't in the archive")
+		}
+		if err != nil {
+			return err
+		}
+		if h.Typeflag == tar.TypeReg && strings.HasSuffix(h.Name, "/bin/hurl") {
+			return writeFile(filepath.Join(dst, "hurl"), tr, 0o755)
+		}
+	}
+}
+
+// unzip writes the archive's top-level .exe and .dll files to dst; the
+// Windows build ships hurl.exe beside the DLLs it needs.
+func unzip(body []byte, dst string) error {
+	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, f := range zr.File {
+		name := filepath.Base(f.Name)
+		ext := strings.ToLower(filepath.Ext(name))
+		if f.FileInfo().IsDir() || (ext != ".exe" && ext != ".dll") {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		err = writeFile(filepath.Join(dst, name), rc, 0o755)
+		rc.Close()
+		if err != nil {
+			return err
+		}
+		n++
+	}
+	if _, err := os.Stat(filepath.Join(dst, "hurl.exe")); err != nil || n == 0 {
+		return errors.New("hurl.exe isn't in the archive")
+	}
+	return nil
+}
+
+func writeFile(path string, r io.Reader, mode os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, io.LimitReader(r, maxArchive)); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // container runs the pinned image under Docker; the first call may pull it.

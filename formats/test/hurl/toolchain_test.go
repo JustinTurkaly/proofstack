@@ -49,10 +49,10 @@ func pin(t *testing.T, body []byte, sum string) *int {
 		w.Write(body)
 	}))
 	t.Cleanup(srv.Close)
-	oldURL, oldPath, oldSums := archiveURL, archivePath, pinnedSHA256
-	t.Cleanup(func() { archiveURL, archivePath, pinnedSHA256 = oldURL, oldPath, oldSums; found = nil })
-	archiveURL, archivePath = srv.URL+"/hurl-test.tar.gz", "hurl-x/bin/hurl"
-	pinnedSHA256 = map[string]string{runtime.GOOS + "/" + runtime.GOARCH: sum}
+	oldURL, oldArch := releaseURL, pinnedArchives
+	t.Cleanup(func() { releaseURL, pinnedArchives = oldURL, oldArch; found = nil })
+	releaseURL = srv.URL + "/"
+	pinnedArchives = map[string]archive{runtime.GOOS + "/" + runtime.GOARCH: {"hurl-test.tar.gz", sum}}
 	t.Setenv("PROOFSTACK_CACHE_DIR", t.TempDir())
 	t.Setenv("PROOFSTACK_HURL_SKIP", "path,container")
 	found = nil
@@ -92,12 +92,12 @@ func TestFetchRefusesWrongChecksum(t *testing.T) {
 		t.Fatalf("err = %v, want a NoHurlError", err)
 	}
 	msg := err.Error()
-	for _, want := range []string{"path: left out by PROOFSTACK_HURL_SKIP", "fetch: hurl: checksum mismatch: pinned " + strings.Repeat("0", 64) + ", downloaded " + sum(body), "container: left out"} {
+	for _, want := range []string{"path: left out by PROOFSTACK_HURL_SKIP", "fetch: hurl-test.tar.gz has SHA-256 " + sum(body), "not the pinned", "container: left out"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q lacks %q", msg, want)
 		}
 	}
-	matches, _ := filepath.Glob(filepath.Join(os.Getenv("PROOFSTACK_CACHE_DIR"), "tools", "hurl", "*", "*", "bin", "hurl"))
+	matches, _ := filepath.Glob(filepath.Join(os.Getenv("PROOFSTACK_CACHE_DIR"), "hurl", "*", "hurl"))
 	if len(matches) != 0 {
 		t.Errorf("a refused archive was unpacked: %v", matches)
 	}
