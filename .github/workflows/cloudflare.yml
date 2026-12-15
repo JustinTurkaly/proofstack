@@ -262,6 +262,10 @@ jobs:
           proofstack plan -o out/plan-data-steps.html examples/data-steps/curl
           PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-data-steps.json --html out/evidence-data-steps.html --commit "$COMMIT" examples/data-steps/curl || code=$?
           envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datasteps || true
+          # Rows checks and eventually (HONEY-210).
+          proofstack plan -o out/plan-data-checks.html examples/data-checks/curl
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-data-checks.json --html out/evidence-data-checks.html --commit "$COMMIT" examples/data-checks/curl || code=$?
+          envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datachecks || true
           # envstack env, exec and pinned tools (HONEY-200), with the
           # installed Hurl moved aside so exec has to bring the pinned one.
           proofstack plan -o out/plan-envstack-exec.html examples/envstack-exec/curl
@@ -301,6 +305,10 @@ jobs:
             proofstack --json publish --site _site --base-url "" out/evidence-data-steps-orders.html | tee out/published-data-steps-orders.json
           fi
           proofstack --json publish --site _site --base-url "" out/plan-data-steps.html out/evidence-data-steps.html | tee out/published-data-steps.json
+          if [ -f out/evidence-data-checks-checks.html ]; then
+            proofstack --json publish --site _site --base-url "" out/evidence-data-checks-checks.html | tee out/published-data-checks-checks.json
+          fi
+          proofstack --json publish --site _site --base-url "" out/plan-data-checks.html out/evidence-data-checks.html | tee out/published-data-checks.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui
           proofstack run -o out/ui/run.json --html out/ui/evidence.html --record gif --commit "$COMMIT" examples/order-form/playwright || code=$?

@@ -1,0 +1,99 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Checks that fail and say why",
+  "ticket": "HONEY-210",
+  "requires": {
+    "stack": "kitchen",
+    "under_test": [
+      "writer"
+    ]
+  },
+  "vars": [
+    {
+      "name": "writer_url"
+    },
+    {
+      "name": "db_url"
+    },
+    {
+      "name": "bus_admin"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F-1",
+      "title": "The wrong item",
+      "steps": [
+        {
+          "id": "F-1.1",
+          "kind": "sql",
+          "name": "Order 210 is a teapot",
+          "sql": {
+            "connection": "db_url",
+            "query": "select id, item from orders where id = 210"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "id": 210,
+                "item": "teapot"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F-2",
+      "title": "A message that is there",
+      "steps": [
+        {
+          "id": "F-2.1",
+          "kind": "data",
+          "name": "No message is keyed 210",
+          "data": {
+            "store": "pulsar",
+            "connection": "bus_admin",
+            "topic": "orders"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "absent",
+              "where": {
+                "key": "210"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F-3",
+      "title": "An order that never comes",
+      "steps": [
+        {
+          "id": "F-3.1",
+          "kind": "sql",
+          "name": "Order 99999 lands",
+          "sql": {
+            "connection": "db_url",
+            "query": "select id, item from orders where id = 99999"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "exists"
+            }
+          ],
+          "eventually": {
+            "timeout_ms": 1500,
+            "interval_ms": 300
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -299,6 +299,11 @@ func irCheck(e plan.Expect) hurl.Check {
 		return c
 	case "row_count":
 		c.Target = "Row count"
+	case "rows":
+		c.Target = "Rows"
+		if len(e.Where) > 0 {
+			c.Target += " " + sqlrun.WhereText(e.Where)
+		}
 	case "row", "column":
 		c.Target = sqlrun.Where(e.Subject, e.Row, e.Column)
 	}

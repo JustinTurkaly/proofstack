@@ -1,0 +1,5 @@
+{
+  "title": "One set of checks for sql and data steps",
+  "ticket": "HONEY-210",
+  "spec": "examples/data-checks/spec.md"
+}

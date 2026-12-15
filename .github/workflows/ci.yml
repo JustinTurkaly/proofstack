@@ -621,9 +621,35 @@ jobs:
           test "$(jq -r .status out/run-data-steps.json)" = passed
           proofstack plan -o out/plan-data-steps.html "$d/curl"
 
+      # One set of checks for sql and data steps, and eventually, on the
+      # kitchen-sink stack.
+      - name: Rows checks and eventually for sql and data steps, tested by Proofstack (HONEY-210)
+        run: |
+          d=examples/data-checks
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/data-checks "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/data-checks
+          for f in checks failing; do
+            proofstack emit --to curl -o "/tmp/data-checks-$f-emit" "$d/fixtures/$f.json"
+            diff -ru --exclude=.proofstack "$d/fixtures/$f" "/tmp/data-checks-$f-emit"
+          done
+          PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-data-checks.json --html out/evidence-data-checks.html --commit "$GITHUB_SHA" "$d/curl" || {
+            # Show what each fixture run recorded, to see why.
+            for f in checks failing; do jq -c '[.scenarios[].steps[] | {id, status, tries, waited_ms, query, error, expects}]' "/tmp/data-checks-$f.json" || true; done
+            exit 1
+          }
+          proofstack validate out/run-data-checks.json
+          for f in checks failing; do proofstack validate "/tmp/data-checks-$f.json"; done
+          test "$(jq -r .status out/run-data-checks.json)" = passed
+          proofstack plan -o out/plan-data-checks.html "$d/curl"
+
       - name: Take the data-steps stack down
         if: always()
-        run: envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datasteps || true
+        run: |
+          envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datasteps || true
+          envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datachecks || true
 
       - name: Take the notes stack down
         if: always()

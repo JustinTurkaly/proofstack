@@ -1478,6 +1478,56 @@
           ]
         }
       ]
+    },
+    {
+      "id": "KS-19",
+      "title": "Check the rows a store returned",
+      "summary": "A data step checks WireMock's request journal with rows checks (match, exists, absent, count), reading until it passes.",
+      "steps": [
+        {
+          "id": "KS-19.1",
+          "kind": "data",
+          "name": "WireMock's journal holds the GET",
+          "data": {
+            "store": "wiremock",
+            "connection": "base_url",
+            "method": "GET",
+            "path": "/json"
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "method": "GET"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "exists",
+              "where": {
+                "method": "GET"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "absent",
+              "where": {
+                "method": "DELETE"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "count",
+              "value": 1
+            }
+          ],
+          "eventually": {
+            "timeout_ms": 1000,
+            "interval_ms": 200
+          }
+        }
+      ]
     }
   ]
 }

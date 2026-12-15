@@ -99,6 +99,7 @@ type evStep struct {
 	Query                      *evQuery
 	UI                         bool
 	Tries                      int
+	Waited                     string
 	StoppedBy, StoppedByName   string // for a skipped step: the step that stopped it
 	Checks                     []evCheck
 	Captures                   []run.Captured
@@ -301,6 +302,9 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 		var stoppedBy, stoppedByName string // the last step in this scenario that failed
 		for _, st := range sc.Steps {
 			s := evStep{ID: st.ID, Name: st.Name, Status: st.Status, Duration: dur(st.DurationMs), Tries: st.Tries, Error: st.Error}
+			if st.WaitedMs > 0 {
+				s.Waited = dur(st.WaitedMs)
+			}
 			if s.Name == "" {
 				s.Name = st.ID // never an empty, unclickable link
 			}
@@ -488,6 +492,19 @@ func checkName(e run.ExpectResult) string {
 		s = "Duration"
 	case "row_count":
 		s = "Row count"
+	case "rows":
+		s = "Rows"
+		if e.Path != "" {
+			s += " " + e.Path
+		}
+		switch e.Op {
+		case "match":
+			return s + " include a match"
+		case "absent":
+			return s + " are absent"
+		case "exists":
+			return s + " exist"
+		}
 	case "row", "column":
 		s = e.Path
 		if s == "" {

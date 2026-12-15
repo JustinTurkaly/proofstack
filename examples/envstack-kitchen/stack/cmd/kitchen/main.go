@@ -1,6 +1,6 @@
 // Command kitchen is the kitchen-sink stack's service. POST /orders keeps
 // an order in Postgres, Redis, Aerospike and a Pulsar topic, after asking
-// the mocked rates API. GET /orders/ID reads it back from each store, and
+// the mocked rates API; with later_ms it writes the order after that pause. GET /orders/ID reads it back from each store, and
 // GET /roundtrip posts one to the writer and reads it back.
 package main
 
@@ -30,6 +30,18 @@ func main() {
 		item := r.URL.Query().Get("item")
 		if err != nil || item == "" {
 			http.Error(w, "id and item are required", http.StatusBadRequest)
+			return
+		}
+		// later_ms answers at once and writes the order after a pause, like
+		// a queue worker, so a check has to wait for it.
+		if ms, _ := strconv.Atoi(r.URL.Query().Get("later_ms")); ms > 0 {
+			go func() {
+				time.Sleep(time.Duration(ms) * time.Millisecond)
+				if err := write(context.Background(), id, item); err != nil {
+					log.Printf("order %d, written later: %v", id, err)
+				}
+			}()
+			reply(w, map[string]any{"id": id, "item": item, "written": false, "queued": true})
 			return
 		}
 		if err := write(r.Context(), id, item); err != nil {

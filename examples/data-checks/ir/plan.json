@@ -1,0 +1,328 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "One set of checks for sql and data steps",
+  "ticket": "HONEY-210",
+  "spec": "examples/data-checks/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Orders written now and later pass the same checks in Postgres and Pulsar",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Place orders 210 and 211 and check Postgres and Pulsar",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/data-checks-checks && cp -r examples/data-checks/fixtures/checks /tmp/data-checks-checks && mkdir -p out && proofstack run --stack examples/envstack-kitchen/stack/envstack.yaml --instance datachecks -o /tmp/data-checks-checks.json --html out/evidence-data-checks-checks.html /tmp/data-checks-checks >&2; jq '{status, s: (.scenarios[0].steps | map({key: (.id | sub(\"C-1.\"; \"s\")), value: .}) | from_entries)}' /tmp/data-checks-checks.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s2.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s2.expects[0].subject",
+              "value": "rows"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s2.expects[0].op",
+              "value": "match"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s2.expects[1].path",
+              "value": "where id = 210"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s4.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "greater_than",
+              "path": "$.s.s4.tries",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "path": "$.s.s4.waited_ms",
+              "value": 1000
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s4.query.row_count",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s5.status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s5.query.store",
+              "value": "pulsar"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.s5.expects[1].op",
+              "value": "absent"
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2",
+            "REQ-3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Failing checks say what differed",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Run the checks that fail on purpose",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/data-checks-failing && cp -r examples/data-checks/fixtures/failing /tmp/data-checks-failing && mkdir -p out && proofstack run --stack examples/envstack-kitchen/stack/envstack.yaml --instance datachecks -o /tmp/data-checks-failing.json /tmp/data-checks-failing >&2; jq '{status, f: (.scenarios | map({key: (.id | sub(\"F-\"; \"f\")), value: .steps[0]}) | from_entries)}' /tmp/data-checks-failing.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.f.f1.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.f.f1.expects[0].message",
+              "value": "closest is row 0: item is \"kettle\", not \"teapot\""
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.f.f2.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.f.f2.expects[0].message",
+              "value": "found 1 row where key = \"210\", first"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.f.f3.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "starts_with",
+              "path": "$.f.f3.error",
+              "value": "still failing after waiting"
+            },
+            {
+              "subject": "json",
+              "op": "at_least",
+              "path": "$.f.f3.waited_ms",
+              "value": 1000
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.f.f3.expects[0].message",
+              "value": "found 0 rows; the read returned 0 rows"
+            }
+          ],
+          "covers": [
+            "REQ-1",
+            "REQ-2",
+            "REQ-3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "Malformed checks don't validate",
+      "covers": [
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Validate the malformed checks",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "out=$(proofstack validate examples/data-checks/fixtures/bad.json 2>&1); code=$?; echo \"$out\"; test $code -ne 0 && echo refused"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "is not a check on rows"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "must be an object of the fields a row holds"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "a step waits one way"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "refused"
+            }
+          ],
+          "covers": [
+            "REQ-5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "The evidence page shows the checks and the wait",
+      "covers": [
+        "REQ-3",
+        "REQ-4"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Open the evidence page for the orders run",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -o -e 'Rows include a match' -e 'Rows where key = &#34;999&#34; are absent' -e 'waited [0-9.]* s' out/evidence-data-checks-checks.html | sort | uniq -c"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "Rows include a match"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "are absent"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "waited"
+            }
+          ],
+          "covers": [
+            "REQ-3",
+            "REQ-4"
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Take the stack down",
+          "cli": {
+            "command": "envstack",
+            "args": [
+              "down",
+              "--file",
+              "examples/envstack-kitchen/stack/envstack.yaml",
+              "--instance",
+              "datachecks"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ],
+          "covers": [
+            "REQ-3"
+          ]
+        }
+      ]
+    }
+  ]
+}

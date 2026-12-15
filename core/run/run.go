@@ -88,10 +88,13 @@ type Scenario struct {
 
 // Step is one step's result.
 type Step struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Status      string         `json:"status"`
-	Tries       int            `json:"tries,omitempty"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Tries  int    `json:"tries,omitempty"`
+	// WaitedMs is how long a step with eventually kept reading before it
+	// passed or the time ran out.
+	WaitedMs    int64          `json:"waited_ms,omitempty"`
 	DurationMs  int64          `json:"duration_ms"`
 	Expects     []ExpectResult `json:"expects,omitempty"`
 	Captures    []Captured     `json:"captures,omitempty"`

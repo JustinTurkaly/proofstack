@@ -354,7 +354,22 @@ func rebase(s *run.Scenario, rel string) {
 // by Proofstack, so they take every op the back end claims.
 func WithSQL(c plan.Caps) plan.Caps {
 	c.Kinds = append(append([]string{}, c.Kinds...), plan.KindSQL, plan.KindSeed, plan.KindData)
-	c.Subjects = append(append([]string{}, c.Subjects...), Subjects...)
+	c.Subjects = append(append([]string{}, c.Subjects...), append([]string{"rows"}, Subjects...)...)
 	c.Captures = append(append([]string{}, c.Captures...), Subjects...)
+	for _, op := range plan.RowsOps {
+		if !has(c.Ops, op) {
+			c.Ops = append(c.Ops, op)
+		}
+	}
+	c.Features = append(append([]string{}, c.Features...), "eventually")
 	return c
+}
+
+func has(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }

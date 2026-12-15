@@ -48,6 +48,7 @@ surfaces:
 
 outputs:
   writer_url: ${writer.url}
+  db_url: ${db.url}
   cache_url: ${cache.url}
   kv_url: ${kv.url}
   rates_url: ${rates.url}
