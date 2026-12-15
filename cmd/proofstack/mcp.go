@@ -48,6 +48,8 @@ var (
 // out: they keep running.
 var mcpTools = []mcpTool{
 	{Name: "guide", Command: []string{"guide"}, About: "A short how-to for the whole loop. Read it first."},
+	{Name: "explain", Command: []string{"explain"}, About: "Everything proofstack can do, by area, each with the command that does it and its MCP tool.",
+		Params: []mcpParam{{Name: "topic", Type: "string", About: "keep only what matches, such as replay or lock"}}},
 	{Name: "status", Command: []string{"status"}, About: "Where the loop stands for a test folder, and the next command to run.",
 		Params: []mcpParam{{Name: "dir", Type: "string", About: "test folder (default .)"}, pRun}},
 	{Name: "show", Command: []string{"show"}, About: "One requirement, scenario or step in full, with its latest result.",

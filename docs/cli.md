@@ -143,13 +143,14 @@ proofstack --json show SC-1.2 tests/e2e/campaign-sync
 proofstack --json run tests/e2e/campaign-sync      # → exit 0, all passed
 ```
 
-Three commands exist for agents in particular:
+Four commands exist for agents in particular:
 
+- `proofstack explain [TOPIC]` lists everything Proofstack can do, grouped by area (where things stand, specs, plans and tests, running and evidence, proof the tests are good, approvals, cost, sharing, formats, agents), each with a usage line and what it does. With `--json` each capability also names its MCP tool. A topic keeps only what matches the start of a word, such as `proofstack explain replay`, and exits 2 when nothing does. The list lives beside the commands in `cmd/proofstack/explain.go`, and a test fails when a command or MCP tool is missing from it. `envstack explain` does the same for Envstack.
 - `proofstack guide` prints the loop (scope, plan, verify, share) and its rules in under 30 lines. An agent reads it once per session.
 - `proofstack lint DIR` checks a test folder before review: ids that are missing or repeated, scenarios that cover no requirement or one the spec lacks, secret values in `proofstack.json` or `vars.env` and credential headers written into a test, and steps the chosen format can't run (`--to curl` checks another format too). Every finding comes with a fix, and errors exit 1.
 - `proofstack mcp` serves the CLI as MCP tools over stdio. Each tool takes the command's flags as arguments and answers with the same JSON as `--json`.
 
-The repo is also a Claude Code plugin marketplace. The plugin adds five skills, scope, plan, verify, features and review, which call only proofstack commands, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:
+The repo is also a Claude Code plugin marketplace. The plugin adds five skills, scope, plan, verify, features and review, which call only proofstack commands, an explain skill that runs `proofstack explain` and `envstack explain` and explains what both tools can do, and wires up `proofstack mcp`. It needs the `proofstack` binary on PATH:
 
 ```sh
 /plugin marketplace add JustinTurkaly/proofstack

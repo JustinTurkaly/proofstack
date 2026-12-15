@@ -17,7 +17,7 @@ The repo's Claude Code plugin gets three thin skills for Envstack: stack-up star
 Covers: REQ-1
 
 - When I read the plugin's skills folder and its plugin file
-- Then the stack-up, stack-debug and stack-data skills are there beside the five Proofstack skills, each named after its folder
+- Then the stack-up, stack-debug and stack-data skills are there beside the six Proofstack skills, each named after its folder
 - And the plugin file names the stack skills
 
 ### SC-2 The skills call only envstack commands the CLI has

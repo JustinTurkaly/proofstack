@@ -88,6 +88,8 @@ func (a *app) dispatch(args []string) error {
 		return a.schema(args)
 	case "guide":
 		return a.guide(args)
+	case "explain":
+		return a.explain(args)
 	case "up":
 		return a.up(args)
 	case "down":
@@ -241,6 +243,8 @@ Works now:
                                      fix; exits 2 on errors (and on warnings with --strict)
   envstack mcp                       serve every command as an MCP tool over stdio, answering
                                      with the same JSON as --json
+  envstack explain [TOPIC]           everything envstack can do, by area, each with its
+                                     command; a topic such as data keeps only what matches
   envstack guide [--json]            the loop and its rules, in under 30 lines
   envstack help                      this list
 

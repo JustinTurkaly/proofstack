@@ -32,6 +32,7 @@
               "subject": "json",
               "op": "equals",
               "value": [
+                "explain",
                 "features",
                 "plan",
                 "review",
