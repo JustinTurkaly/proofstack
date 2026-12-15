@@ -128,7 +128,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "rm -rf /tmp/data-checks-failing && cp -r examples/data-checks/fixtures/failing /tmp/data-checks-failing && mkdir -p out && proofstack run --stack examples/envstack-kitchen/stack/envstack.yaml --instance datachecks -o /tmp/data-checks-failing.json /tmp/data-checks-failing >&2; jq '{status, f: (.scenarios | map({key: (.id | sub(\"F-\"; \"f\")), value: .steps[0]}) | from_entries)}' /tmp/data-checks-failing.json"
+              "rm -rf /tmp/data-checks-failing && cp -r examples/data-checks/fixtures/failing /tmp/data-checks-failing && mkdir -p out && proofstack run --stack examples/envstack-kitchen/stack/envstack.yaml --instance datachecks -o /tmp/data-checks-failing.json /tmp/data-checks-failing >&2; jq '{status, f: (.scenarios | map({key: (.id | sub(\"F-\"; \"f\")), value: .steps[-1]}) | from_entries)}' /tmp/data-checks-failing.json"
             ]
           },
           "expect": [
@@ -165,7 +165,7 @@
               "subject": "json",
               "op": "starts_with",
               "path": "$.f.f2.expects[0].message",
-              "value": "found 1 row where key = \"210\", first"
+              "value": "found 1 row where key = \"212\", first"
             },
             {
               "subject": "json",
@@ -267,7 +267,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "grep -o -e 'Rows include a match' -e 'Rows where key = &#34;999&#34; are absent' -e 'waited [0-9.]* s' out/evidence-data-checks-checks.html | sort | uniq -c"
+              "grep -o -e 'Rows include a match' -e 'Rows where key = &#34;999&#34; are absent' -e 'waited [0-9.]*m*s' out/evidence-data-checks-checks.html | sort | uniq -c"
             ]
           },
           "expect": [

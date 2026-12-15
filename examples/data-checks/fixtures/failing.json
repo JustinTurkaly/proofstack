@@ -26,18 +26,34 @@
       "steps": [
         {
           "id": "F-1.1",
+          "kind": "http",
+          "name": "Place order 212 for a kettle",
+          "request": {
+            "method": "POST",
+            "url": "{{writer_url}}/orders?id=212&item=kettle"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 200
+            }
+          ]
+        },
+        {
+          "id": "F-1.2",
           "kind": "sql",
-          "name": "Order 210 is a teapot",
+          "name": "Order 212 is a teapot",
           "sql": {
             "connection": "db_url",
-            "query": "select id, item from orders where id = 210"
+            "query": "select id, item from orders where id = 212"
           },
           "expect": [
             {
               "subject": "rows",
               "op": "match",
               "value": {
-                "id": 210,
+                "id": 212,
                 "item": "teapot"
               }
             }
@@ -52,7 +68,7 @@
         {
           "id": "F-2.1",
           "kind": "data",
-          "name": "No message is keyed 210",
+          "name": "No message is keyed 212",
           "data": {
             "store": "pulsar",
             "connection": "bus_admin",
@@ -63,7 +79,7 @@
               "subject": "rows",
               "op": "absent",
               "where": {
-                "key": "210"
+                "key": "212"
               }
             }
           ]

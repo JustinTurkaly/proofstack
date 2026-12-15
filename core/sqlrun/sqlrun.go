@@ -177,6 +177,8 @@ func keepTrying(ctx context.Context, st plan.Step, out *run.Step, once func()) {
 		tries = 0 // as many as fit before the deadline
 		if st.Eventually.IntervalMs > 0 {
 			interval = st.Eventually.IntervalMs
+		} else if half := st.Eventually.TimeoutMs / 2; half > 0 && half < interval {
+			interval = half // a short timeout still reads more than once
 		}
 		deadline = start.Add(time.Duration(st.Eventually.TimeoutMs) * time.Millisecond)
 	case st.Retry != nil:
@@ -192,18 +194,30 @@ func keepTrying(ctx context.Context, st plan.Step, out *run.Step, once func()) {
 		if out.Status == run.Passed || ctx.Err() != nil {
 			break
 		}
-		if deadline.IsZero() && try >= tries || !deadline.IsZero() && time.Now().Add(wait).After(deadline) {
-			break
+		w := wait
+		if deadline.IsZero() {
+			if try >= tries {
+				break
+			}
+		} else {
+			left := time.Until(deadline)
+			if left <= 0 {
+				break
+			}
+			w = min(w, left) // the last read lands at the deadline
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(wait):
+		case <-time.After(w):
 		}
 	}
 	if st.Eventually != nil {
-		out.WaitedMs = time.Since(start).Milliseconds()
+		waited := time.Since(start)
+		if out.Tries > 1 {
+			out.WaitedMs = waited.Milliseconds()
+		}
 		if out.Status != run.Passed && out.Error == "" {
-			out.Error = fmt.Sprintf("still failing after waiting %s (%s)", (time.Duration(out.WaitedMs) * time.Millisecond).Round(100*time.Millisecond), plural(out.Tries, "read"))
+			out.Error = fmt.Sprintf("still failing after waiting %s (%s)", waited.Round(100*time.Millisecond), plural(out.Tries, "read"))
 		}
 	}
 }

@@ -8,11 +8,11 @@
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
 # step: SC-4.1 Open the evidence page for the orders run
-# plan: {"id":"SC-4.1","kind":"cli","name":"Open the evidence page for the orders run","covers":["REQ-3","REQ-4"],"cli":{"command":"sh","args":["-c","grep -o -e 'Rows include a match' -e 'Rows where key = &#34;999&#34; are absent' -e 'waited [0-9.]* s' out/evidence-data-checks-checks.html | sort | uniq -c"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"Rows include a match"},{"subject":"stdout","op":"contains","value":"are absent"},{"subject":"stdout","op":"contains","value":"waited"}]}
+# plan: {"id":"SC-4.1","kind":"cli","name":"Open the evidence page for the orders run","covers":["REQ-3","REQ-4"],"cli":{"command":"sh","args":["-c","grep -o -e 'Rows include a match' -e 'Rows where key = &#34;999&#34; are absent' -e 'waited [0-9.]*m*s' out/evidence-data-checks-checks.html | sort | uniq -c"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"Rows include a match"},{"subject":"stdout","op":"contains","value":"are absent"},{"subject":"stdout","op":"contains","value":"waited"}]}
 step_1() {
 	ps_cli 'sh' \
 		--arg '-c' \
-		--arg 'grep -o -e '\''Rows include a match'\'' -e '\''Rows where key = &#34;999&#34; are absent'\'' -e '\''waited [0-9.]* s'\'' out/evidence-data-checks-checks.html | sort | uniq -c'
+		--arg 'grep -o -e '\''Rows include a match'\'' -e '\''Rows where key = &#34;999&#34; are absent'\'' -e '\''waited [0-9.]*m*s'\'' out/evidence-data-checks-checks.html | sort | uniq -c'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' contains '"Rows include a match"'

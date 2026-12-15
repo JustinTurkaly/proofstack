@@ -67,7 +67,7 @@ func rowsExpect(e plan.Expect, rows *Rows, mask *run.Masker) run.ExpectResult {
 		}
 		cands, base := kept, 0
 		if e.Row != nil {
-			if *e.Row >= len(kept) {
+			if *e.Row < 0 || *e.Row >= len(kept) {
 				res.Status, res.Message = run.Failed, fmt.Sprintf("found %s, so there is no row %d", found(len(kept)), *e.Row)
 				return res
 			}

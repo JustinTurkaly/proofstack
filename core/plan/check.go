@@ -257,6 +257,9 @@ func checkRows(path string, st Step, add func(path, msg, fix string)) {
 		if e.Row != nil && e.Op != "match" {
 			add(ep+".row", "is used only by match", "drop row, or narrow with where")
 		}
+		if e.Row != nil && *e.Row < 0 {
+			add(ep+".row", "must be 0 or more", "count rows from 0")
+		}
 		switch e.Op {
 		case "match":
 			var obj map[string]json.RawMessage

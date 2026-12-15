@@ -7,8 +7,8 @@
 # plan: {"id":"F-2","title":"A message that is there","steps":null}
 source "$(dirname "${BASH_SOURCE[0]}")/proofstack.sh"
 
-# step: F-2.1 No message is keyed 210
-# plan: {"id":"F-2.1","kind":"data","name":"No message is keyed 210","data":{"store":"pulsar","connection":"bus_admin","topic":"orders"},"expect":[{"subject":"rows","op":"absent","where":{"key":"210"}}]}
+# step: F-2.1 No message is keyed 212
+# plan: {"id":"F-2.1","kind":"data","name":"No message is keyed 212","data":{"store":"pulsar","connection":"bus_admin","topic":"orders"},"expect":[{"subject":"rows","op":"absent","where":{"key":"212"}}]}
 step_1() {
 	echo "a data step runs only under proofstack run" >&2
 	return 1
