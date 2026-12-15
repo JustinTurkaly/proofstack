@@ -1,7 +1,7 @@
 ---
 name: stack-onboard
 description: Set Envstack up in a repo that has never used it, keep fixing the setup until the stack is healthy, and hand it over on a branch as a pull request. Use when someone asks to onboard a repo to Envstack, add Envstack to a project, or set up the test environment for a new repo.
-allowed-tools: Bash(envstack:*), Read, Write, Edit, Grep, Glob
+allowed-tools: Bash(envstack:*), Bash(git:*), Bash(gh:*), Read, Write, Edit, Grep, Glob
 ---
 
 # Stack onboard: from nothing to a healthy stack, as a pull request
@@ -47,9 +47,10 @@ You build the setup from what the repo already has, and you change only Envstack
 
 4. When the report's `healthy` is true, fill in the rest:
 
-   - A surface for each public surface (the UI and each public API, not internal services or mocks), each with a check that proves it does real work, not only `/health`.
+   - A surface for each public surface (the UI and each public API, not internal services or mocks), each with a check that proves it does real work, not only `/health`. A check that needs a header, a body or a sign-in goes in a `.hurl` file named by `hurl:`. If a service has no route but `/health`, keep that check and say so in the pull request.
    - One profile per service under test.
    - Starter factories drafted from the live schemas, trimmed to the tables the services use (see the stack-data skill).
+   - Every variable the repo's plans use (read each plan's `vars`) comes from an `outputs:` value, or is listed in the pull request as one a person sets.
 
    ```sh
    envstack data infer --json
@@ -60,7 +61,9 @@ You build the setup from what the repo already has, and you change only Envstack
 
 5. Add a short **Envstack and Proofstack** section to the repo's `CLAUDE.md` (create the file if it's missing) with this repo's real commands and paths: the up command, the health command, how to run each plan (`envstack exec -- proofstack run <plan-folder>`), where the evidence page goes, and the down command.
 
-6. Follow that section once, end to end, on one plan: up, health, run, down. Then show the evidence page still exists after the stack is down.
+6. Follow that section once, end to end, on one plan: up, health, run, down. Then show the evidence page still exists after the stack is down. Write the evidence page outside the repo, so run output never gets committed.
+
+   If the repo has no plans, skip the run and say so in the pull request. If the plan is Hurl and doctor warned that Hurl is missing, read the plan into JSON, write a curl copy of it outside the repo and run that copy; say in the pull request that you did.
 
    ```sh
    envstack health --json
@@ -69,6 +72,6 @@ You build the setup from what the repo already has, and you change only Envstack
    envstack status --json
    ```
 
-7. Commit to the branch and open a pull request with your own tools. Its description lists each file you wrote and why, the last health report (healthy, took, every part's state), the variables a person still has to set, the CLAUDE.md run and where its evidence is, and anything you couldn't get working.
+7. Commit to the branch and open a pull request with your own tools. Its description lists each file you wrote and why, the last health report (healthy, `took_ms`, every part's state), the variables a person still has to set, the CLAUDE.md run and where its evidence is, and anything you couldn't get working.
 
 If the stack isn't healthy after 8 tries, keep what you have on the branch, open the pull request as a draft, and report the first failing part, its last log lines and every fix you tried with what happened.
