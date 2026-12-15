@@ -160,7 +160,9 @@ Works now:
   envstack up --driver auto|docker|native
                                      native runs the dependencies as local processes
                                      from their native: blocks; auto picks native when
-                                     no Docker daemon answers and every one has a block
+                                     no Docker daemon answers and every one has a block;
+                                     native: { recipe: postgres|redis|pulsar|wiremock }
+                                     runs a well-known server with no command of your own
   envstack up --dry-run              check the stack file and print what up would start
   envstack plan [--profile P | --requires FILE]
                                      the parts an environment needs, each with its mode and

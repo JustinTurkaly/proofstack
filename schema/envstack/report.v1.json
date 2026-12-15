@@ -151,6 +151,49 @@
         },
         "reason": {
           "type": "string"
+        },
+        "tools": {
+          "type": "array",
+          "description": "Where each recipe's tools came from: the system, the shared cache, or fetched by this up, with the fetch time.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "system",
+                  "cache",
+                  "fetched"
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "fetch_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "part",
+              "tool",
+              "source",
+              "path"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

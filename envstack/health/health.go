@@ -54,6 +54,21 @@ type Docker struct {
 type Driver struct {
 	Name   string `json:"name"` // docker or native
 	Reason string `json:"reason"`
+	// Tools says where each native recipe's tools came from.
+	Tools []Tool `json:"tools,omitempty"`
+}
+
+// Tool is one program a native recipe runs and where it came from.
+type Tool struct {
+	Part    string `json:"part"`
+	Tool    string `json:"tool"`
+	Version string `json:"version,omitempty"`
+	// Source is system (found installed), cache (fetched by an earlier
+	// up) or fetched (downloaded by this one).
+	Source  string `json:"source"`
+	Path    string `json:"path"`
+	FetchMS *int64 `json:"fetch_ms,omitempty"`
+	Bytes   int64  `json:"bytes,omitempty"`
 }
 
 // Part is a dependency or a service.

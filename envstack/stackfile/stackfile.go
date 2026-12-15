@@ -59,11 +59,17 @@ type Dependency struct {
 
 // Native is how the native driver runs a dependency as a local process.
 type Native struct {
-	Run   StrList        `json:"run"` // one string runs with sh -c
-	Env   map[string]any `json:"env"`
-	Dir   string         `json:"dir"`
-	Ready *Check         `json:"ready"`
-	Setup []StrList      `json:"setup"`
+	// Recipe runs a well-known server (postgres, redis, pulsar, wiremock)
+	// without a run: command of your own; see envstack/recipe.
+	Recipe string         `json:"recipe"`
+	Run    StrList        `json:"run"` // one string runs with sh -c
+	Env    map[string]any `json:"env"`
+	Dir    string         `json:"dir"`
+	Ready  *Check         `json:"ready"`
+	Setup  []StrList      `json:"setup"`
+	// Init runs before the process starts, such as a recipe's initdb.
+	// Recipes set it; a stack file can't.
+	Init []StrList `json:"-"`
 }
 
 // Service is one of the repo's own programs, run on the host.

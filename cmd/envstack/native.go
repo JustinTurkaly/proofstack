@@ -21,6 +21,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/envstack/health"
 	"github.com/JustinTurkaly/proofstack/envstack/instance"
 	"github.com/JustinTurkaly/proofstack/envstack/proc"
+	"github.com/JustinTurkaly/proofstack/envstack/recipe"
 	"github.com/JustinTurkaly/proofstack/envstack/stackfile"
 )
 
@@ -80,15 +81,16 @@ type nativeDep struct {
 	argv    []string
 	env     map[string]string
 	dir     string
-	log     string // relative to the stack file's folder
-	exit    string // relative to the stack file's folder
-	key     string // sums up argv, env, dir, setup and ports; see ServiceState.Spec
+	log     string     // relative to the stack file's folder
+	exit    string     // relative to the stack file's folder
+	init    [][]string // run before the process starts, such as initdb
+	key     string     // sums up argv, env, dir, setup and ports; see ServiceState.Spec
 }
 
 // nativeDeps resolves every dependency's native block for this instance.
 // Ports a running process from the last up holds are kept; the rest are
 // the compose file's fixed ports, or free ones (always with --ports auto).
-func (s *starter) nativeDeps(deps []string, taken []int, old *instance.State) ([]*nativeDep, error) {
+func (s *starter) nativeDeps(ctx context.Context, deps []string, taken []int, old *instance.State) ([]*nativeDep, error) {
 	used := map[int]bool{}
 	for _, p := range taken {
 		used[p] = true
@@ -102,7 +104,11 @@ func (s *starter) nativeDeps(deps []string, taken []int, old *instance.State) ([
 		if old != nil && old.Driver == driverNative {
 			prev = old.Published[n]
 		}
-		for _, c := range s.f.DepPorts(n) {
+		cports := s.f.DepPorts(n)
+		if d.Native.Recipe != "" {
+			cports = append(append([]int{}, cports...), recipe.ExtraPorts(d.Native.Recipe, cports)...)
+		}
+		for _, c := range cports {
 			h := 0
 			if p, ok := prev[strconv.Itoa(c)]; ok && !used[p] {
 				h = p
@@ -120,6 +126,15 @@ func (s *starter) nativeDeps(deps []string, taken []int, old *instance.State) ([
 			nd.ports[c] = h
 		}
 		out = append(out, nd)
+	}
+	for _, nd := range out {
+		if nd.spec.Recipe != "" {
+			spec, err := s.recipeSpec(ctx, nd.name, nd.spec)
+			if err != nil {
+				return nil, err
+			}
+			nd.spec = spec
+		}
 	}
 	all := allPorts(s.state)
 	for _, nd := range out {
@@ -191,8 +206,19 @@ func (nd *nativeDep) resolve(f *stackfile.File, inst *instance.Instance, all map
 		}
 		nd.env[k] = x
 	}
+	for i, c := range nd.spec.Init {
+		var argv []string
+		for _, a := range c {
+			v, err := exp(fmt.Sprintf("init[%d]", i), a)
+			if err != nil {
+				return err
+			}
+			argv = append(argv, v)
+		}
+		nd.init = append(nd.init, argv)
+	}
 	nd.dir = f.Dir
-	if nd.spec.Dir != "" {
+	if nd.spec.Dir != "" && nd.spec.Recipe != "wiremock" {
 		nd.dir = filepath.Join(f.Dir, nd.spec.Dir)
 	}
 	nd.key = nativeKey(nd)
@@ -475,11 +501,32 @@ func (s *starter) spawnNative(nd *nativeDep, p *health.Part) (*proc.Proc, error)
 			return nil, errors.New("port taken")
 		}
 	}
-	pr, err := proc.StartRecorded(nd.dir, nd.argv, nd.env, filepath.Join(s.f.Dir, nd.log), filepath.Join(s.f.Dir, nd.exit))
+	logPath := filepath.Join(s.f.Dir, nd.log)
+	var initOut []byte
+	for _, argv := range nd.init {
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Dir, cmd.Env = nd.dir, nd.environ()
+		out, err := cmd.CombinedOutput()
+		initOut = append(initOut, out...)
+		if err != nil {
+			p.State, p.Check = health.Failed, "before start: "+proc.ArgvString(argv)
+			p.Expected, p.Actual = "exit 0", err.Error()
+			p.LogTail = docker.TailLines(out, logLines)
+			p.Fix = "the step that prepares " + nd.name + " failed; its output says why"
+			return nil, err
+		}
+	}
+	pr, err := proc.StartRecorded(nd.dir, nd.argv, nd.env, logPath, filepath.Join(s.f.Dir, nd.exit))
 	if err != nil {
 		p.State, p.Check, p.Actual = health.Failed, "start "+nd.argv[0], err.Error()
 		p.Fix = "the command couldn't start; check that " + nd.argv[0] + " exists and is on PATH"
 		return nil, err
+	}
+	if len(initOut) > 0 {
+		if f, err := os.OpenFile(logPath, os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+			fmt.Fprintf(f, "envstack: before start:\n%s", initOut)
+			f.Close()
+		}
 	}
 	setNative(s.state, &instance.ServiceState{Name: nd.name, Pid: pr.Pid, Ident: pr.Ident, Log: nd.log, Exit: nd.exit, Spec: nd.key})
 	if err := s.inst.SaveState(s.state); err != nil {
@@ -587,7 +634,7 @@ func (s *starter) runNative(ctx context.Context, deps []string, ports *portMemo,
 			taken = append(taken, sv.Port)
 		}
 	}
-	nds, err := s.nativeDeps(deps, taken, old)
+	nds, err := s.nativeDeps(ctx, deps, taken, old)
 	if err != nil {
 		return false, err
 	}
@@ -715,4 +762,61 @@ func allPorts(st *instance.State) map[string]map[int]int {
 		}
 	}
 	return out
+}
+
+// recipeSpec turns a native block that names a recipe into one with the
+// recipe's command, env, ready check and setup, the block's own env,
+// ready and setup taking over or adding to them. Where the tools came
+// from goes in the report.
+func (s *starter) recipeSpec(ctx context.Context, name string, user *stackfile.Native) (*stackfile.Native, error) {
+	env := map[string]string{}
+	for k, v := range user.Env {
+		env[k] = fmt.Sprint(v)
+	}
+	plan, err := recipe.Build(ctx, user.Recipe, recipe.Opts{Part: name, Ports: s.f.DepPorts(name), Env: env, Dir: user.Dir,
+		Progress: func(m string) { s.a.waiting("%s", m) }})
+	if err != nil {
+		var te *recipe.ToolError
+		if errors.As(err, &te) {
+			return nil, &cliError{Code: exitToolMissing, Message: fmt.Sprintf("the %s recipe for %s: %s", user.Recipe, name, err), Fix: te.Install}
+		}
+		if ce, ok := recipe.IsChecksum(err); ok {
+			return nil, &cliError{Code: exitToolMissing, Message: fmt.Sprintf("the %s recipe for %s: %s", user.Recipe, name, ce),
+				Fix: "run envstack up again to fetch it afresh; if it fails again, check ENVSTACK_FETCH_MIRROR and any proxy between you and the release"}
+		}
+		return nil, &cliError{Code: exitToolMissing, Message: fmt.Sprintf("the %s recipe for %s: %s", user.Recipe, name, err),
+			Fix: "check the network, or set ENVSTACK_FETCH_MIRROR to a mirror that has the file"}
+	}
+	for _, g := range plan.Got {
+		if g.Source == "fetched" {
+			s.a.progress("fetched %s %s in %s", g.Tool, g.Version, time.Duration(*g.FetchMS)*time.Millisecond)
+		}
+	}
+	if s.report.Driver != nil {
+		s.report.Driver.Tools = append(s.report.Driver.Tools, plan.Got...)
+	}
+	n := *plan.Native
+	n.Recipe, n.Dir = user.Recipe, user.Dir
+	n.Env = map[string]any{}
+	for k, v := range plan.Native.Env {
+		n.Env[k] = v
+	}
+	for k, v := range user.Env {
+		n.Env[k] = v
+	}
+	if user.Ready != nil {
+		n.Ready = user.Ready
+	}
+	n.Setup = append(append([]stackfile.StrList{}, plan.Native.Setup...), user.Setup...)
+	return &n, nil
+}
+
+// nativeReady is the warning that a dependency has no compose healthcheck,
+// for one whose native block has its own ready: check or a recipe that
+// brings one: under the native driver it doesn't apply.
+func nativeReady(f *stackfile.File, w stackfile.Problem) bool {
+	n, ok := strings.CutPrefix(w.Path, "$.dependencies.")
+	d := f.Dependencies[n]
+	return ok && d != nil && d.Native != nil && (d.Native.Ready != nil || d.Native.Recipe != "") &&
+		strings.Contains(w.Message, " has no healthcheck in ")
 }

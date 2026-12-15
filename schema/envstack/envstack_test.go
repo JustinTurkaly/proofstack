@@ -59,7 +59,8 @@ func TestStackMistakes(t *testing.T) {
 		{"unknown mode", `{"version":1,"name":"a","profiles":{"p":{"under_test":"all","modes":{"db":"fake"}}}}`, "$.profiles.p.modes.db", "use one of"},
 		{"under_test as a bare string", `{"version":1,"name":"a","profiles":{"p":{"under_test":"api"}}}`, "$.profiles.p.under_test", "use all, or a list"},
 		{"config with no way in", `{"version":1,"name":"a","services":{"api":{"go":"./cmd/api","config":{"file":"config/local.yaml","pass":{}}}}}`, "$.services.api.config.pass", "env: CONFIG_FILE"},
-		{"native block with nothing to run", `{"version":1,"name":"a","dependencies":{"db":{"native":{"env":{"A":"b"}}}}}`, "$.dependencies.db.native.run", `add "run"`},
+		{"native block with nothing to run", `{"version":1,"name":"a","dependencies":{"db":{"native":{"env":{"A":"b"}}}}}`, "$.dependencies.db.native", "recipe: postgres"},
+		{"unknown recipe", `{"version":1,"name":"a","dependencies":{"db":{"native":{"recipe":"postgress"}}}}`, "$.dependencies.db.native.recipe", `did you mean "postgres"`},
 		{"env value that is a list", `{"version":1,"name":"a","services":{"api":{"go":"./cmd/api","env":{"A":["x"]}}}}`, "$.services.api.env.A", "string, number"},
 	}
 	for _, c := range cases {

@@ -112,7 +112,12 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 
 	s.report = newReport(f, name)
 	s.report.Environment = env.Source
+	var held []stackfile.Problem // shown once the driver is known
 	for _, w := range f.Warnings {
+		if nativeReady(f, w) {
+			held = append(held, w)
+			continue
+		}
 		s.warn(w.Path, w.Message, w.Fix)
 	}
 	for _, w := range env.Warnings {
@@ -184,6 +189,11 @@ func (a *app) startStack(f *stackfile.File, name string, wait time.Duration, env
 		s.state.Driver, s.state.DriverReason = driverName, reason
 	}
 	native := driverName == driverNative
+	if !native {
+		for _, w := range held {
+			s.warn(w.Path, w.Message, w.Fix)
+		}
+	}
 	// Native processes from the last up that are still running and still
 	// needed stay recorded from the first save on, so down can stop them
 	// even if this up fails or is killed before it gets to them.
@@ -687,10 +697,11 @@ func (s *starter) build(ctx context.Context, real *stackfile.Plan, parts map[str
 		}
 	}
 	type result struct {
-		name string
-		out  []byte
-		err  error
-		took time.Duration
+		name   string
+		out    []byte
+		err    error
+		took   time.Duration
+		reused bool
 	}
 	var wg sync.WaitGroup
 	results := make(chan result, len(real.Services))
@@ -704,8 +715,8 @@ func (s *starter) build(ctx context.Context, real *stackfile.Plan, parts map[str
 		go func(sv *stackfile.PlannedService) {
 			defer wg.Done()
 			t := time.Now()
-			out, err := proc.Build(ctx, s.f.Dir, sv.Build, filepath.Join(sv.Dir, sv.Command[0]))
-			results <- result{sv.Name, out, err, time.Since(t)}
+			reused, out, err := proc.BuildCached(ctx, s.f.Dir, sv.Build, filepath.Join(sv.Dir, sv.Command[0]))
+			results <- result{sv.Name, out, err, time.Since(t), reused}
 		}(sv)
 	}
 	if n == 0 {
@@ -715,12 +726,20 @@ func (s *starter) build(ctx context.Context, real *stackfile.Plan, parts map[str
 	wg.Wait()
 	close(results)
 	var failed []result
+	var reused []string
 	for r := range results {
 		if r.err != nil {
 			failed = append(failed, r)
 		}
+		if r.reused {
+			reused = append(reused, r.name)
+		}
 	}
 	if len(failed) == 0 {
+		if len(reused) > 0 {
+			sort.Strings(reused)
+			s.a.progress("reused the build of %s: its source hasn't changed", strings.Join(reused, ", "))
+		}
 		return true
 	}
 	s.a.failed()

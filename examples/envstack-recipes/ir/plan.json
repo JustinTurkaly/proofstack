@@ -1,0 +1,249 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Envstack recipes and fetched binaries",
+  "ticket": "HONEY-194",
+  "spec": "examples/envstack-recipes/spec.md",
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "The first up runs Postgres and WireMock from recipes",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "cli",
+          "name": "Bring the stack up with an empty cache",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; rm -rf /tmp/envstack-recipes-cache; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml | jq -c '[.healthy, .driver.name, ([.driver.tools[] | [.part, .tool, .source]] | sort)]'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "[true,\"native\",[[\"db\",\"postgres\",\"system\"],[\"mocks\",\"java\",\"system\"],[\"mocks\",\"wiremock\",\"fetched\"]]]\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "cli",
+          "name": "Ask the Go service whether it reaches both",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; curl -fsS \"$(envstack status --json --file examples/envstack-recipes/stack/envstack.yaml | jq -r '.services[] | select(.name == \"notes\") | .url')/health\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "db reachable, mocks say pong\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "cli",
+          "name": "Take the stack down",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "envstack down --file examples/envstack-recipes/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "The second up uses the cache and the earlier build",
+      "covers": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "Bring the stack up again with the same cache",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "set -o pipefail; ENVSTACK_CACHE=/tmp/envstack-recipes-cache envstack up --json --driver native --file examples/envstack-recipes/stack/envstack.yaml 2>/tmp/envstack-recipes-up2.log | jq -c '[.healthy, [.driver.tools[] | select(.tool == \"wiremock\") | .source]]'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "equals",
+              "value": "[true,[\"cache\"]]\n"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "cli",
+          "name": "Read what the second up said about the build",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "cat /tmp/envstack-recipes-up2.log"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "reused the build of notes: its source hasn't changed"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "cli",
+          "name": "Take the stack down",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "envstack down --file examples/envstack-recipes/stack/envstack.yaml"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A fetched file with the wrong checksum is refused",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Bring the stack up from a mirror with a fake WireMock jar",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "m=$(mktemp -d); c=$(mktemp -d); echo 'not the real jar' > \"$m/wiremock-standalone-3.9.1.jar\"; ENVSTACK_FETCH_MIRROR=\"$m\" ENVSTACK_CACHE=\"$c\" envstack up --driver native --file examples/envstack-recipes/stack/envstack.yaml >\"$m/out\" 2>&1; echo \"exit=$? files_left=$(find \"$c\" -type f | wc -l)\"; cat \"$m/out\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "exit=3 files_left=0"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "doesn't match its pinned checksum: want sha256:723a880d50d3b0a145af0df07e578c2cb85e77feb2231e6991c9a1366926912c, got sha256:"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "the file was deleted"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "A missing tool is refused with the command that installs it",
+      "covers": [
+        "REQ-7"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Bring the stack up with no Java to be found",
+          "cli": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "d=$(mktemp -d); ln -s \"$(command -v envstack)\" \"$d/envstack\"; env -u JAVA_HOME PATH=\"$d\" \"$d/envstack\" up --driver native --file examples/envstack-recipes/stack/envstack.yaml 2>&1; echo \"exit=$?\""
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "exit=3"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "java isn't installed"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "apt-get install openjdk-17-jre-headless"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
