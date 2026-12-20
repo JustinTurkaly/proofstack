@@ -77,7 +77,7 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Restore the site folder
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: _site
           key: pages-site-${{ github.run_id }}
@@ -100,7 +100,7 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - name: Save the site folder
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: _site
           key: pages-site-${{ github.run_id }}
