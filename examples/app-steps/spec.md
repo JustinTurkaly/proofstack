@@ -5,7 +5,7 @@ A browser test can't open a Mac or iPhone app. Its own UI tests can, but they ru
 ## Requirements
 
 - **REQ-1** When given a UI test's saved results, the proofstack CLI shall turn each test into a scenario and each step the test recorded into a step of the plan, matched by id.
-- **REQ-2** When a step recorded what the app showed, the proofstack CLI shall hold it to the plan's expected value, whether or not Xcode passed the test, and the evidence page shall show both.
+- **REQ-2** When a step recorded what the app showed, the proofstack CLI shall hold it to the plan's expected value and show both on the evidence page, whether or not Xcode passed the test.
 - **REQ-3** When a UI test assertion fails, the evidence page shall show what was expected beside what the app showed.
 - **REQ-4** When a test saved pictures or a recording, the evidence page shall show the pictures on the step that took them and the recording on its scenario.
 - **REQ-5** If a planned scenario or step has no result, then the proofstack CLI shall report it as not run rather than passed.
