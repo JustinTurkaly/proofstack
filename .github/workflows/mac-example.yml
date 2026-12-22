@@ -22,11 +22,13 @@ jobs:
     name: UI tests on a Mac
     runs-on: macos-15
     timeout-minutes: 20
+    outputs:
+      tests: ${{ steps.tests.outcome }}
     steps:
       - uses: actions/checkout@v7
       - name: Run the UI tests
         id: tests
-        continue-on-error: true # the plan decides, in the next job
+        continue-on-error: true # so the results are saved; the next job fails instead
         run: >
           xcodebuild test -project examples/app-steps/app/Tally.xcodeproj -scheme Tally
           -destination 'platform=macOS' -resultBundlePath "$RUNNER_TEMP/Tally.xcresult"
@@ -64,3 +66,8 @@ jobs:
             run.json
             evidence.html
           retention-days: 7
+      - name: Fail if Xcode's own run did
+        if: needs.ui-tests.outputs.tests != 'success'
+        run: |
+          echo "xcodebuild test failed; see the Mac job"
+          exit 1
