@@ -322,7 +322,13 @@ const (
 	// ProtocolPhoenix is Phoenix channels, version 2 of its JSON messages:
 	// clients join topics, and the server answers each push.
 	ProtocolPhoenix = "phoenix"
+	// ProtocolLiveKit is a call on a LiveKit server: clients are its
+	// participants. A driver speaks it (see core/live).
+	ProtocolLiveKit = "livekit"
 )
+
+// Driven says whether a separate program speaks the protocol.
+func Driven(protocol string) bool { return protocol == ProtocolLiveKit }
 
 // Things a live step's action does.
 const (
@@ -330,6 +336,7 @@ const (
 	DoJoin  = "join"  // join a Phoenix topic and wait for the answer
 	DoLeave = "leave" // leave a Phoenix topic and wait for the answer
 	DoSend  = "send"  // send a message
+	DoPlay  = "play"  // play a test tone in a call
 	DoClose = "close" // close the connection the polite way
 	DoDrop  = "drop"  // cut the connection with no goodbye, as a lost network does
 )
@@ -344,6 +351,8 @@ const (
 // first connection, 2 after it reconnects), dir (in, out or state), topic,
 // event, reply_to and payload. State records say what happened to a
 // connection: opened, refused, joined, join_refused, left, closed, dropped.
+// In a call, what a participant noticed is dir in, with payload.who: joined,
+// left, heard (payload.tone for a test tone), quiet, caption, text and data.
 type Live struct {
 	Actions []LiveAction `json:"actions,omitempty"`
 	// ListenMs keeps listening this long before the checks run, which is
@@ -372,7 +381,12 @@ type LiveAction struct {
 	Event    string          `json:"event,omitempty"`
 	Payload  json.RawMessage `json:"payload,omitempty"`
 	Text     string          `json:"text,omitempty"`
+	Tone     int             `json:"tone,omitempty"` // for play, in Hz
+	Ms       int             `json:"ms,omitempty"`   // how long to play it
 }
+
+// DefaultToneMs is how long a tone plays when the action doesn't say.
+const DefaultToneMs = 1000
 
 // Speed measures one thing many times, in rounds, and holds the numbers to
 // the step's checks. Exactly one of Request, Command, Start and Message

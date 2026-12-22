@@ -780,7 +780,7 @@
     },
     "live_action": {
       "type": "object",
-      "description": "One thing one client does. url, protocol, headers and query go with open; topic with join, leave and a phoenix send; event with a phoenix send; payload with join and send; text with a plain send.",
+      "description": "One thing one client does. url, protocol, headers and query go with open; topic with join, leave and a phoenix send; event with a phoenix send; payload with join and send; text with a plain send; tone and ms with play.",
       "properties": {
         "do": {
           "type": "string",
@@ -789,6 +789,7 @@
             "join",
             "leave",
             "send",
+            "play",
             "close",
             "drop"
           ],
@@ -806,9 +807,10 @@
         "protocol": {
           "type": "string",
           "enum": [
-            "phoenix"
+            "phoenix",
+            "livekit"
           ],
-          "description": "phoenix speaks Phoenix channels, version 2. Without it, messages are plain text or JSON."
+          "description": "phoenix speaks Phoenix channels, version 2. livekit joins a call on a LiveKit server, with the program prooflive-livekit. Without it, messages are plain text or JSON."
         },
         "headers": {
           "type": "array",
@@ -834,6 +836,17 @@
         },
         "text": {
           "type": "string"
+        },
+        "tone": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 4000,
+          "description": "The tone to play, in Hz: tens only."
+        },
+        "ms": {
+          "type": "integer",
+          "minimum": 500,
+          "description": "How long to play it. 1000 when it isn't set."
         }
       },
       "additionalProperties": false,

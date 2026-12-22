@@ -90,14 +90,15 @@ func checkLiveAction(path string, a LiveAction, clients map[string]*liveClient, 
 	}
 	if a.Do != DoOpen && !c.open && !c.unknown {
 		switch a.Do {
-		case DoJoin, DoLeave, DoSend, DoClose, DoDrop:
+		case DoJoin, DoLeave, DoSend, DoPlay, DoClose, DoDrop:
 			add(path+".client", fmt.Sprintf("%q isn't connected here", a.Client), "open it first, in this step or an earlier one of this scenario")
 		}
 	}
-	phoenix := c.protocol == ProtocolPhoenix
+	phoenix, call := c.protocol == ProtocolPhoenix, c.protocol == ProtocolLiveKit
 	if !c.open && c.unknown {
 		// The plan can't say here which protocol a block opened it with.
 		phoenix = a.Topic != "" || a.Event != ""
+		call = a.Do == DoPlay
 	}
 	switch a.Do {
 	case DoOpen:
@@ -108,8 +109,18 @@ func checkLiveAction(path string, a LiveAction, clients map[string]*liveClient, 
 		if a.URL == "" {
 			add(path+".url", "is empty", "give the address, such as {{base_url}}/socket; http and https work as ws and wss")
 		}
-		if a.Protocol != "" && a.Protocol != ProtocolPhoenix {
-			add(path+".protocol", fmt.Sprintf("%q is not a protocol a live client speaks", a.Protocol), "use phoenix, or leave it out for plain messages")
+		if a.Protocol != "" && a.Protocol != ProtocolPhoenix && a.Protocol != ProtocolLiveKit {
+			add(path+".protocol", fmt.Sprintf("%q is not a protocol a live client speaks", a.Protocol), "use phoenix or livekit, or leave it out for plain messages")
+		}
+		if a.Protocol == ProtocolLiveKit {
+			need["headers"] = false
+			has := map[string]bool{}
+			for _, q := range a.Query {
+				has[q.Name] = true
+			}
+			if !has["token"] && !(has["room"] && has["api_key"] && has["api_secret"]) {
+				add(path+".query", "doesn't say how to join the call", "give token, one your server made, or room, api_key and api_secret")
+			}
 		}
 		c.open, c.unknown, c.protocol = true, false, a.Protocol
 	case DoJoin, DoLeave:
@@ -122,17 +133,31 @@ func checkLiveAction(path string, a LiveAction, clients map[string]*liveClient, 
 		}
 	case DoSend:
 		need["payload"], need["text"] = true, !phoenix
-		need["topic"], need["event"] = phoenix, phoenix
+		need["topic"], need["event"] = phoenix || call, phoenix
 		if phoenix && (a.Topic == "" || a.Event == "") {
 			add(path, "a phoenix send needs topic and event", "name both, such as room:lobby and new_msg")
 		}
 		if !phoenix && (len(a.Payload) == 0) == (a.Text == "") {
 			add(path, "needs payload or text, one of them", "give payload for JSON, or text for plain text")
 		}
+	case DoPlay:
+		need["tone"], need["ms"] = true, true
+		if c.open && !call {
+			add(path+".do", "plays a tone, which only a livekit client does", "open the client with protocol livekit")
+		}
+		if a.Tone < 200 || a.Tone > 4000 || a.Tone%10 != 0 {
+			add(path+".tone", "must be from 200 to 4000 Hz, in tens", "use 440 for one caller and 1000 for another, so each is told apart")
+		}
+		if a.Ms != 0 && (a.Ms < 500 || a.Ms > 60_000) {
+			add(path+".ms", "must be between 500 and 60000", "a second is enough to be heard")
+		}
 	case DoClose, DoDrop:
+		if a.Do == DoDrop && call {
+			add(path+".do", "cuts a call, which a livekit client can't", "close it")
+		}
 		c.open, c.unknown = false, false
 	default:
-		add(path+".do", fmt.Sprintf("%q is not something a live step does", a.Do), "use open, join, send, leave, close or drop")
+		add(path+".do", fmt.Sprintf("%q is not something a live step does", a.Do), "use open, join, send, play, leave, close or drop")
 		return
 	}
 	if len(a.Payload) > 0 && !json.Valid(a.Payload) {
@@ -141,7 +166,7 @@ func checkLiveAction(path string, a LiveAction, clients map[string]*liveClient, 
 	for _, f := range []struct {
 		name string
 		set  bool
-	}{{"url", a.URL != ""}, {"protocol", a.Protocol != ""}, {"headers", len(a.Headers) > 0}, {"query", len(a.Query) > 0}, {"topic", a.Topic != ""}, {"event", a.Event != ""}, {"payload", len(a.Payload) > 0}, {"text", a.Text != ""}} {
+	}{{"url", a.URL != ""}, {"protocol", a.Protocol != ""}, {"headers", len(a.Headers) > 0}, {"query", len(a.Query) > 0}, {"topic", a.Topic != ""}, {"event", a.Event != ""}, {"payload", len(a.Payload) > 0}, {"text", a.Text != ""}, {"tone", a.Tone != 0}, {"ms", a.Ms != 0}} {
 		if f.set && !need[f.name] {
 			add(path+"."+f.name, fmt.Sprintf("is set, but %s doesn't use it", a.Do), "remove it")
 		}

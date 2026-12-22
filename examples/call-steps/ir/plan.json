@@ -1,0 +1,595 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Call steps",
+  "ticket": "HONEY-330",
+  "spec": "examples/call-steps/spec.md",
+  "vars": [
+    {
+      "name": "call_url",
+      "value": "http://127.0.0.1:7880"
+    },
+    {
+      "name": "call_id",
+      "value": "callkey"
+    },
+    {
+      "name": "call_secret",
+      "secret": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Two people and an agent talk",
+      "covers": [
+        "REQ-1",
+        "REQ-2",
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "live",
+          "name": "Ana, Ben and an agent join",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ana",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "room",
+                    "value": "tea"
+                  },
+                  {
+                    "name": "api_key",
+                    "value": "{{call_id}}"
+                  },
+                  {
+                    "name": "api_secret",
+                    "value": "{{call_secret}}"
+                  }
+                ]
+              },
+              {
+                "do": "open",
+                "client": "ben",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "room",
+                    "value": "tea"
+                  },
+                  {
+                    "name": "api_key",
+                    "value": "{{call_id}}"
+                  },
+                  {
+                    "name": "api_secret",
+                    "value": "{{call_secret}}"
+                  }
+                ]
+              },
+              {
+                "do": "open",
+                "client": "helper",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "room",
+                    "value": "tea"
+                  },
+                  {
+                    "name": "api_key",
+                    "value": "{{call_id}}"
+                  },
+                  {
+                    "name": "api_secret",
+                    "value": "{{call_secret}}"
+                  },
+                  {
+                    "name": "kind",
+                    "value": "agent"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ana",
+                "event": "joined",
+                "payload.who": "ben"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ben",
+                "event": "joined",
+                "payload.who": "ana"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ana",
+                "event": "joined",
+                "payload.who": "helper",
+                "payload.kind": "agent"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "helper",
+                "event": "joined",
+                "payload.who": "ben"
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "live",
+          "name": "Everyone hears the other two",
+          "live": {
+            "actions": [
+              {
+                "do": "play",
+                "client": "ana",
+                "tone": 440
+              },
+              {
+                "do": "play",
+                "client": "ben",
+                "tone": 1000
+              },
+              {
+                "do": "play",
+                "client": "helper",
+                "tone": 2000
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ben",
+                "event": "heard",
+                "payload.who": "ana",
+                "payload.tone": 440
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "helper",
+                "event": "heard",
+                "payload.who": "ana",
+                "payload.tone": 440
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ana",
+                "event": "heard",
+                "payload.who": "ben",
+                "payload.tone": 1000
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "helper",
+                "event": "heard",
+                "payload.who": "ben",
+                "payload.tone": 1000
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ana",
+                "event": "heard",
+                "payload.who": "helper",
+                "payload.tone": 2000
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ben",
+                "event": "heard",
+                "payload.who": "helper",
+                "payload.tone": 2000
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "live",
+          "name": "The agent captions Ana, first a draft and then the final words",
+          "live": {
+            "actions": [
+              {
+                "do": "send",
+                "client": "helper",
+                "topic": "lk.transcription",
+                "payload": {
+                  "who": "ana",
+                  "text": "one tea please",
+                  "final": false
+                }
+              },
+              {
+                "do": "send",
+                "client": "helper",
+                "topic": "lk.transcription",
+                "payload": {
+                  "who": "ana",
+                  "text": "One tea, please.",
+                  "final": true
+                }
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "in_order",
+              "value": [
+                {
+                  "payload.text": "one tea please",
+                  "payload.final": false
+                },
+                {
+                  "payload.text": "One tea, please.",
+                  "payload.final": true
+                }
+              ],
+              "where": {
+                "client": "ben",
+                "event": "caption",
+                "payload.who": "ana"
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "live",
+          "name": "Ben leaves, and Ana is told",
+          "live": {
+            "actions": [
+              {
+                "do": "close",
+                "client": "ben"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ana",
+                "event": "left",
+                "payload.who": "ben"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "Joining with the app's own token",
+      "covers": [
+        "REQ-1"
+      ],
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "cli",
+          "name": "The server makes a token for Cam",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "livekit-server create-join-token --keys \"callkey: $PROOFSTACK_VAR_call_secret\" --room cafe --identity cam | sed -n 's/^Token: *//p' | jq -R '{token: .}'"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "path": "$.token",
+              "op": "exists"
+            }
+          ],
+          "capture": [
+            {
+              "name": "cam_token",
+              "subject": "json",
+              "path": "$.token"
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "live",
+          "name": "Cam joins with it and hears Dot",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "cam",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "token",
+                    "value": "{{cam_token}}"
+                  }
+                ]
+              },
+              {
+                "do": "open",
+                "client": "dot",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "room",
+                    "value": "cafe"
+                  },
+                  {
+                    "name": "api_key",
+                    "value": "{{call_id}}"
+                  },
+                  {
+                    "name": "api_secret",
+                    "value": "{{call_secret}}"
+                  }
+                ]
+              },
+              {
+                "do": "play",
+                "client": "dot",
+                "tone": 600
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "cam",
+                "event": "heard",
+                "payload.who": "dot",
+                "payload.tone": 600
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A call that goes wrong says how",
+      "covers": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "cli",
+          "name": "Run a plan whose call steps all fail",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "rm -rf /tmp/call-failing && cp -r examples/call-steps/fixtures/failing /tmp/call-failing && mkdir -p out && proofstack run -o /tmp/call-failing.json --html out/evidence-call-failing.html /tmp/call-failing >&2; code=$?; jq --argjson code $code '{code: $code, s: ([.scenarios[].steps[] | {key: (.id | sub(\"F-\"; \"f\") | sub(\"[.]\"; \"_\")), value: {status, error, expects, heard: [.live.messages[]? | select(.event == \"heard\") | .client]}}] | from_entries)}' /tmp/call-failing.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.code",
+              "value": 1
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.f1_2.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.f1_2.expects[0].status",
+              "value": "passed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.f1_2.expects[1].status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.f1_2.heard",
+              "value": [
+                "ben"
+              ]
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.f3_1.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.s.f2_1.status",
+              "value": "failed"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.s.f2_1.error",
+              "value": "the server refused eve's connection: unauthorized"
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "cli",
+          "name": "The page shows each side, and what needs a person",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "grep -c 'still needs a person to listen' out/evidence-call-failing.html; grep -o 'heard ana' out/evidence-call-failing.html | head -1; grep -o '440 Hz tone' out/evidence-call-failing.html | head -1; ! grep -q \"$PROOFSTACK_VAR_call_secret\" out/evidence-call-failing.html /tmp/call-failing.json && echo no secret"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "heard ana"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "440 Hz tone"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "no secret"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "A plan with mistakes, and a machine that can't join calls",
+      "covers": [
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "cli",
+          "name": "Validate a plan with four mistakes",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "proofstack validate examples/call-steps/fixtures/bad.json 2>&1"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 2
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "doesn't say how to join the call"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "must be from 200 to 4000 Hz, in tens"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "which only a livekit client does"
+            },
+            {
+              "subject": "stdout",
+              "op": "contains",
+              "value": "cuts a call"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "cli",
+          "name": "Run a call step with nothing that can join calls",
+          "cli": {
+            "command": "sh",
+            "args": [
+              "-c",
+              "mkdir -p /tmp/nocall && for t in proofstack bash curl jq sh env cat mktemp dirname date rm grep sed tr awk printf sleep head; do ln -sf \"$(command -v $t)\" /tmp/nocall/ 2>/dev/null; done; PATH=/tmp/nocall proofstack run -o /tmp/call-none.json /tmp/call-failing >/dev/null 2>&1; jq '.scenarios[0].steps[0] | {status, error}' /tmp/call-none.json"
+            ]
+          },
+          "expect": [
+            {
+              "subject": "exit_code",
+              "op": "equals",
+              "value": 0
+            },
+            {
+              "subject": "json",
+              "op": "equals",
+              "path": "$.status",
+              "value": "errored"
+            },
+            {
+              "subject": "json",
+              "op": "contains",
+              "path": "$.error",
+              "value": "needs the program prooflive-livekit on PATH"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

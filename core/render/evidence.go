@@ -151,6 +151,7 @@ type evQuery struct {
 
 // evLive is what a live step did and its clients' messages, one lane each.
 type evLive struct {
+	Call      bool     // the clients are in a call
 	Line      string   // what the step does, on one line
 	Does      []string // and in full, one line an action
 	Lanes     []string // the clients
@@ -803,7 +804,7 @@ func liveView(l *run.Live, p *plan.Live) *evLive {
 	if l == nil {
 		return v
 	}
-	v.Lanes, v.Earlier, v.Truncated = l.Clients, l.Earlier, l.Truncated
+	v.Lanes, v.Earlier, v.Truncated, v.Call = l.Clients, l.Earlier, l.Truncated, l.Call
 	lane := map[string]int{}
 	for i, c := range l.Clients {
 		lane[c] = i + 1
@@ -817,11 +818,20 @@ func liveView(l *run.Live, p *plan.Live) *evLive {
 		switch m.Dir {
 		case "in":
 			e.Arrow, e.Event, e.Bad = "←", m.Event, m.Event == live.ChannelCrashed
+			if l.Call {
+				e.Event, e.Body = noticed(m)
+			}
 			if m.ReplyTo != "" {
 				e.Event = "answer to " + m.ReplyTo
 			}
 		case "out":
 			e.Arrow, e.Event = "→", m.Event
+			if l.Call && m.Event == "play" {
+				var p struct{ Tone, Ms int }
+				if json.Unmarshal([]byte(m.Body), &p) == nil {
+					e.Event, e.Body = "plays", fmt.Sprintf("a %d Hz tone for %s", p.Tone, dur(int64(p.Ms)))
+				}
+			}
 		default:
 			e.Arrow = "●"
 			switch m.Event {
@@ -837,6 +847,40 @@ func liveView(l *run.Live, p *plan.Live) *evLive {
 		v.Rows = append(v.Rows, e)
 	}
 	return v
+}
+
+// noticed puts what a participant noticed in a call into words.
+func noticed(m run.Message) (event, body string) {
+	var p struct {
+		Who, Kind, Text string
+		Tone            int
+		Ms              int64
+		Final           *bool
+	}
+	if json.Unmarshal([]byte(m.Body), &p) != nil || p.Who == "" {
+		return m.Event, m.Body
+	}
+	switch m.Event {
+	case "joined", "left":
+		body = p.Who + " " + m.Event
+		if p.Kind != "" {
+			body += " (" + p.Kind + ")"
+		}
+		return "", body
+	case "heard":
+		if p.Tone == 0 {
+			return "heard " + p.Who, "a sound that isn't a tone"
+		}
+		return "heard " + p.Who, fmt.Sprintf("%d Hz tone", p.Tone)
+	case "quiet":
+		return "", p.Who + " went quiet after " + dur(p.Ms)
+	case "caption", "text":
+		if p.Final != nil && !*p.Final {
+			return "caption so far, " + p.Who, p.Text
+		}
+		return m.Event + ", " + p.Who, p.Text
+	}
+	return m.Event, m.Body
 }
 
 // speedNames are a speed step's subjects in words, with their unit.

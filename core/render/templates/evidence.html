@@ -379,6 +379,7 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
                 {{end}}
               </div></div>
               {{if .Truncated}}<div class="qnone">First {{len .Rows}} shown.</div>{{end}}
+              {{if .Call}}<div class="qnone">This shows that sound arrived, from whom and when. How it sounds still needs a person to listen.</div>{{end}}
               {{else}}<div class="qnone">Nothing was sent or heard in this step.</div>{{end}}
             </div>
             {{end}}

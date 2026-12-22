@@ -232,7 +232,7 @@ func addSecretFields(v any, clients map[string]bool, mask *run.Masker) {
 func (l *Live) timeline(mask *run.Masker) *run.Live {
 	recs := l.session.Records()
 	hideSecrets(recs, mask)
-	t := &run.Live{Earlier: l.shown}
+	t := &run.Live{Earlier: l.shown, Call: l.session.Call()}
 	seen := map[string]bool{}
 	for _, r := range recs {
 		if !seen[r.Client] {
@@ -517,8 +517,16 @@ func DescribeLive(l plan.Live) []string {
 			s := a.Client + " sends"
 			if a.Event != "" {
 				s += " " + a.Event + " to " + a.Topic
+			} else if a.Topic != "" {
+				s += " on " + a.Topic
 			}
 			out = append(out, s+body)
+		case plan.DoPlay:
+			ms := a.Ms
+			if ms == 0 {
+				ms = plan.DefaultToneMs
+			}
+			out = append(out, fmt.Sprintf("%s plays a %d Hz tone for %s", a.Client, a.Tone, time.Duration(ms)*time.Millisecond))
 		case plan.DoClose:
 			out = append(out, a.Client+" closes the connection")
 		case plan.DoDrop:
