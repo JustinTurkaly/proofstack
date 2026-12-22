@@ -253,6 +253,37 @@ A `live` step checks what connected clients were told. It drives one or more nam
 - Vars and captures fill `{{name}}` in actions and in the step's own checks. A capture takes `where`, as in `{"name": "id", "subject": "row", "row": 0, "column": "payload.response.id", "where": {"reply_to": "say"}}`. Secret vars, and message fields and query values with secret-looking names, are masked. `lint` warns when a plan writes one out.
 - Works with Hurl and curl folders, like sql steps. A `wait` can't target a live step.
 
+### Calls
+
+A live client with `"protocol": "livekit"` is a participant in a call on a [LiveKit](https://livekit.io) server, so a plan can prove who joined, who heard whom and which captions arrived:
+
+```json
+{
+  "id": "SC-1.2", "kind": "live", "name": "Ben hears Ana",
+  "live": {
+    "actions": [
+      {"do": "open", "client": "ana", "url": "{{call_url}}", "protocol": "livekit",
+       "query": [{"name": "token", "value": "{{ana_token}}"}]},
+      {"do": "open", "client": "ben", "url": "{{call_url}}", "protocol": "livekit",
+       "query": [{"name": "token", "value": "{{ben_token}}"}]},
+      {"do": "play", "client": "ana", "tone": 440}
+    ]
+  },
+  "expect": [
+    {"subject": "rows", "where": {"client": "ben"}, "op": "in_order",
+     "value": [{"event": "heard", "payload.who": "ana", "payload.tone": 440}, {"event": "quiet", "payload.who": "ana"}]}
+  ]
+}
+```
+
+- **What it needs:** the program `prooflive-livekit` on PATH, `go install github.com/JustinTurkaly/proofstack/adapters/livekit/prooflive-livekit@main`, and a server to call. LiveKit's own `livekit-server` runs on the same machine, with no account. [live-drivers.md](live-drivers.md) has more.
+- **Joining.** `open` takes in its `query` a `token` your app's server made, which proves that part too, or `room`, `api_key` and `api_secret`, and it makes one. With those, the participant's name is the client's unless `identity` says another, and `"kind": "agent"` joins as an agent.
+- **Speaking.** `play` plays a steady tone as the participant's microphone: `tone` from 200 to 4000 Hz in tens, for `ms` milliseconds (1000 when it isn't set). Give each participant a tone of its own, and a check can tell who was heard.
+- **Sending.** `send` with the topic `lk.transcription` is a caption, with `who` spoke, `text` and `final` in its payload. With `lk.chat` it is a chat message, and with any other topic, or none, a data message.
+- **Rows.** What a participant noticed has `dir` `in` and `payload.who`: `joined` and `left` (with `payload.kind` `agent` for one), `heard` (`payload.tone`, left out when the sound isn't one steady tone, and `payload.level_db`), `quiet` (after `payload.ms`), `caption` (`payload.text`, `payload.final`), `text` and `data`.
+- **What still needs a person.** These checks show that sound arrived, from whom and when. They can't say how it sounds: echo, noise, clipping or a voice that breaks up. The evidence page says so. Nor do they use a real microphone, speaker or the app's own call screen.
+- `drop` isn't there for a call; `close` leaves it. `examples/call-steps` is a whole plan against a local server.
+
 ### Speed steps
 
 A `speed` step measures one thing many times and fails when a limit is broken. In Plan IR:

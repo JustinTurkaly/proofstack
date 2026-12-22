@@ -63,6 +63,14 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # The LiveKit driver is a Go module of its own.
+      - name: Vet, check and test the call driver
+        working-directory: adapters/livekit
+        run: |
+          go vet ./...
+          go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+          go test ./...
+
       # Proofstack keeps building and running without Docker: nothing it is
       # made of may import Envstack's packages (docs/envstack/design.md).
       - name: Proofstack doesn't import Envstack
@@ -839,6 +847,26 @@ jobs:
           proofstack validate out/run-app-steps.json /tmp/app-passed.json /tmp/app-failed.json
           proofstack plan -o out/plan-app-steps.html "$d/curl"
 
+      # Calls on a local LiveKit server, downloaded by checksum: nothing
+      # leaves the runner and no account is used.
+      - name: Call steps prove who heard whom in a call, tested by Proofstack (HONEY-330)
+        env:
+          PROOFSTACK_VAR_call_secret: open-sesame-330-open-sesame-330-ok # the example server's own key
+        run: |
+          d=examples/call-steps
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json" "$d/fixtures/failing.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/call-steps "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/call-steps
+          proofstack emit --to curl -o /tmp/call-steps-failing "$d/fixtures/failing.json"
+          diff -ru --exclude=.proofstack "$d/fixtures/failing" /tmp/call-steps-failing
+          "$d/start.sh" /tmp/bin
+          proofstack run -o out/run-call-steps.json --html out/evidence-call-steps.html --commit "$GITHUB_SHA" "$d/curl" || { tail -50 /tmp/livekit.log; exit 1; }
+          proofstack validate out/run-call-steps.json /tmp/call-failing.json
+          proofstack plan -o out/plan-call-steps.html "$d/curl"
+          if grep -rq open-sesame-330 out/run-call-steps.json out/evidence-call-steps.html out/evidence-call-failing.html /tmp/call-failing.json; then echo 'call key leaked'; exit 1; fi
+
       - name: Take the data-steps stack down
         if: always()
         run: |
@@ -1347,6 +1375,9 @@ jobs:
         with:
           go-version: stable
       - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: govulncheck, the call driver
+        working-directory: adapters/livekit
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   release:

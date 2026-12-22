@@ -111,7 +111,7 @@ Step kinds are the heart of the design. v1 has four, plus `native`:
 | `cli` | command, args, env, expect (exit code, stdout, stderr) | Run a migration and check its output |
 | `wait` | until (another step's expect), timeout, interval | Poll until the job is COMPLETED |
 | `sql` | sql (connection, query, params, write), expect, capture, retry | Query Postgres and check the row the API wrote (added after v1, HONEY-180) |
-| `live` | actions (`open`, `join`, `leave`, `send`, `close`, `drop`) on named clients, expect, capture | Two people join a room and both hear a message (added after v1, HONEY-327) |
+| `live` | actions (`open`, `join`, `leave`, `send`, `play`, `close`, `drop`) on named clients, expect, capture | Two people join a room and both hear a message (added after v1, HONEY-327) |
 | `speed` | one of request, command, start and message; samples, rounds, warmup; expect | 95 in 100 answers come within 200 ms (added after v1, HONEY-328) |
 | `native` | format, code | Raw code for one back end (see below) |
 
@@ -334,6 +334,16 @@ An `app` step names its test. A Swift file in the test target gives the test `st
 Why not generate the Swift: finding an element in someone's app needs their code, and the test is short once `step` and `see` exist. Why not a plugin: reading results needs nothing installed, and a built-in works in CI without another download.
 
 Not built: hiding secrets in pictures, and mixing `app` steps with http or sql steps in one scenario, since the results are read after the test ran.
+
+### Calls (HONEY-330, built)
+
+A call is a live connection whose messages are sounds, so calls are not a new kind of step. A `live` client opened with `protocol: livekit` is a participant, `play` is its microphone, and what it noticed is a row like any other.
+
+Joining a call takes a WebRTC stack and an audio codec, about 100 packages that nobody else needs. So a separate program does it, `prooflive-livekit`, in its own Go module, and Proofstack talks to it in lines of JSON (`docs/live-drivers.md`), as it does with format plugins. Another protocol would be another program. It isn't in the release archives yet.
+
+Each participant plays a steady tone and names the tones it hears. A tone is easy to tell from silence, hiss, another person's tone or two people at once, survives the codec, and needs no recording to compare with. It proves the path from one microphone to another person's ears, and nothing about how a voice sounds, which the page says.
+
+Not built: video, screen sharing, lost packets on purpose, and real speech.
 
 ### Next (planned, not started)
 

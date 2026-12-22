@@ -72,8 +72,12 @@ func main() {
 				c, refused, err := join(r)
 				if err == nil && refused == nil {
 					mu.Lock()
+					old := callers[r.Client]
 					callers[r.Client] = c
 					mu.Unlock()
+					if old != nil {
+						old.leave() // its join was answered too late for anyone to use it
+					}
 				}
 				answer(r.ID, refused, err)
 			}()
