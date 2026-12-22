@@ -308,6 +308,14 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 			out.Steps = append(out.Steps, s.Steps...)
 			out.DurationMs += s.DurationMs
 		}
+		if left := clients.Leftover(mask); left != "" && !stopped {
+			for k := len(out.Steps) - 1; k >= 0; k-- {
+				if out.Steps[k].Live != nil {
+					out.Steps[k].Status, out.Steps[k].Error = run.Failed, left
+					break
+				}
+			}
+		}
 		clients.Close()
 		out.Status = run.ScenarioStatus(out.Steps)
 		results[i] = &out

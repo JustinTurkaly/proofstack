@@ -80,25 +80,82 @@ func TestInOrder(t *testing.T) {
 }
 
 func TestLiveProblemsNamedByChecks(t *testing.T) {
-	e := func(js string) []plan.Expect {
-		var x plan.Expect
-		if err := json.Unmarshal([]byte(js), &x); err != nil {
+	p := live.Problem{Record: live.Record{Client: "ana", Conn: 1, Dir: live.State, Topic: "room:tea", Event: live.Closed, Payload: map[string]any{"code": 1011}}}
+	for js, named := range map[string]bool{
+		`{"op":"exists","where":{"event":"closed"}}`:                                            true,
+		`{"op":"exists","where":{"event":"closed","client":"ben"}}`:                             false,
+		`{"op":"exists","where":{"client":"ana"}}`:                                              false, // not about the close
+		`{"op":"exists","where":{"event":"closed","topic":"room:staff"}}`:                       false,
+		`{"op":"match","value":{"event":"closed"},"where":{"client":"ana"}}`:                    true,
+		`{"op":"match","value":{"payload.code":1008},"where":{"event":"closed"}}`:               false,
+		`{"op":"match","value":{"payload.code":1011},"where":{"event":"closed"}}`:               true,
+		`{"op":"absent","where":{"event":"closed"}}`:                                            false,
+		`{"op":"count","value":0,"where":{"event":"closed","payload.code":1008}}`:               false,
+		`{"op":"count","value":0,"where":{"event":"closed"}}`:                                   false,
+		`{"op":"count","value":1,"where":{"event":"closed"}}`:                                   true,
+		`{"op":"in_order","value":[{"event":"joined"},{"event":"closed","client":"ana"}]}`:      true,
+		`{"op":"in_order","value":[{"event":"joined"},{"event":"closed","payload.code":1008}]}`: false,
+		`{"op":"match","value":{"event":"message"},"where":{"client":"ana","dir":"in"}}`:        false,
+	} {
+		var e plan.Expect
+		if err := json.Unmarshal([]byte(js), &e); err != nil {
 			t.Fatal(err)
 		}
-		return []plan.Expect{x}
-	}
-	for js, named := range map[string]bool{
-		`{"subject":"rows","op":"exists","where":{"event":"closed"}}`:                                              true,
-		`{"subject":"rows","op":"exists","where":{"event":"closed","client":"ben"}}`:                               false,
-		`{"subject":"rows","op":"match","value":{"event":"closed"},"where":{"client":"ana"}}`:                      true,
-		`{"subject":"rows","op":"absent","where":{"event":"closed"}}`:                                              false,
-		`{"subject":"rows","op":"in_order","value":[{"event":"joined"},{"event":"closed","client":"ana"}]}`:        true,
-		`{"subject":"rows","op":"match","value":{"payload.reason":"x"},"where":{"event":"closed"}}`:                true,
-		`{"subject":"rows","op":"match","value":{"event":"message"},"where":{"client":"ana","dir":"in"}}`:          false,
-		`{"subject":"rows","op":"match","value":{"payload.reason":"x","client":"ben"},"where":{"event":"closed"}}`: false,
-	} {
-		if got := names(e(js), live.Problem{Client: "ana", Event: live.Closed}); got != named {
+		e.Subject = "rows"
+		if got := names([]plan.Expect{e}, p); got != named {
 			t.Errorf("%s: %v", js, got)
 		}
+	}
+}
+
+// Secrets stay out of a run however a step ends, and out of the page's
+// account of what the step does.
+func TestLiveStepSecretsWhenItFails(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		for {
+			if _, _, err := c.Read(r.Context()); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	st := liveStep(t, `{"id":"S.1","kind":"live","name":"n","live":{"timeout_ms":50,"actions":[
+	 {"do":"open","client":"anna","url":"`+srv.URL+`?token=literal-9","protocol":"phoenix"},
+	 {"do":"join","client":"anna","topic":"a","payload":{"session_id":"sess-hunter2","token":123456789,"author":"anna","session":"anna"}}]}}`)
+	l := NewLive()
+	defer l.Close()
+	out, _ := l.Step(context.Background(), st, nil, run.NewMasker(nil))
+	b, _ := json.Marshal(out)
+	said := string(b) + strings.Join(DescribeLive(*st.Live), "\n")
+	if out.Status != run.Errored || strings.Contains(said, "hunter2") || strings.Contains(said, "123456789") || strings.Contains(said, "literal-9") {
+		t.Errorf("%s", said)
+	}
+	if out.Live.Clients[0] != "anna" || out.Live.Messages[0].Client != "anna" {
+		t.Errorf("a client lost its name: %s", b)
+	}
+	// Nothing listens here, and the dial error quotes the address.
+	st = liveStep(t, `{"id":"S.2","kind":"live","name":"n","live":{"actions":[{"do":"open","client":"ben","url":"http://127.0.0.1:1/ws","query":[{"name":"q","value":"{{tok}}"}]}]}}`)
+	out, _ = l.Step(context.Background(), st, map[string]string{"tok": "ab+cd/ef=="}, run.NewMasker([]string{"ab+cd/ef=="}))
+	if out.Status != run.Errored || strings.Contains(out.Error, "ab%2B") {
+		t.Errorf("%+v", out)
+	}
+}
+
+// A dotted column reaches only into a column that holds JSON. On plain
+// values it is a mistake, and must not pass as empty.
+func TestDottedColumn(t *testing.T) {
+	plain := &Rows{Columns: []string{"status"}, Values: [][]any{{"DRAFT"}}}
+	nested := &Rows{Columns: []string{"body"}, Values: [][]any{{map[string]any{"list": []any{map[string]any{"id": "x"}}}}, {nil}}}
+	zero := 0
+	if r := Expect(plan.Expect{Subject: "column", Column: "status.x", Op: "is_empty"}, plain, run.NewMasker(nil)); r.Status != run.Failed || !strings.Contains(r.Message, "no column") {
+		t.Errorf("%+v", r)
+	}
+	if r := Expect(plan.Expect{Subject: "row", Row: &zero, Column: "body.list.0.id", Op: "equals", Value: json.RawMessage(`"x"`)}, nested, run.NewMasker(nil)); r.Status != run.Passed {
+		t.Errorf("%+v", r)
 	}
 }

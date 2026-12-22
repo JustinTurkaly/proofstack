@@ -70,7 +70,7 @@ func TestServerGoneWithNoGoodbye(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, s, Dropped)
-	if p := s.TakeProblems(); len(p) != 1 || p[0].Event != Dropped {
+	if p := s.TakeProblems(); len(p) != 1 || p[0].Record.Event != Dropped {
 		t.Errorf("problems: %+v", p)
 	}
 	if err := do(t, s, plan.LiveAction{Do: "open", Client: "ana", URL: url}); err != nil {
@@ -136,6 +136,53 @@ func TestPhoenixHeartbeats(t *testing.T) {
 	s.Close()
 	if rs := s.Records(); len(rs) != 1 {
 		t.Errorf("heartbeats should not be kept: %+v", rs)
+	}
+}
+
+// A server that won't finish the closing handshake can't hold a step up.
+func TestCloseKeepsToItsTime(t *testing.T) {
+	url := serve(t, func(ctx context.Context, c *websocket.Conn) {
+		for c.Write(ctx, websocket.MessageText, []byte(`"noise"`)) == nil {
+			time.Sleep(time.Millisecond)
+		}
+	})
+	s := New()
+	defer s.Close()
+	if err := do(t, s, plan.LiveAction{Do: "open", Client: "ana", URL: url}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := s.Do(context.Background(), plan.LiveAction{Do: "close", Client: "ana"}, 200*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("close took %s", took)
+	}
+}
+
+// Only the protocol's own heartbeat is left out of the records.
+func TestPhoenixEventNamedHeartbeat(t *testing.T) {
+	url := serve(t, func(ctx context.Context, c *websocket.Conn) {
+		for {
+			_, b, err := c.Read(ctx)
+			if err != nil {
+				return
+			}
+			var m [5]any
+			_ = json.Unmarshal(b, &m)
+			r, _ := json.Marshal([]any{m[0], m[1], m[2], "phx_reply", map[string]any{"status": "ok", "response": map[string]any{}}})
+			_ = c.Write(ctx, websocket.MessageText, r)
+		}
+	})
+	s := New()
+	defer s.Close()
+	for _, a := range []plan.LiveAction{{Do: "open", Client: "ana", URL: url, Protocol: "phoenix"}, {Do: "join", Client: "ana", Topic: "t"}, {Do: "send", Client: "ana", Topic: "t", Event: "heartbeat"}} {
+		if err := do(t, s, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := waitFor(t, s, "phx_reply"); r.ReplyTo != "heartbeat" {
+		t.Errorf("%+v", r)
 	}
 }
 

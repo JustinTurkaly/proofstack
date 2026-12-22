@@ -122,23 +122,28 @@ func (s *Session) phoenix(c *client, b []byte) {
 		r.ReplyTo = p.event
 		m, _ := payload.(map[string]any)
 		status, _ := m["status"].(string)
+		problem := ""
+		if topic == "phoenix" {
+			return // a heartbeat's answer
+		}
 		switch p.event {
-		case "heartbeat":
-			return
 		case phxJoin:
 			r = Record{Dir: State, Topic: topic, Event: Joined, Payload: m["response"]}
 			if status != "ok" {
 				r.Event = JoinRefused
 				delete(c.joins, topic)
-				s.problems = append(s.problems, Problem{c.name, JoinRefused,
-					fmt.Sprintf("the server refused %s's join of %s: %s", c.name, topic, inline(m["response"]))})
+				problem = fmt.Sprintf("the server refused %s's join of %s: %s", c.name, topic, inline(m["response"]))
 			}
 		case phxLeave:
 			r = Record{Dir: State, Topic: topic, Event: Left}
 			delete(c.joins, topic)
 			delete(c.leaving, topic)
 		}
-		s.add(c, r)
+		if problem != "" {
+			s.problem(c, r, problem)
+		} else {
+			s.add(c, r)
+		}
 		if p.answered != nil {
 			close(p.answered)
 		}
@@ -147,7 +152,8 @@ func (s *Session) phoenix(c *client, b []byte) {
 		if c.joins[topic] == join && join != "" {
 			delete(c.joins, topic)
 		}
-		s.problems = append(s.problems, Problem{c.name, phxError, fmt.Sprintf("%s's channel %s crashed on the server", c.name, topic)})
+		s.problem(c, r, fmt.Sprintf("%s's channel %s crashed on the server", c.name, topic))
+		return
 	case "phx_close":
 		// After a leave this only repeats it. Otherwise the server ended the
 		// channel on its own, which is worth keeping.

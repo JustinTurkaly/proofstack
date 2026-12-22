@@ -168,7 +168,7 @@
         {
           "id": "F-3.1",
           "kind": "live",
-          "name": "Dot joins",
+          "name": "Dot joins, and nothing after this looks at the connection",
           "live": {
             "actions": [
               {
@@ -224,11 +224,25 @@
         },
         {
           "id": "F-3.3",
-          "kind": "live",
-          "name": "Dot listens, and is closed",
-          "live": {
-            "listen_ms": 300
-          }
+          "kind": "http",
+          "name": "A message is posted after Dot is gone",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/rooms/shed/messages",
+            "body": {
+              "json": {
+                "from": "ana",
+                "text": "Dot?"
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 201
+            }
+          ]
         }
       ]
     },

@@ -128,43 +128,47 @@ func problemText(ps []live.Problem, expects []plan.Expect, err string) string {
 	return strings.Join(lines, "\n")
 }
 
-// names says whether a check looks for a problem's event, and for its
-// client when the check names one.
+// names says whether a check is about a problem: it names the problem's
+// event, and the record that tells of it is one the check looks for. A
+// check on another topic, client or reason doesn't excuse it.
 func names(expects []plan.Expect, p live.Problem) bool {
-	about := func(fields map[string]json.RawMessage) (event, other bool) {
-		var s string
-		if v, ok := fields["event"]; ok && json.Unmarshal(v, &s) == nil {
-			event = s == p.Event
-		}
-		s = ""
-		if v, ok := fields["client"]; ok && json.Unmarshal(v, &s) == nil {
-			other = s != p.Client
-		}
-		return event, other
-	}
+	fields := jsonReady(p.Record.Fields())
 	for _, e := range expects {
-		if e.Subject != "rows" || e.Not || e.Op == "absent" || e.Op == "is_empty" {
+		if e.Subject != "rows" || e.Not || len(fieldDiffs(fields, e.Where)) > 0 {
 			continue
 		}
-		event, other := about(e.Where)
-		var list []map[string]json.RawMessage
-		var one map[string]json.RawMessage
-		if e.Op == "match" && json.Unmarshal(e.Value, &one) == nil {
-			list = append(list, one)
-		} else if e.Op == "in_order" {
-			_ = json.Unmarshal(e.Value, &list)
-		}
-		for _, f := range list {
-			ev, ot := about(f)
-			if (event || ev) && !other && !ot {
+		_, about := e.Where["event"]
+		switch e.Op {
+		case "exists":
+			if about {
 				return true
 			}
-		}
-		if event && !other && len(list) == 0 {
-			return true
+		case "count":
+			if about && !zero(e.Value) {
+				return true
+			}
+		case "match", "in_order":
+			var list []map[string]json.RawMessage
+			var one map[string]json.RawMessage
+			if json.Unmarshal(e.Value, &one) == nil {
+				list = append(list, one)
+			} else {
+				_ = json.Unmarshal(e.Value, &list)
+			}
+			for _, want := range list {
+				_, named := want["event"]
+				if (about || named) && len(fieldDiffs(fields, want)) == 0 {
+					return true
+				}
+			}
 		}
 	}
 	return false
+}
+
+func zero(v json.RawMessage) bool {
+	var n float64
+	return json.Unmarshal(v, &n) == nil && n == 0
 }
 
 // rows lays the messages out for the step's checks, and hides the values
@@ -173,8 +177,8 @@ func (l *Live) rows(recs []live.Record, mask *run.Masker) *Rows {
 	list := make([]Record, len(recs))
 	for i, r := range recs {
 		list[i] = r.Fields()
-		addSecretFields(r.Payload, mask)
 	}
+	hideSecrets(recs, mask)
 	rows := recordRows(list)
 	// A check on a column no message has had yet waits for one, rather
 	// than failing for want of the column.
@@ -189,23 +193,36 @@ func (l *Live) rows(recs []live.Record, mask *run.Masker) *Rows {
 	return rows
 }
 
-func addSecretFields(v any, mask *run.Masker) {
+// hideSecrets adds the values of secret-named fields in the messages to
+// the mask. A client's own name stays readable even when a message repeats
+// it under such a field, or its lane would lose its heading.
+func hideSecrets(recs []live.Record, mask *run.Masker) {
+	clients := map[string]bool{}
+	for _, r := range recs {
+		clients[r.Client] = true
+	}
+	for _, r := range recs {
+		addSecretFields(r.Payload, clients, mask)
+	}
+}
+
+func addSecretFields(v any, clients map[string]bool, mask *run.Masker) {
 	switch x := v.(type) {
 	case map[string]any:
 		for k, f := range x {
 			switch f.(type) {
 			case map[string]any, []any:
-				addSecretFields(f, mask)
+				addSecretFields(f, clients, mask)
 			case nil, bool:
 			default:
-				if run.SecretName(k) {
+				if run.SecretName(k) && !clients[Text(f)] {
 					mask.AddNumber(Text(f))
 				}
 			}
 		}
 	case []any:
 		for _, f := range x {
-			addSecretFields(f, mask)
+			addSecretFields(f, clients, mask)
 		}
 	}
 }
@@ -213,6 +230,7 @@ func addSecretFields(v any, mask *run.Masker) {
 // timeline is what the run keeps: the messages since the last live step.
 func (l *Live) timeline(mask *run.Masker) *run.Live {
 	recs := l.session.Records()
+	hideSecrets(recs, mask)
 	t := &run.Live{Earlier: l.shown}
 	seen := map[string]bool{}
 	for _, r := range recs {
@@ -351,10 +369,74 @@ func (f *filler) walk(v any) any {
 	return v
 }
 
+// Leftover says what went wrong with the clients after the last live step,
+// if anything did: no check looked at it, so that step has to answer for it.
+func (l *Live) Leftover(mask *run.Masker) string {
+	text := problemText(l.session.TakeProblems(), nil, "")
+	if text == "" {
+		return ""
+	}
+	return "after this step, " + mask.Text(text)
+}
+
+// planSecrets hides what a plan writes out under a secret name, in a
+// message's fields and an address's query. {{vars}} stay, since they show
+// where a value comes from and not the value.
+func planSecrets(a plan.LiveAction) plan.LiveAction {
+	if head, query, ok := strings.Cut(a.URL, "?"); ok {
+		ps := strings.Split(query, "&")
+		for i, p := range ps {
+			if k, v, ok := strings.Cut(p, "="); ok && run.SecretName(k) && !strings.Contains(v, "{{") {
+				ps[i] = k + "=" + run.Masked
+			}
+		}
+		a.URL = head + "?" + strings.Join(ps, "&")
+	}
+	var v any
+	dec := json.NewDecoder(strings.NewReader(string(a.Payload)))
+	dec.UseNumber()
+	if len(a.Payload) == 0 || dec.Decode(&v) != nil {
+		return a
+	}
+	if hidden, changed := hideNamed(v); changed {
+		a.Payload, _ = json.Marshal(hidden)
+	}
+	return a
+}
+
+func hideNamed(v any) (any, bool) {
+	changed := false
+	switch x := v.(type) {
+	case []any:
+		for i := range x {
+			w, c := hideNamed(x[i])
+			x[i], changed = w, changed || c
+		}
+	case map[string]any:
+		for k, f := range x {
+			if s := Text(f); run.SecretName(k) && f != nil && !strings.Contains(s, "{{") {
+				x[k], changed = run.Masked, true
+				continue
+			}
+			w, c := hideNamed(f)
+			x[k], changed = w, changed || c
+		}
+	}
+	return v, changed
+}
+
+// PlanSecrets says whether a live action has a secret written in it, under
+// a name that looks like one, rather than in a var.
+func PlanSecrets(a plan.LiveAction) bool {
+	b := planSecrets(a)
+	return b.URL != a.URL || string(b.Payload) != string(a.Payload)
+}
+
 // DescribeLive says what a live step does, one line an action.
 func DescribeLive(l plan.Live) []string {
 	var out []string
 	for _, a := range l.Actions {
+		a = planSecrets(a)
 		body := string(a.Payload)
 		if a.Text != "" {
 			body = a.Text

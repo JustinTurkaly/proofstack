@@ -23,7 +23,13 @@ var (
 )
 
 // SecretName reports whether a variable, header or field name looks like it holds a secret.
-func SecretName(name string) bool { return reSecretName.MatchString(name) }
+func SecretName(name string) bool {
+	return reSecretName.MatchString(reAuthor.ReplaceAllString(name, "$1"))
+}
+
+// reAuthor finds "author", as in author_id, which holds "auth" but names
+// who wrote something. "authorization" is left alone.
+var reAuthor = regexp.MustCompile(`(?i)author([^i]|$)`)
 
 // NewMasker hides the given values, and anything that looks like a secret.
 func NewMasker(values []string) *Masker {

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"strings"
 )
 
 // liveClient is what the plan has done with a client so far, so a step
@@ -63,16 +62,19 @@ func checkLive(path string, st Step, clients map[string]*liveClient, setup bool,
 
 // provesNothingCame says whether a check passes when no message arrives.
 func provesNothingCame(e Expect) bool {
-	if e.Subject != "rows" {
-		return e.Not || e.Op == "is_empty" || e.Op == "less_than" || e.Op == "at_most"
+	if e.Not {
+		return true
 	}
 	switch e.Op {
 	case "absent", "is_empty":
-		return !e.Not
-	case "count":
-		return strings.TrimSpace(string(e.Value)) == "0" || e.Not
+		return true
+	case "less_than", "at_most":
+		return e.Subject == "row_count"
+	case "count", "equals", "at_least":
+		var n float64
+		return json.Unmarshal(e.Value, &n) == nil && n <= 0 && (e.Op == "count" || e.Subject == "row_count")
 	}
-	return e.Not
+	return false
 }
 
 func checkLiveAction(path string, a LiveAction, clients map[string]*liveClient, setup bool, add func(path, msg, fix string)) {

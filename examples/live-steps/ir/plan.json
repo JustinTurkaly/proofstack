@@ -844,13 +844,13 @@
             {
               "subject": "json",
               "op": "equals",
-              "path": "$.s.f3_3.status",
+              "path": "$.s.f3_1.status",
               "value": "failed"
             },
             {
               "subject": "json",
               "op": "contains",
-              "path": "$.s.f3_3.error",
+              "path": "$.s.f3_1.error",
               "value": "the server closed dot's connection with code 1008: removed from the chat"
             },
             {

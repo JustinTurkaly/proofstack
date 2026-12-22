@@ -360,7 +360,17 @@ func subject(subj string, row *int, column string, rows *Rows) (any, error) {
 // JSON, such as payload.text, rather than a column's own name.
 func inside(column string, rows *Rows) bool {
 	head, _, dotted := strings.Cut(column, ".")
-	return dotted && indexOf(rows.Columns, column) < 0 && indexOf(rows.Columns, head) >= 0
+	k := indexOf(rows.Columns, head)
+	if !dotted || k < 0 || indexOf(rows.Columns, column) >= 0 {
+		return false
+	}
+	for _, r := range rows.Values {
+		switch r[k].(type) {
+		case map[string]any, []any:
+			return true
+		}
+	}
+	return false // plain values have nothing inside: the name is a mistake
 }
 
 // narrowed is the rows whose fields equal where's values.

@@ -80,9 +80,11 @@ func (r Record) Fields() map[string]any {
 
 // Problem is something that went wrong with a client and that no action
 // asked for: the server refused it, closed it, or crashed its channel.
-// Event is the record's event, so a step that checks for it can expect it.
+// Record is the one that says so, so a check about it can be told apart
+// from a check about another client, topic or reason.
 type Problem struct {
-	Client, Event, Text string
+	Record Record
+	Text   string
 }
 
 // Session is one scenario's clients and their messages.
@@ -153,6 +155,14 @@ func (s *Session) add(c *client, r Record) {
 	}
 	r.N, r.At, r.Client, r.Conn = len(s.records), time.Since(s.start), c.name, c.conn
 	s.records = append(s.records, r)
+}
+
+// problem keeps a record of something that went wrong. The caller holds
+// s.mu.
+func (s *Session) problem(c *client, r Record, text string) {
+	s.add(c, r)
+	r.Client, r.Conn = c.name, c.conn
+	s.problems = append(s.problems, Problem{r, text})
 }
 
 // Do runs one action, whose {{vars}} are already filled in, and waits for
@@ -230,13 +240,17 @@ func (s *Session) open(ctx context.Context, a plan.LiveAction, timeout time.Dura
 				text += ": " + body
 			}
 			s.mu.Lock()
-			s.add(c, Record{Dir: State, Event: Refused, Payload: p})
-			s.problems = append(s.problems, Problem{c.name, Refused, text})
+			s.problem(c, Record{Dir: State, Event: Refused, Payload: p}, text)
 			s.mu.Unlock()
 			return nil
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return fmt.Errorf("%s could not connect within %s", c.name, timeout)
+		}
+		// The error quotes the whole address, with any key in its query.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
 		}
 		return fmt.Errorf("%s could not connect: %v", c.name, err)
 	}
@@ -318,12 +332,11 @@ func (s *Session) ended(c *client, err error) {
 			p["reason"] = ce.Reason
 			text += ": " + ce.Reason
 		}
-		s.add(c, Record{Dir: State, Event: Closed, Payload: p})
-		s.problems = append(s.problems, Problem{c.name, Closed, text})
+		s.problem(c, Record{Dir: State, Event: Closed, Payload: p}, text)
 		return
 	}
-	s.add(c, Record{Dir: State, Event: Dropped, Payload: map[string]any{"by": "server"}})
-	s.problems = append(s.problems, Problem{c.name, Dropped, fmt.Sprintf("%s's connection was lost: %v", c.name, err)})
+	s.problem(c, Record{Dir: State, Event: Dropped, Payload: map[string]any{"by": "server"}},
+		fmt.Sprintf("%s's connection was lost: %v", c.name, err))
 }
 
 // end closes a client's connection, politely or by cutting it.
@@ -343,9 +356,16 @@ func (s *Session) end(ctx context.Context, c *client, drop bool) {
 	if drop {
 		_ = c.ws.CloseNow()
 	} else {
-		stop := context.AfterFunc(ctx, func() { _ = c.ws.CloseNow() })
-		_ = c.ws.Close(websocket.StatusNormalClosure, "")
-		stop()
+		// A server that won't say goodbye back is cut off when time is up.
+		bye := make(chan struct{})
+		go func() {
+			defer close(bye)
+			_ = c.ws.Close(websocket.StatusNormalClosure, "")
+		}()
+		select {
+		case <-bye:
+		case <-ctx.Done():
+		}
 	}
 	c.cancel()
 	<-c.done

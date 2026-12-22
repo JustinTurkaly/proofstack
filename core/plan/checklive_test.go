@@ -22,20 +22,22 @@ func liveProblems(t *testing.T, steps string) string {
 func TestCheckLive(t *testing.T) {
 	open := `{"do":"open","client":"ana","url":"ws://x","protocol":"phoenix"}`
 	for name, tc := range map[string]struct{ steps, want string }{
-		"never connected":  {`[{"id":"1","kind":"live","live":{"actions":[{"do":"close","client":"ana"}]}}]`, `"ana" isn't connected here`},
-		"opened twice":     {`[{"id":"1","kind":"live","live":{"actions":[` + open + `,` + open + `]}}]`, "already connected"},
-		"after a drop":     {`[{"id":"1","kind":"live","live":{"actions":[` + open + `,{"do":"drop","client":"ana"},{"do":"join","client":"ana","topic":"a"}]}}]`, "isn't connected here"},
-		"send with no way": {`[{"id":"1","kind":"live","live":{"actions":[` + open + `,{"do":"send","client":"ana","payload":{}}]}}]`, "needs topic and event"},
-		"plain needs one":  {`[{"id":"1","kind":"live","live":{"actions":[{"do":"open","client":"b","url":"ws://x"},{"do":"send","client":"b"}]}}]`, "needs payload or text"},
-		"unknown do":       {`[{"id":"1","kind":"live","live":{"actions":[{"do":"poke","client":"b"}]}}]`, `"poke" is not something`},
-		"stray field":      {`[{"id":"1","kind":"live","live":{"actions":[{"do":"open","client":"b","url":"ws://x","topic":"t"}]}}]`, "open doesn't use it"},
-		"unlistened zero":  {`[{"id":"1","kind":"live","live":{},"expect":[{"subject":"rows","op":"count","value":0}]}]`, "set live.listen_ms"},
-		"eventually":       {`[{"id":"1","kind":"live","live":{"listen_ms":1},"eventually":{"timeout_ms":5}}]`, "set live.timeout_ms"},
-		"retry":            {`[{"id":"1","kind":"live","live":{"listen_ms":1},"retry":{"count":5}}]`, "again on every try"},
-		"one in order":     {`[{"id":"1","kind":"live","live":{},"expect":[{"subject":"rows","op":"in_order","value":[{"a":1}]}]}]`, "two or more objects"},
-		"nothing to do":    {`[{"id":"1","kind":"live","live":{}}]`, "has no actions"},
-		"a wait on it":     {`[{"id":"1","kind":"live","live":{"listen_ms":1}},{"id":"2","kind":"wait","wait":{"step":"1","timeout_ms":5}}]`, "is a live step, which a wait can't repeat"},
-		"status on it":     {`[{"id":"1","kind":"live","live":{"listen_ms":1},"expect":[{"subject":"status","op":"equals","value":200}]}]`, "a live step has no status"},
+		"never connected":   {`[{"id":"1","kind":"live","live":{"actions":[{"do":"close","client":"ana"}]}}]`, `"ana" isn't connected here`},
+		"opened twice":      {`[{"id":"1","kind":"live","live":{"actions":[` + open + `,` + open + `]}}]`, "already connected"},
+		"after a drop":      {`[{"id":"1","kind":"live","live":{"actions":[` + open + `,{"do":"drop","client":"ana"},{"do":"join","client":"ana","topic":"a"}]}}]`, "isn't connected here"},
+		"send with no way":  {`[{"id":"1","kind":"live","live":{"actions":[` + open + `,{"do":"send","client":"ana","payload":{}}]}}]`, "needs topic and event"},
+		"plain needs one":   {`[{"id":"1","kind":"live","live":{"actions":[{"do":"open","client":"b","url":"ws://x"},{"do":"send","client":"b"}]}}]`, "needs payload or text"},
+		"unknown do":        {`[{"id":"1","kind":"live","live":{"actions":[{"do":"poke","client":"b"}]}}]`, `"poke" is not something`},
+		"stray field":       {`[{"id":"1","kind":"live","live":{"actions":[{"do":"open","client":"b","url":"ws://x","topic":"t"}]}}]`, "open doesn't use it"},
+		"unlistened zero":   {`[{"id":"1","kind":"live","live":{},"expect":[{"subject":"rows","op":"count","value":0}]}]`, "set live.listen_ms"},
+		"unlistened column": {`[{"id":"1","kind":"live","live":{},"expect":[{"subject":"column","column":"payload.text","op":"count","value":0}]}]`, "set live.listen_ms"},
+		"unlistened 0.0":    {`[{"id":"1","kind":"live","live":{},"expect":[{"subject":"rows","op":"count","value":0.0}]}]`, "set live.listen_ms"},
+		"eventually":        {`[{"id":"1","kind":"live","live":{"listen_ms":1},"eventually":{"timeout_ms":5}}]`, "set live.timeout_ms"},
+		"retry":             {`[{"id":"1","kind":"live","live":{"listen_ms":1},"retry":{"count":5}}]`, "again on every try"},
+		"one in order":      {`[{"id":"1","kind":"live","live":{},"expect":[{"subject":"rows","op":"in_order","value":[{"a":1}]}]}]`, "two or more objects"},
+		"nothing to do":     {`[{"id":"1","kind":"live","live":{}}]`, "has no actions"},
+		"a wait on it":      {`[{"id":"1","kind":"live","live":{"listen_ms":1}},{"id":"2","kind":"wait","wait":{"step":"1","timeout_ms":5}}]`, "is a live step, which a wait can't repeat"},
+		"status on it":      {`[{"id":"1","kind":"live","live":{"listen_ms":1},"expect":[{"subject":"status","op":"equals","value":200}]}]`, "a live step has no status"},
 	} {
 		if got := liveProblems(t, tc.steps); !strings.Contains(got, tc.want) {
 			t.Errorf("%s: want %q in:\n%s", name, tc.want, got)
