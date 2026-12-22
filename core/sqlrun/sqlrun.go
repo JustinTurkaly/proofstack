@@ -227,6 +227,11 @@ func keepTrying(ctx context.Context, st plan.Step, out *run.Step, once func()) {
 func judge(out *run.Step, st plan.Step, rows *Rows, mask *run.Masker) (captured map[string]string) {
 	hideSecretColumns(rows, mask)
 	record(out.Query, rows, mask)
+	return check(out, st, rows, mask)
+}
+
+// check runs a step's expects on its rows and, when they pass, its captures.
+func check(out *run.Step, st plan.Step, rows *Rows, mask *run.Masker) (captured map[string]string) {
 	out.Status = run.Passed
 	for _, e := range st.Expect {
 		res := Expect(e, rows, mask)
@@ -304,6 +309,15 @@ func subject(subj string, row *int, column string, rows *Rows) (any, error) {
 		return float64(rows.Count()), nil
 	case "column":
 		k := indexOf(rows.Columns, column)
+		if inside(column, rows) {
+			vals := []any{}
+			for _, o := range rowObjects(rows) {
+				if v, ok := field(o, column); ok {
+					vals = append(vals, v)
+				}
+			}
+			return vals, nil
+		}
 		if k < 0 {
 			return nil, fmt.Errorf("the query returned no column %q (it returned %s)", column, columnList(rows.Columns))
 		}
@@ -316,6 +330,13 @@ func subject(subj string, row *int, column string, rows *Rows) (any, error) {
 		i := 0
 		if row != nil {
 			i = *row
+		}
+		if inside(column, rows) {
+			if i < 0 || i >= len(rows.Values) {
+				return nil, nil
+			}
+			v, _ := field(rowObjects(rows)[i], column)
+			return v, nil
 		}
 		if column != "" && indexOf(rows.Columns, column) < 0 {
 			return nil, fmt.Errorf("the query returned no column %q (it returned %s)", column, columnList(rows.Columns))
@@ -333,6 +354,37 @@ func subject(subj string, row *int, column string, rows *Rows) (any, error) {
 		return obj, nil
 	}
 	return nil, fmt.Errorf("a sql step can't check %q; use row_count, row or column", subj)
+}
+
+// inside says whether column is a dotted path into a column that holds
+// JSON, such as payload.text, rather than a column's own name.
+func inside(column string, rows *Rows) bool {
+	head, _, dotted := strings.Cut(column, ".")
+	k := indexOf(rows.Columns, head)
+	if !dotted || k < 0 || indexOf(rows.Columns, column) >= 0 {
+		return false
+	}
+	for _, r := range rows.Values {
+		switch r[k].(type) {
+		case map[string]any, []any:
+			return true
+		}
+	}
+	return false // plain values have nothing inside: the name is a mistake
+}
+
+// narrowed is the rows whose fields equal where's values.
+func narrowed(rows *Rows, where map[string]json.RawMessage) *Rows {
+	if len(where) == 0 {
+		return rows
+	}
+	out := &Rows{Columns: rows.Columns, Values: [][]any{}}
+	for i, o := range rowObjects(rows) {
+		if len(fieldDiffs(o, where)) == 0 {
+			out.Values = append(out.Values, rows.Values[i])
+		}
+	}
+	return out
 }
 
 // Expect checks one expect against the rows.
@@ -396,6 +448,7 @@ func Capture(cs []plan.Capture, rows *Rows, mask *run.Masker) ([]run.Captured, m
 	var out []run.Captured
 	raw := map[string]string{}
 	for _, c := range cs {
+		rows := narrowed(rows, c.Where)
 		val, err := subject(c.Subject, c.Row, c.Column, rows)
 		if err != nil {
 			return out, raw, fmt.Errorf("capture %s: %v", c.Name, err)

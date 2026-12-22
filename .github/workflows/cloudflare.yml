@@ -388,6 +388,12 @@ jobs:
           proofstack plan -o out/plan-data-checks.html examples/data-checks/curl
           PROOFSTACK_TIMEOUT=300 proofstack run -o out/run-data-checks.json --html out/evidence-data-checks.html --commit "$COMMIT" examples/data-checks/curl || code=$?
           envstack down --file examples/envstack-kitchen/stack/envstack.yaml --instance datachecks || true
+          # Live steps: who heard what, and in what order (HONEY-327).
+          go build -o /tmp/bin/livechat ./examples/live-steps/server
+          livechat > /tmp/livechat.log 2>&1 &
+          for i in $(seq 1 50); do curl -sf -o /dev/null http://127.0.0.1:8127/health && break; sleep 0.2; done
+          proofstack plan -o out/plan-live-steps.html examples/live-steps/curl
+          PROOFSTACK_VAR_chat_key=open-sesame-327 proofstack run -o out/run-live-steps.json --html out/evidence-live-steps.html --commit "$COMMIT" examples/live-steps/curl || code=$?
           # Store plugins with conformance (HONEY-214).
           proofstack plan -o out/plan-store-plugins.html examples/store-plugins/curl
           proofstack run -o out/run-store-plugins.json --html out/evidence-store-plugins.html --commit "$COMMIT" examples/store-plugins/curl || code=$?
@@ -442,6 +448,7 @@ jobs:
             proofstack --json publish --site _site --base-url "" out/evidence-data-checks-checks.html | tee out/published-data-checks-checks.json
           fi
           proofstack --json publish --site _site --base-url "" out/plan-data-checks.html out/evidence-data-checks.html | tee out/published-data-checks.json
+          proofstack --json publish --site _site --base-url "" out/plan-live-steps.html out/evidence-live-steps.html | tee out/published-live-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-store-plugins.html out/evidence-store-plugins.html | tee out/published-store-plugins.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui

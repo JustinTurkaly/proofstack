@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/JustinTurkaly/proofstack/internal/storeplugin"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -172,13 +173,22 @@ func where(recs []Record, ps []plan.Pair) []Record {
 	return out
 }
 
-// field finds a dotted path in a record: body.campaign.id.
+// field finds a dotted path in a record: body.campaign.id. A number picks
+// from a list, counted from 0: payload.history.0.text.
 func field(r Record, path string) (any, bool) {
 	if v, ok := r[path]; ok {
 		return v, true // a field whose own name holds a dot
 	}
 	var cur any = r
 	for _, part := range strings.Split(path, ".") {
+		if list, isList := cur.([]any); isList {
+			i, err := strconv.Atoi(part)
+			if err != nil || i < 0 || i >= len(list) {
+				return nil, false
+			}
+			cur = list[i]
+			continue
+		}
 		m, ok := cur.(map[string]any)
 		if !ok {
 			return nil, false

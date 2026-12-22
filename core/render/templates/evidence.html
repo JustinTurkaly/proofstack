@@ -136,6 +136,18 @@ table.rows th,table.rows td{padding:6px 12px;text-align:left;border-bottom:1px s
 table.rows th{position:sticky;top:0;background:var(--ps-box);color:var(--ps-muted);font-weight:600}
 table.rows td.null{color:var(--ps-faint);font-style:italic}
 table.rows td.n{color:var(--ps-faint);width:1%}
+.lvdo{margin:0;padding:8px 14px 8px 32px;font-size:12px;color:var(--ps-text-2);border-bottom:1px solid var(--ps-line);overflow-wrap:anywhere}
+.lvwrap{overflow:auto;max-height:520px}
+.lv{display:grid;grid-template-columns:auto repeat(var(--lanes),minmax(180px,1fr));gap:6px 10px;padding:10px 14px 12px;font-size:12px;align-items:start}
+.lvh{font-weight:700;color:var(--ps-text-2);position:sticky;top:0;background:var(--ps-card);padding:2px 0}
+.lvt{grid-column:1;color:var(--ps-muted);white-space:nowrap;padding-top:5px}
+.lvm{border:1px solid var(--ps-line);border-left:3px solid var(--ps-line-2);border-radius:5px;padding:4px 8px;overflow-wrap:anywhere;color:var(--ps-text-2)}
+.lvm code{display:block;color:var(--ps-muted);font-size:11.5px}
+.lvm.lv-in{border-left-color:var(--ps-ok)}
+.lvm.lv-out{border-left-color:var(--ps-accent)}
+.lvm.lv-state{border-style:dashed}
+.lvm.bad{border-color:var(--ps-bad)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .qnone{padding:10px 14px 12px;font-size:12px;color:var(--ps-muted)}
 @keyframes qbar{0%{width:0}60%{width:78%}100%{width:100%}}
 @keyframes qin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -293,7 +305,7 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
           <summary>
             <span class="mark m-{{.Status}}" aria-label="{{.Status}}">{{sym .Status}}</span>
             <span class="what"><b>{{.Name}}</b>
-              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{else if .Action}}<span><span class="meth">UI</span> {{.Action}}</span>{{else if .Command}}<span class="mono"><span class="meth">CLI</span> {{.Command}}</span>{{else if .Query}}<span class="mono"><span class="meth">{{if .Query.Store}}{{.Query.Store}}{{else}}SQL{{end}}</span> {{.Query.Line}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .Waited}}<span>waited {{.Waited}}</span>{{end}}{{if .StoppedBy}}<span>skipped: {{.StoppedByName}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
+              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{else if .Action}}<span><span class="meth">UI</span> {{.Action}}</span>{{else if .Command}}<span class="mono"><span class="meth">CLI</span> {{.Command}}</span>{{else if .Query}}<span class="mono"><span class="meth">{{if .Query.Store}}{{.Query.Store}}{{else}}SQL{{end}}</span> {{.Query.Line}}</span>{{else if .Live}}<span><span class="meth">LIVE</span> {{.Live.Line}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .Waited}}<span>waited {{.Waited}}</span>{{end}}{{if .StoppedBy}}<span>skipped: {{.StoppedByName}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
             </span>
             <svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </summary>
@@ -338,6 +350,20 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
                   {{else}}<div class="qnone">{{if .Write}}The query returned no rows.{{else}}No result recorded.{{end}}</div>{{end}}
                 </div>
               </div>
+            </div>
+            {{end}}
+            {{else if .Live}}{{with .Live}}
+            <div class="pane"{{if gt (len .Lanes) 2}} style="grid-column:1/-1"{{end}}>
+              <h3>Messages{{if .Earlier}} · {{.Earlier}} earlier {{if eq .Earlier 1}}one is{{else}}ones are{{end}} in the steps above{{end}}</h3>
+              {{if .Does}}<ol class="lvdo">{{range .Does}}<li>{{.}}</li>{{end}}</ol>{{end}}
+              {{if .Rows}}
+              <div class="lvwrap"><div class="lv" style="--lanes:{{len .Lanes}}">
+                <span class="lvh lvt">Time</span>{{range $i, $c := .Lanes}}<span class="lvh" style="grid-column:{{inc (inc $i)}}">{{$c}}</span>{{end}}
+                {{range .Rows}}<span class="lvt mono" style="--i:{{.N}}">{{.At}}</span><div class="lvm lv-{{.Dir}}{{if .Bad}} bad{{end}}" style="grid-column:{{inc .Lane}};--i:{{.N}}"><span class="lvw"><span aria-hidden="true">{{.Arrow}}</span> <span class="sr">{{.Client}} {{if eq .Dir "in"}}received{{else if eq .Dir "out"}}sent{{end}} </span>{{if .Event}}<b>{{.Event}}</b>{{end}}{{if .Topic}} <span class="muted">{{.Topic}}</span>{{end}}{{if .Conn}} <span class="muted">connection {{.Conn}}</span>{{end}}</span>{{if .Body}}<code>{{.Body}}{{if .Cut}}…{{end}}</code>{{end}}</div>
+                {{end}}
+              </div></div>
+              {{if .Truncated}}<div class="qnone">First {{len .Rows}} shown.</div>{{end}}
+              {{else}}<div class="qnone">Nothing was sent or heard in this step.</div>{{end}}
             </div>
             {{end}}
             {{else if .Command}}

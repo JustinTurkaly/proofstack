@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/live"
 	"github.com/JustinTurkaly/proofstack/core/mutate"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
@@ -101,6 +102,7 @@ type evStep struct {
 	Action                     string // for a browser step: what it did, in words
 	Command                    string // for a cli step: the command line
 	Query                      *evQuery
+	Live                       *evLive
 	UI                         bool
 	Tries                      int
 	Waited                     string
@@ -140,6 +142,31 @@ type evQuery struct {
 	Rows      []evRow
 	RowCount  int
 	Truncated bool
+}
+
+// evLive is what a live step did and its clients' messages, one lane each.
+type evLive struct {
+	Line      string   // what the step does, on one line
+	Does      []string // and in full, one line an action
+	Lanes     []string // the clients
+	Rows      []evMessage
+	Earlier   int
+	Truncated bool
+}
+
+// evMessage is one message or connection change, in its client's lane.
+type evMessage struct {
+	N          int // from 0, for the walkthrough's one-by-one reveal
+	Lane       int // from 1
+	At         string
+	Client     string
+	Conn       int // set only after a reconnect
+	Dir, Arrow string
+	Event      string // what happened, or the message's event
+	Topic      string
+	Body       string
+	Bad        bool // the server refused or lost it
+	Cut        bool
 }
 
 type evRow struct {
@@ -464,6 +491,9 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 				text := sqlrun.Describe(*ps.Data)
 				s.Query = &evQuery{Store: storeName(ps.Data.Store), Connection: ps.Data.Connection, Text: text, Line: oneLineQuery(text)}
 			}
+			if st.Live != nil || ps.Live != nil {
+				s.Live = liveView(st.Live, ps.Live)
+			}
 			if st.Response != nil {
 				resp := *st.Response
 				resp.Body = prettyBody(resp.Body)
@@ -596,6 +626,8 @@ func checkName(e run.ExpectResult) string {
 			return s + " are absent"
 		case "exists":
 			return s + " exist"
+		case "in_order":
+			return s + " come in order"
 		}
 	case "row", "column":
 		s = e.Path
@@ -712,6 +744,53 @@ func queryView(q *run.Query) *evQuery {
 		Columns: q.Columns, RowCount: q.RowCount, Truncated: q.Truncated}
 	for i, r := range q.Rows {
 		v.Rows = append(v.Rows, evRow{N: i, Cells: r})
+	}
+	return v
+}
+
+// liveView is a live step's messages for the page, each in its client's
+// lane. More than four clients share lanes' width, so a name is on every
+// message as well as at the head of its lane.
+func liveView(l *run.Live, p *plan.Live) *evLive {
+	v := &evLive{}
+	if p != nil {
+		v.Line, v.Does = sqlrun.LiveLine(*p), sqlrun.DescribeLive(*p)
+	}
+	if l == nil {
+		return v
+	}
+	v.Lanes, v.Earlier, v.Truncated = l.Clients, l.Earlier, l.Truncated
+	lane := map[string]int{}
+	for i, c := range l.Clients {
+		lane[c] = i + 1
+	}
+	for i, m := range l.Messages {
+		e := evMessage{N: i, Lane: lane[m.Client], At: fmt.Sprintf("%.3fs", float64(m.AtMs)/1000), Client: m.Client,
+			Dir: m.Dir, Topic: m.Topic, Event: strings.ReplaceAll(m.Event, "_", " "), Body: m.Body, Cut: m.Cut}
+		if m.Conn > 1 {
+			e.Conn = m.Conn
+		}
+		switch m.Dir {
+		case "in":
+			e.Arrow, e.Event, e.Bad = "←", m.Event, m.Event == live.ChannelCrashed
+			if m.ReplyTo != "" {
+				e.Event = "answer to " + m.ReplyTo
+			}
+		case "out":
+			e.Arrow, e.Event = "→", m.Event
+		default:
+			e.Arrow = "●"
+			switch m.Event {
+			case "refused", "join_refused":
+				e.Bad = true
+			case "closed", "dropped":
+				e.Bad = !strings.Contains(m.Body, `"by":"client"`)
+				if !e.Bad {
+					e.Body = ""
+				}
+			}
+		}
+		v.Rows = append(v.Rows, e)
 	}
 	return v
 }

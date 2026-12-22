@@ -111,6 +111,7 @@ Step kinds are the heart of the design. v1 has four, plus `native`:
 | `cli` | command, args, env, expect (exit code, stdout, stderr) | Run a migration and check its output |
 | `wait` | until (another step's expect), timeout, interval | Poll until the job is COMPLETED |
 | `sql` | sql (connection, query, params, write), expect, capture, retry | Query Postgres and check the row the API wrote (added after v1, HONEY-180) |
+| `live` | actions (`open`, `join`, `leave`, `send`, `close`, `drop`) on named clients, expect, capture | Two people join a room and both hear a message (added after v1, HONEY-327) |
 | `native` | format, code | Raw code for one back end (see below) |
 
 `expect` uses one small vocabulary everywhere: a subject (`status`, `header`, `json`, `text`, `element`, `exit_code`, `stdout`, `stderr`, `duration`, and for `sql` steps `row_count`, `row` and `column`), an operator (`equals`, `contains`, `matches`, `exists`, `count`, `less_than`, `greater_than`, `at_least`, `at_most`, `starts_with`, `ends_with`, `is_type`, `is_empty`), and a value. A check a back end can't map keeps its original text with subject or op `native`. That vocabulary is what the pages put into plain words, so "expected 422, got 500" reads the same for every format.
@@ -304,6 +305,16 @@ Expect subjects are `row_count`, `row` (the row numbered by `row`, counted from 
 No test format runs SQL itself, so Proofstack does. For Hurl and curl, `proofstack run` splits a scenario at each `sql` step: the steps before it run in the back end, in their own folder under `.proofstack/segments`, then Proofstack runs the query, then the next steps run with every capture so far. Scenarios without a `sql` step run as before. The connection var is never passed to the back end. Hurl files keep a `sql` step as a comment block (`# @sql` … `# @end` holding the step as JSON), so a folder reads back to the same plan; curl scripts keep it in their `# plan:` line. Conformance scenario KS-15 holds both to this against a real Postgres when `PROOFSTACK_CONFORMANCE_DB` is set; without it, the claims only that scenario uses are listed as untested.
 
 The evidence page shows the query, its params and the rows it returned, with each check as expected and got. It is static by default; a "Run query" button replays it with a short loading bar before the rows appear, for recorded walkthroughs (`label[data-proofstack="run-query"]`). Still to come: SQLite, plugin back ends, and the shared expectation layer for other stores (HONEY-209, HONEY-210).
+
+### Live connections (HONEY-327, built)
+
+A `live` step drives named WebSocket clients and checks what each was told. It reuses what `sql` and `data` steps set up: Proofstack runs it itself between the back end's segments (`plan.Own`), Hurl and curl files hold it as a comment block, and what came back is a list of rows. So a message is a record with a client, a direction, a topic, an event and a payload, and the checks are the ones every store already has, plus `in_order`. No new assertion language, and no new runner.
+
+`core/live` holds a scenario's connections in a `Session`, which outlives a step: `sqlrun.Interleave` starts one per scenario and closes it at the end. Phoenix channels are a thin layer over it that turns the protocol's own messages into plain events (`joined`, `join_refused`, `left`), checked by hand against Phoenix 1.8 as well as the example's server.
+
+Two choices keep these tests honest. The checks see every message since the scenario began, not since the last step, because a message that lands between two steps would otherwise be lost to a race. And a check that passes when nothing arrives needs `listen_ms`, because it would pass at once.
+
+The evidence page shows each step's new messages in time order, a lane for each client. Not built: binary payloads, server-sent events and other subscription protocols (GraphQL, Socket.IO), which can be sent as plain JSON by hand.
 
 ### Next (planned, not started)
 

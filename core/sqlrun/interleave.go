@@ -18,8 +18,8 @@ import (
 // between sql steps, inside the test folder.
 const SegmentDir = ".proofstack/segments"
 
-// Has reports whether a plan has any step Proofstack runs itself: a sql
-// or seed step.
+// Has reports whether a plan has any step Proofstack runs itself: a sql,
+// seed, data or live step.
 func Has(p *plan.Plan) bool {
 	for _, sc := range p.Scenarios {
 		if scenarioHasSQL(sc) {
@@ -226,6 +226,7 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 		captured := map[string]string{}
 		stopped := false
 		steps := sc.Steps
+		clients := NewLive()
 		for len(steps) > 0 {
 			if stopped {
 				for _, st := range steps {
@@ -250,6 +251,8 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 					res, caps = Seed(ctx, f.Envstack, st, all, mask)
 				case plan.KindData:
 					res, caps = DataStep(ctx, st, all, mask, f.Read)
+				case plan.KindLive:
+					res, caps = clients.Step(ctx, st, all, mask)
 				default:
 					res, caps = Step(ctx, st, all, mask, f.Query)
 				}
@@ -271,6 +274,7 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 			steps = steps[n:]
 			rep, caps, rel, err := runSeg([]plan.Scenario{part}, captured)
 			if err != nil {
+				clients.Close()
 				return nil, 0, "", err
 			}
 			if rep == nil || len(rep.Scenarios) == 0 {
@@ -304,6 +308,15 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 			out.Steps = append(out.Steps, s.Steps...)
 			out.DurationMs += s.DurationMs
 		}
+		if left := clients.Leftover(mask); left != "" && !stopped {
+			for k := len(out.Steps) - 1; k >= 0; k-- {
+				if out.Steps[k].Live != nil {
+					out.Steps[k].Status, out.Steps[k].Error = run.Failed, left
+					break
+				}
+			}
+		}
+		clients.Close()
 		out.Status = run.ScenarioStatus(out.Steps)
 		results[i] = &out
 	}
@@ -353,7 +366,7 @@ func rebase(s *run.Scenario, rel string) {
 // kind and its expect and capture subjects. Checks on a sql step are run
 // by Proofstack, so they take every op the back end claims.
 func WithSQL(c plan.Caps) plan.Caps {
-	c.Kinds = append(append([]string{}, c.Kinds...), plan.KindSQL, plan.KindSeed, plan.KindData)
+	c.Kinds = append(append([]string{}, c.Kinds...), plan.KindSQL, plan.KindSeed, plan.KindData, plan.KindLive)
 	c.Subjects = append(append([]string{}, c.Subjects...), append([]string{"rows"}, Subjects...)...)
 	c.Captures = append(append([]string{}, c.Captures...), Subjects...)
 	for _, op := range plan.RowsOps {

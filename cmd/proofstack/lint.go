@@ -12,6 +12,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/core/sqlrun"
 )
 
 // Lint levels. An error makes lint exit 1; a warning doesn't.
@@ -248,10 +249,30 @@ func lintSecrets(dir string, p *plan.Plan) []finding {
 	}
 	for _, sc := range p.Scenarios {
 		for _, st := range sc.Steps {
-			if st.Request == nil {
-				continue
+			var headers []plan.Pair
+			if st.Request != nil {
+				headers = st.Request.Headers
 			}
-			for _, h := range st.Request.Headers {
+			if st.Live != nil {
+				for _, a := range st.Live.Actions {
+					headers = append(headers, a.Headers...)
+					if sqlrun.PlanSecrets(a) {
+						file, line := at(st.Source)
+						out = append(out, finding{Level: levelWarning, Check: "credential-in-test", ID: st.ID, File: file, Line: line,
+							Message: fmt.Sprintf("step %s has %s %s something that looks secret, written in the test", st.ID, a.Client, a.Do),
+							Fix:     "use a variable instead, such as {{socket_token}}, and mark it secret in proofstack.json"})
+					}
+					for _, q := range a.Query {
+						if run.SecretName(q.Name) && q.Value != "" && !strings.Contains(q.Value, "{{") {
+							file, line := at(st.Source)
+							out = append(out, finding{Level: levelWarning, Check: "credential-in-test", ID: st.ID, File: file, Line: line,
+								Message: fmt.Sprintf("step %s connects with %s, which looks secret, written in the test", st.ID, q.Name),
+								Fix:     "use a variable instead, such as {{socket_token}}, and mark it secret in proofstack.json"})
+						}
+					}
+				}
+			}
+			for _, h := range headers {
 				if credentialHeader.MatchString(h.Name) && h.Value != "" && !strings.Contains(h.Value, "{{") {
 					file, line := at(st.Source)
 					level := levelError

@@ -109,6 +109,7 @@ type Step struct {
 	Captures    []Captured     `json:"captures,omitempty"`
 	Response    *Response      `json:"response,omitempty"`
 	Query       *Query         `json:"query,omitempty"`
+	Live        *Live          `json:"live,omitempty"`
 	Error       string         `json:"error,omitempty"`
 	Attachments []Attachment   `json:"attachments,omitempty"`
 	// Replay points at the recording of the code this step's request ran
@@ -191,6 +192,33 @@ type Query struct {
 	Rows       [][]string `json:"rows,omitempty"`
 	RowCount   int        `json:"row_count"`
 	Truncated  bool       `json:"truncated,omitempty"`
+}
+
+// Live is what a live step's clients sent and heard since the live step
+// before it, in order, size-capped and with secrets masked.
+type Live struct {
+	// Clients are every client of the scenario so far, in the order they
+	// connected.
+	Clients []string `json:"clients,omitempty"`
+	// Earlier is how many messages the live steps before this one hold.
+	Earlier   int       `json:"earlier,omitempty"`
+	Messages  []Message `json:"messages,omitempty"`
+	Truncated bool      `json:"truncated,omitempty"`
+}
+
+// Message is one message a client sent (dir out) or received (in), or one
+// change to its connection (state).
+type Message struct {
+	AtMs   int64  `json:"at_ms"` // since the scenario began
+	Client string `json:"client"`
+	Conn   int    `json:"conn"` // 1 for the client's first connection, 2 after it reconnects
+	Dir    string `json:"dir"`
+	Topic  string `json:"topic,omitempty"`
+	Event  string `json:"event,omitempty"`
+	// ReplyTo is the event an answer answers.
+	ReplyTo string `json:"reply_to,omitempty"`
+	Body    string `json:"body,omitempty"`
+	Cut     bool   `json:"cut,omitempty"`
 }
 
 // Null is how a sql NULL shows in Query.Rows.
