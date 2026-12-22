@@ -14,6 +14,7 @@ import (
 	"github.com/godeps/opus"
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
+	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
@@ -71,9 +72,50 @@ func join(r request) (*caller, any, error) {
 	if rest, ok := strings.CutPrefix(url, "http"); ok {
 		url = "ws" + rest
 	}
+	for try := 1; ; try++ {
+		again, err := c.enter(url, token)
+		if again && try < 5 {
+			continue
+		}
+		if err == nil {
+			break
+		}
+		// Neither the address nor the server's answer may show the token.
+		var ue *neturl.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		why := err.Error()
+		if at := strings.Index(why, token); at >= 0 {
+			why = strings.TrimRight(why[:at], ": ")
+		}
+		if strings.HasPrefix(why, "unauthorized") {
+			return nil, map[string]any{"reason": why}, nil
+		}
+		return nil, nil, errors.New(why)
+	}
+	for _, p := range others(c.room) {
+		c.joined(p.(*lksdk.RemoteParticipant))
+	}
+	return c, nil, nil
+}
+
+// enter joins the room. again says that the SDK lost its place while joining,
+// and that a fresh try is due: version 2.20.1 starts reading the server's
+// messages before it has kept its own offer, so an answer that comes at once
+// is thrown away, and the join would only time out.
+func (c *caller) enter(url, token string) (again bool, err error) {
+	var room *lksdk.Room
 	cb := lksdk.NewRoomCallback()
-	cb.OnParticipantConnected = func(p *lksdk.RemoteParticipant) { c.joined(p) }
+	cb.OnParticipantConnected = func(p *lksdk.RemoteParticipant) {
+		if c.in(room) {
+			c.joined(p)
+		}
+	}
 	cb.OnParticipantDisconnected = func(p *lksdk.RemoteParticipant) {
+		if !c.in(room) {
+			return
+		}
 		c.mu.Lock()
 		delete(c.present, p.Identity())
 		c.mu.Unlock()
@@ -81,7 +123,7 @@ func join(r request) (*caller, any, error) {
 	}
 	cb.OnDisconnectedWithReason = func(reason lksdk.DisconnectionReason) {
 		c.mu.Lock()
-		mine := c.leaving
+		mine := c.leaving || c.room != room
 		c.mu.Unlock()
 		if !mine {
 			say(line{Client: c.name, Ended: strings.ReplaceAll(string(reason), "_", " ")})
@@ -105,8 +147,10 @@ func join(r request) (*caller, any, error) {
 			c.caption(who(p), s.Text, s.Final, time.Now().UnixMilli())
 		}
 	}
-	room := lksdk.NewRoom(cb)
+	room = lksdk.NewRoom(cb)
+	c.mu.Lock()
 	c.room = room
+	c.mu.Unlock()
 	if err := room.RegisterTextStreamHandler(captionTopic, func(s *lksdk.TextStreamReader, from string) {
 		text := s.ReadAll()
 		if t := s.Info.Attributes["lk.transcribed_track_id"]; t != "" {
@@ -116,32 +160,48 @@ func join(r request) (*caller, any, error) {
 		}
 		c.caption(from, text, s.Info.Attributes["lk.transcription_final"] != "false", s.Info.Timestamp)
 	}); err != nil {
-		return nil, nil, err
+		return false, err
 	}
 	if err := room.RegisterTextStreamHandler(chatTopic, func(s *lksdk.TextStreamReader, from string) {
 		c.tell("text", chatTopic, map[string]any{"who": from, "text": s.ReadAll()})
 	}); err != nil {
-		return nil, nil, err
+		return false, err
 	}
-	if err := room.JoinWithToken(url, token, lksdk.WithSinglePeerConnection()); err != nil {
-		// Neither the address nor the server's answer may show the token.
-		var ue *neturl.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		why := err.Error()
-		if at := strings.Index(why, token); at >= 0 {
-			why = strings.TrimRight(why[:at], ": ")
-		}
-		if strings.HasPrefix(why, "unauthorized") {
-			return nil, map[string]any{"reason": why}, nil
-		}
-		return nil, nil, errors.New(why)
+	lost, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- room.JoinWithToken(url, token, lksdk.WithSinglePeerConnection(),
+			lksdk.WithLogger(&lostAnswer{Logger: logger.GetDiscardLogger(), lost: sync.OnceFunc(func() { close(lost) })}))
+	}()
+	select {
+	case err = <-done:
+		return false, err
+	case <-lost:
+		go func() {
+			if <-done == nil {
+				room.Disconnect()
+			}
+		}()
+		return true, errors.New("the server's answer came too early each time")
 	}
-	for _, p := range room.GetRemoteParticipants() {
-		c.joined(p)
+}
+
+// lostAnswer is the SDK's log, where the thrown away answer shows.
+type lostAnswer struct {
+	logger.Logger
+	lost func()
+}
+
+func (l *lostAnswer) Errorw(msg string, err error, _ ...any) {
+	if msg == "could not set remote description" {
+		l.lost()
 	}
-	return c, nil, nil
+}
+
+// in says whether room is the one the caller is in, not one given up on.
+func (c *caller) in(room *lksdk.Room) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.room == room
 }
 
 // joined tells of a participant once, whether they were there already or

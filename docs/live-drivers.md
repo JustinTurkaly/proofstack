@@ -17,7 +17,7 @@ ip=$(hostname -I | cut -d' ' -f1) # on a Mac: ipconfig getifaddr en0
 livekit-server --keys "callkey: $CALL_SECRET" --bind 127.0.0.1 --bind "$ip" --node-ip "$ip"
 ```
 
-The secret has to be 32 characters or longer. Give the machine's own address as well as 127.0.0.1: in some sandboxes, a server on 127.0.0.1 alone makes a join slow, and now and then it never connects. The driver is tested with server 1.9.11. It works with LiveKit Cloud too, but every run then uses that account's minutes.
+The secret has to be 32 characters or longer. Give the machine's own address as well as 127.0.0.1: in some sandboxes, a server on 127.0.0.1 alone makes each join a second slower. The driver is tested with server 1.9.11. It works with LiveKit Cloud too, but every run then uses that account's minutes.
 
 ## The protocol, live-driver/v1
 

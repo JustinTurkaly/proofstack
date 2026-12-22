@@ -19,8 +19,7 @@ go build -C adapters/livekit -o "$(realpath "$bin")/prooflive-livekit" ./proofli
 
 # Sound goes over the machine's own address, not 127.0.0.1: callers send from
 # the first, and on some machines (gVisor sandboxes are one) an answer from
-# the second then looks like a stranger's, so a join takes a second longer
-# and now and then never connects.
+# the second then looks like a stranger's, and each join takes a second.
 ip=$(hostname -I | cut -d' ' -f1)
 livekit-server --keys "callkey: $PROOFSTACK_VAR_call_secret" --bind 127.0.0.1 --bind "$ip" --node-ip "$ip" > /tmp/livekit.log 2>&1 &
 for _ in $(seq 1 50); do
