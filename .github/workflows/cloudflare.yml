@@ -403,6 +403,11 @@ jobs:
           # App steps: a native app's screens from its saved results (HONEY-329).
           proofstack plan -o out/plan-app-steps.html examples/app-steps/curl
           proofstack run -o out/run-app-steps.json --html out/evidence-app-steps.html --commit "$COMMIT" examples/app-steps/curl || code=$?
+          # Calls: who heard whom, on a local LiveKit server (HONEY-330).
+          export PROOFSTACK_VAR_call_secret=open-sesame-330-open-sesame-330-ok
+          examples/call-steps/start.sh /tmp/bin || code=$? # the other pages still publish
+          proofstack plan -o out/plan-call-steps.html examples/call-steps/curl
+          proofstack run -o out/run-call-steps.json --html out/evidence-call-steps.html --commit "$COMMIT" examples/call-steps/curl || code=$?
           # Store plugins with conformance (HONEY-214).
           proofstack plan -o out/plan-store-plugins.html examples/store-plugins/curl
           proofstack run -o out/run-store-plugins.json --html out/evidence-store-plugins.html --commit "$COMMIT" examples/store-plugins/curl || code=$?
@@ -460,6 +465,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-live-steps.html out/evidence-live-steps.html | tee out/published-live-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-speed-steps.html out/evidence-speed-steps.html | tee out/published-speed-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-app-steps.html out/evidence-app-steps.html | tee out/published-app-steps.json
+          proofstack --json publish --site _site --base-url "" out/plan-call-steps.html out/evidence-call-steps.html | tee out/published-call-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-store-plugins.html out/evidence-store-plugins.html | tee out/published-store-plugins.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui

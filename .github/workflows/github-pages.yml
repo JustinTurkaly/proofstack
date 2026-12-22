@@ -74,6 +74,7 @@ jobs:
         env:
           COMMIT: ${{ github.event.pull_request.head.sha }}
           PROOFSTACK_VAR_chat_key: open-sesame-327 # the live-steps example server's own key
+          PROOFSTACK_VAR_call_secret: open-sesame-330-open-sesame-330-ok # and the call-steps one's
         run: |
           mkdir -p out
           go build -o /tmp/bin/livechat ./examples/live-steps/server
@@ -83,7 +84,8 @@ jobs:
           go build -o /tmp/bin/speedserver ./examples/speed-steps/server
           speedserver > /tmp/speedserver.log 2>&1 &
           for i in $(seq 1 50); do curl -sf -o /dev/null http://127.0.0.1:8129/quick && break; sleep 0.2; done
-          for d in github-pages pages-project live-steps speed-steps app-steps; do
+          examples/call-steps/start.sh /tmp/bin || code=$? # the other pages still publish
+          for d in github-pages pages-project live-steps speed-steps app-steps call-steps; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
             proofstack --json publish --site _pr_site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" > "out/published-$d.json"

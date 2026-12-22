@@ -1,0 +1,224 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Calls that go wrong",
+  "vars": [
+    {
+      "name": "call_url",
+      "value": "http://127.0.0.1:7880"
+    },
+    {
+      "name": "call_id",
+      "value": "callkey"
+    },
+    {
+      "name": "call_secret",
+      "secret": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F-1",
+      "title": "Someone stays silent",
+      "steps": [
+        {
+          "id": "F-1.1",
+          "kind": "live",
+          "name": "Ana and Ben join",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ana",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "room",
+                    "value": "shed"
+                  },
+                  {
+                    "name": "api_key",
+                    "value": "{{call_id}}"
+                  },
+                  {
+                    "name": "api_secret",
+                    "value": "{{call_secret}}"
+                  }
+                ]
+              },
+              {
+                "do": "open",
+                "client": "ben",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "room",
+                    "value": "shed"
+                  },
+                  {
+                    "name": "api_key",
+                    "value": "{{call_id}}"
+                  },
+                  {
+                    "name": "api_secret",
+                    "value": "{{call_secret}}"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ana",
+                "event": "joined",
+                "payload.who": "ben"
+              }
+            }
+          ]
+        },
+        {
+          "id": "F-1.2",
+          "kind": "live",
+          "name": "Only Ana plays",
+          "live": {
+            "actions": [
+              {
+                "do": "play",
+                "client": "ana",
+                "tone": 440
+              }
+            ],
+            "timeout_ms": 3000
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ben",
+                "event": "heard",
+                "payload.who": "ana",
+                "payload.tone": 440
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ana",
+                "event": "heard",
+                "payload.who": "ben"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F-2",
+      "title": "A wrong key",
+      "steps": [
+        {
+          "id": "F-2.1",
+          "kind": "live",
+          "name": "Eve joins with the wrong key",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "eve",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "room",
+                    "value": "shed"
+                  },
+                  {
+                    "name": "api_key",
+                    "value": "{{call_id}}"
+                  },
+                  {
+                    "name": "api_secret",
+                    "value": "not-the-key-not-the-key-not-the-key"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "F-3",
+      "title": "Nobody captions",
+      "steps": [
+        {
+          "id": "F-3.1",
+          "kind": "live",
+          "name": "No caption comes",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ana",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "room",
+                    "value": "barn"
+                  },
+                  {
+                    "name": "api_key",
+                    "value": "{{call_id}}"
+                  },
+                  {
+                    "name": "api_secret",
+                    "value": "{{call_secret}}"
+                  }
+                ]
+              },
+              {
+                "do": "open",
+                "client": "ben",
+                "url": "{{call_url}}",
+                "protocol": "livekit",
+                "query": [
+                  {
+                    "name": "room",
+                    "value": "barn"
+                  },
+                  {
+                    "name": "api_key",
+                    "value": "{{call_id}}"
+                  },
+                  {
+                    "name": "api_secret",
+                    "value": "{{call_secret}}"
+                  }
+                ]
+              }
+            ],
+            "timeout_ms": 2500
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "client": "ben",
+                "event": "caption",
+                "payload.who": "ana"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

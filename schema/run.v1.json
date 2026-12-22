@@ -385,7 +385,12 @@
         "clients": {"type": "array", "items": {"type": "string"}, "description": "Every client of the scenario so far, in the order they connected."},
         "earlier": {"type": "integer", "minimum": 0, "description": "How many messages the live steps before this one hold."},
         "messages": {"type": "array", "items": {"$ref": "#/$defs/message"}},
-        "truncated": {"type": "boolean", "description": "Messages were left out for size."}
+        "truncated": {"type": "boolean", "description": "Messages were left out for size."},
+        "in_call": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The clients in a call: what they heard is measured, and how it sounds is still for a person to judge."
+        }
       },
       "additionalProperties": false
     },

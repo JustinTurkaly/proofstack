@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -97,11 +98,12 @@ type Session struct {
 	overflow  bool
 	changed   chan struct{} // closed, and replaced, at each new record
 	beatEvery time.Duration
+	drivers   map[string]*driver // by protocol; only actions, which take turns, use it
 }
 
 // New starts a session with no clients.
 func New() *Session {
-	return &Session{start: time.Now(), clients: map[string]*client{}, beatEvery: heartbeatEvery, changed: make(chan struct{})}
+	return &Session{start: time.Now(), clients: map[string]*client{}, drivers: map[string]*driver{}, beatEvery: heartbeatEvery, changed: make(chan struct{})}
 }
 
 type client struct {
@@ -113,6 +115,10 @@ type client struct {
 	done    chan struct{} // closed when the reader stops
 	ending  bool          // an action is ending the connection
 	over    bool          // the connection has ended
+
+	drv     *driver // set when a driver holds the connection, not ws
+	opening bool    // the driver hasn't answered the open
+	early   []Line  // what it heard before that
 
 	ref     int
 	joins   map[string]string       // topic to the join's ref
@@ -137,6 +143,20 @@ func (s *Session) Overflowed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.overflow
+}
+
+// InCall is the clients that are, or were, in a call.
+func (s *Session) InCall() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for name, c := range s.clients {
+		if c.drv != nil && c.drv.name == DriverPrefix+plan.ProtocolLiveKit {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Now is the time on the clock that records' At is read from.
@@ -220,7 +240,10 @@ func (s *Session) Do(ctx context.Context, a plan.LiveAction, timeout time.Durati
 		return s.join(ctx, c, a, timeout)
 	case plan.DoLeave:
 		return s.leave(ctx, c, a, timeout)
-	case plan.DoSend:
+	case plan.DoSend, plan.DoPlay:
+		if c.drv != nil {
+			return s.sendDriven(ctx, c, a)
+		}
 		return s.send(ctx, c, a)
 	case plan.DoClose, plan.DoDrop:
 		s.end(ctx, c, a.Do == plan.DoDrop)
@@ -230,10 +253,6 @@ func (s *Session) Do(ctx context.Context, a plan.LiveAction, timeout time.Durati
 }
 
 func (s *Session) open(ctx context.Context, a plan.LiveAction, timeout time.Duration) error {
-	addr, err := address(a)
-	if err != nil {
-		return fmt.Errorf("%s can't open: %v", a.Client, err)
-	}
 	s.mu.Lock()
 	c := &client{name: a.Client, conn: 1, phoenix: a.Protocol == plan.ProtocolPhoenix,
 		done: make(chan struct{}), joins: map[string]string{}, leaving: map[string]bool{}, pending: map[string]*pendingPush{}}
@@ -247,7 +266,14 @@ func (s *Session) open(ctx context.Context, a plan.LiveAction, timeout time.Dura
 	c.over = true // until the server says yes
 	s.clients[a.Client] = c
 	s.mu.Unlock()
+	if plan.Driven(a.Protocol) {
+		return s.openDriven(ctx, c, a)
+	}
 
+	addr, err := address(a)
+	if err != nil {
+		return fmt.Errorf("%s can't open: %v", a.Client, err)
+	}
 	h := http.Header{}
 	for _, p := range a.Headers {
 		h.Add(p.Name, p.Value)
@@ -387,6 +413,13 @@ func (s *Session) end(ctx context.Context, c *client, drop bool) {
 	}
 	s.add(c, r)
 	s.mu.Unlock()
+	if c.drv != nil {
+		_, _ = c.drv.ask(ctx, Request{Do: plan.DoClose, Client: c.name})
+		s.mu.Lock()
+		c.over = true
+		s.mu.Unlock()
+		return
+	}
 	if drop {
 		_ = c.ws.CloseNow()
 	} else {
@@ -415,7 +448,9 @@ func (s *Session) Close() {
 	for _, c := range s.clients {
 		if !c.over {
 			c.ending = true
-			open = append(open, c)
+			if c.drv == nil {
+				open = append(open, c)
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -423,6 +458,9 @@ func (s *Session) Close() {
 		_ = c.ws.CloseNow()
 		c.cancel()
 		<-c.done
+	}
+	for _, d := range s.drivers {
+		d.stop() // which ends its clients
 	}
 }
 

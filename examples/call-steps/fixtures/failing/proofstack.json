@@ -1,0 +1,17 @@
+{
+  "title": "Calls that go wrong",
+  "vars": [
+    {
+      "name": "call_url",
+      "value": "http://127.0.0.1:7880"
+    },
+    {
+      "name": "call_id",
+      "value": "callkey"
+    },
+    {
+      "name": "call_secret",
+      "secret": true
+    }
+  ]
+}
