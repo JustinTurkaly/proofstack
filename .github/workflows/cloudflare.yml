@@ -394,6 +394,12 @@ jobs:
           for i in $(seq 1 50); do curl -sf -o /dev/null http://127.0.0.1:8127/health && break; sleep 0.2; done
           proofstack plan -o out/plan-live-steps.html examples/live-steps/curl
           PROOFSTACK_VAR_chat_key=open-sesame-327 proofstack run -o out/run-live-steps.json --html out/evidence-live-steps.html --commit "$COMMIT" examples/live-steps/curl || code=$?
+          # Speed steps: limits that fail a plan (HONEY-328).
+          go build -o /tmp/bin/speedserver ./examples/speed-steps/server
+          speedserver > /tmp/speedserver.log 2>&1 &
+          for i in $(seq 1 50); do curl -sf -o /dev/null http://127.0.0.1:8129/quick && break; sleep 0.2; done
+          proofstack plan -o out/plan-speed-steps.html examples/speed-steps/curl
+          PROOFSTACK_VAR_chat_key=open-sesame-327 proofstack run -o out/run-speed-steps.json --html out/evidence-speed-steps.html --commit "$COMMIT" examples/speed-steps/curl || code=$?
           # Store plugins with conformance (HONEY-214).
           proofstack plan -o out/plan-store-plugins.html examples/store-plugins/curl
           proofstack run -o out/run-store-plugins.json --html out/evidence-store-plugins.html --commit "$COMMIT" examples/store-plugins/curl || code=$?
@@ -449,6 +455,7 @@ jobs:
           fi
           proofstack --json publish --site _site --base-url "" out/plan-data-checks.html out/evidence-data-checks.html | tee out/published-data-checks.json
           proofstack --json publish --site _site --base-url "" out/plan-live-steps.html out/evidence-live-steps.html | tee out/published-live-steps.json
+          proofstack --json publish --site _site --base-url "" out/plan-speed-steps.html out/evidence-speed-steps.html | tee out/published-speed-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-store-plugins.html out/evidence-store-plugins.html | tee out/published-store-plugins.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui

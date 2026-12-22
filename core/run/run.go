@@ -110,6 +110,7 @@ type Step struct {
 	Response    *Response      `json:"response,omitempty"`
 	Query       *Query         `json:"query,omitempty"`
 	Live        *Live          `json:"live,omitempty"`
+	Speed       *Speed         `json:"speed,omitempty"`
 	Error       string         `json:"error,omitempty"`
 	Attachments []Attachment   `json:"attachments,omitempty"`
 	// Replay points at the recording of the code this step's request ran
@@ -219,6 +220,41 @@ type Message struct {
 	ReplyTo string `json:"reply_to,omitempty"`
 	Body    string `json:"body,omitempty"`
 	Cut     bool   `json:"cut,omitempty"`
+}
+
+// Speed is what a speed step measured. Times are in milliseconds.
+type Speed struct {
+	Samples     int          `json:"samples"` // in each round
+	Warmup      int          `json:"warmup,omitempty"`
+	Concurrency int          `json:"concurrency,omitempty"`
+	Rounds      []SpeedRound `json:"rounds,omitempty"`
+	// Noisy says the rounds didn't agree about a limit: some held it and
+	// some broke it. The middle round decided.
+	Noisy      bool   `json:"noisy,omitempty"`
+	FirstError string `json:"first_error,omitempty"`
+}
+
+// SpeedRound is one round's numbers. A percentile the round had too few
+// good samples for is left out.
+type SpeedRound struct {
+	P50       *float64 `json:"p50,omitempty"`
+	P95       *float64 `json:"p95,omitempty"`
+	P99       *float64 `json:"p99,omitempty"`
+	Mean      *float64 `json:"mean,omitempty"`
+	Max       *float64 `json:"max,omitempty"`
+	PerSecond float64  `json:"per_second"`
+	ErrorRate float64  `json:"error_rate"` // 0 to 1
+	Errors    int      `json:"errors"`
+}
+
+// Value is a round's number for a check's subject, if it has one.
+func (r SpeedRound) Value(subject string) (float64, bool) {
+	p := map[string]*float64{"p50": r.P50, "p95": r.P95, "p99": r.P99, "mean": r.Mean, "max": r.Max,
+		"per_second": &r.PerSecond, "error_rate": &r.ErrorRate}[subject]
+	if p == nil {
+		return 0, false
+	}
+	return *p, true
 }
 
 // Null is how a sql NULL shows in Query.Rows.

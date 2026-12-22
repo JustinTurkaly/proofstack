@@ -31,7 +31,7 @@ Envstack is that glue. One small file in a repo, next to its compose file, says 
 - Our own builds of databases and brokers. Without Docker, the native driver (HONEY-193) runs each dependency from its `native:` block, and recipes (HONEY-194) run Postgres, Redis, Pulsar and WireMock from the system or from their official releases, fetched once and checked against pinned checksums. Envstack doesn't patch or repackage any of them.
 - Checking what a test wrote. That is Proofstack's job, after the test; Envstack starts the environment, seeds it and hands over the connection details.
 - Production or shared deployments, Kubernetes, Helm or Terraform.
-- Load testing, chaos testing and race scenarios. Those can come later on top of a stack Envstack started.
+- Heavy load generation, chaos testing and race scenarios. Those can come later on top of a stack Envstack started. Speed limits are in scope since HONEY-328, in Proofstack: a `speed` step measures one thing against a limit on the stack Envstack started. It isn't a load generator, and tools such as k6 do that better.
 
 ## How it works
 

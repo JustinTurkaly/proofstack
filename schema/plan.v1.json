@@ -179,7 +179,8 @@
             "sql",
             "seed",
             "data",
-            "live"
+            "live",
+            "speed"
           ]
         },
         "name": {
@@ -222,6 +223,9 @@
         },
         "live": {
           "$ref": "#/$defs/live"
+        },
+        "speed": {
+          "$ref": "#/$defs/speed"
         },
         "expect": {
           "type": "array",
@@ -402,6 +406,23 @@
           "then": {
             "required": [
               "live"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "speed"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "speed"
             ]
           }
         }
@@ -800,6 +821,130 @@
         "client"
       ]
     },
+    "speed": {
+      "type": "object",
+      "description": "Measures one thing many times and holds the numbers to the step's checks, each judged on the middle round, except error_rate, which is of every round. Exactly one of request, command, start and message says what. {{sample}} is the sample's own number.",
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/request"
+        },
+        "command": {
+          "$ref": "#/$defs/cli"
+        },
+        "start": {
+          "$ref": "#/$defs/speed_start"
+        },
+        "message": {
+          "$ref": "#/$defs/speed_message"
+        },
+        "samples": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many are measured in each round. 20 when it isn't set; p99 needs 100."
+        },
+        "rounds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many rounds, an odd number. 3 when it isn't set."
+        },
+        "warmup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many run first and don't count."
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many requests or commands run at once. 1 when it isn't set."
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The longest one sample may take. 10000 when it isn't set."
+        }
+      },
+      "additionalProperties": false
+    },
+    "speed_start": {
+      "type": "object",
+      "description": "A program whose start-up is measured, from its launch until it is ready. It is stopped after each sample.",
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "env": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pair"
+          }
+        },
+        "dir": {
+          "type": "string"
+        },
+        "ready_url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The program is ready when this address answers without a server error."
+        },
+        "ready_output": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The program is ready when it prints this."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "command"
+      ]
+    },
+    "speed_message": {
+      "type": "object",
+      "description": "A message one live client sends and others must hear, timed from the send until the last of them has it. The clients are opened by live steps above.",
+      "properties": {
+        "client": {
+          "type": "string",
+          "minLength": 1
+        },
+        "topic": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "payload": {
+          "description": "The message as JSON, with {{sample}} in it."
+        },
+        "text": {
+          "type": "string"
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The clients that must hear it."
+        },
+        "match": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "The fields of the row that shows it arrived, with {{sample}} in one of them. A dotted name reaches into JSON."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "client",
+        "to",
+        "match"
+      ]
+    },
     "expect": {
       "type": "object",
       "properties": {
@@ -819,6 +964,13 @@
             "row_count",
             "row",
             "column",
+            "p50",
+            "p95",
+            "p99",
+            "mean",
+            "max",
+            "error_rate",
+            "per_second",
             "native"
           ]
         },

@@ -3,8 +3,10 @@ package run
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Masker hides secrets in anything a run saves: the values of secret
@@ -12,6 +14,7 @@ import (
 type Masker struct {
 	values  []string // longest first, so one secret inside another is fully hidden
 	numbers []string // secrets that are numbers, hidden only as a whole number
+	once    sync.Mutex
 }
 
 var (
@@ -52,6 +55,17 @@ func (m *Masker) Add(values ...string) {
 		}
 	}
 	sort.Slice(m.values, func(i, j int) bool { return len(m.values[i]) > len(m.values[j]) })
+}
+
+// AddOnce is Add for a value that may come round again, such as a header
+// sent with every sample: it is kept once. Several goroutines may call it
+// at a time, while nothing else uses the masker.
+func (m *Masker) AddOnce(v string) {
+	m.once.Lock()
+	defer m.once.Unlock()
+	if !slices.Contains(m.values, v) {
+		m.Add(v)
+	}
 }
 
 // AddNumber hides values read from a database cell, such as a captured

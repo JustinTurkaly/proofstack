@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,7 +89,7 @@ func (l *Live) Step(ctx context.Context, st plan.Step, vars map[string]string, m
 		out.WaitedMs = time.Since(checkStart).Milliseconds()
 	}
 	if l.session.Overflowed() {
-		out.Status, out.Error = run.Errored, fmt.Sprintf("the clients heard more than %d messages in this scenario, which is more than a live step keeps", live.MaxRecords)
+		out.Status, out.Error = run.Errored, tooMany
 		return out, nil
 	}
 	// A client the server refused or cut off fails the step, unless one of
@@ -430,6 +431,63 @@ func hideNamed(v any) (any, bool) {
 func PlanSecrets(a plan.LiveAction) bool {
 	b := planSecrets(a)
 	return b.URL != a.URL || string(b.Payload) != string(a.Payload)
+}
+
+// tooMany is a live or speed step's error once the session is full.
+var tooMany = fmt.Sprintf("the clients heard more than %d messages in this scenario, which is more than a live step keeps", live.MaxRecords)
+
+// HidePlan is a live or speed step without the secrets written in it, for a
+// page that shows the plan: what is named like a secret and isn't a {{var}}.
+func HidePlan(st plan.Step) plan.Step {
+	pairs := func(ps []plan.Pair) []plan.Pair {
+		out := slices.Clone(ps)
+		for i, p := range out {
+			if run.SecretName(p.Name) && !strings.Contains(p.Value, "{{") {
+				out[i].Value = run.Masked
+			}
+		}
+		return out
+	}
+	if st.Live != nil {
+		l := *st.Live
+		l.Actions = slices.Clone(l.Actions)
+		for i, a := range l.Actions {
+			a = planSecrets(a)
+			a.Headers, a.Query = pairs(a.Headers), pairs(a.Query)
+			l.Actions[i] = a
+		}
+		st.Live = &l
+	}
+	if st.Speed != nil {
+		s := *st.Speed
+		if s.Request != nil {
+			r := *s.Request
+			r.URL, r.Headers, r.Query = planSecrets(plan.LiveAction{URL: r.URL}).URL, pairs(r.Headers), pairs(r.Query)
+			if r.Body != nil {
+				b := *r.Body
+				b.JSON = planSecrets(plan.LiveAction{Payload: b.JSON}).Payload
+				r.Body = &b
+			}
+			s.Request = &r
+		}
+		if s.Command != nil {
+			c := *s.Command
+			c.Env = pairs(c.Env)
+			s.Command = &c
+		}
+		if s.Start != nil {
+			c := *s.Start
+			c.Env = pairs(c.Env)
+			s.Start = &c
+		}
+		if s.Message != nil {
+			m := *s.Message
+			m.Payload = planSecrets(plan.LiveAction{Payload: m.Payload}).Payload
+			s.Message = &m
+		}
+		st.Speed = &s
+	}
+	return st
 }
 
 // DescribeLive says what a live step does, one line an action.

@@ -112,6 +112,7 @@ Step kinds are the heart of the design. v1 has four, plus `native`:
 | `wait` | until (another step's expect), timeout, interval | Poll until the job is COMPLETED |
 | `sql` | sql (connection, query, params, write), expect, capture, retry | Query Postgres and check the row the API wrote (added after v1, HONEY-180) |
 | `live` | actions (`open`, `join`, `leave`, `send`, `close`, `drop`) on named clients, expect, capture | Two people join a room and both hear a message (added after v1, HONEY-327) |
+| `speed` | one of request, command, start and message; samples, rounds, warmup; expect | 95 in 100 answers come within 200 ms (added after v1, HONEY-328) |
 | `native` | format, code | Raw code for one back end (see below) |
 
 `expect` uses one small vocabulary everywhere: a subject (`status`, `header`, `json`, `text`, `element`, `exit_code`, `stdout`, `stderr`, `duration`, and for `sql` steps `row_count`, `row` and `column`), an operator (`equals`, `contains`, `matches`, `exists`, `count`, `less_than`, `greater_than`, `at_least`, `at_most`, `starts_with`, `ends_with`, `is_type`, `is_empty`), and a value. A check a back end can't map keeps its original text with subject or op `native`. That vocabulary is what the pages put into plain words, so "expected 422, got 500" reads the same for every format.
@@ -315,6 +316,14 @@ A `live` step drives named WebSocket clients and checks what each was told. It r
 Two choices keep these tests honest. The checks see every message since the scenario began, not since the last step, because a message that lands between two steps would otherwise be lost to a race. And a check that passes when nothing arrives needs `listen_ms`, because it would pass at once.
 
 The evidence page shows each step's new messages in time order, a lane for each client. Not built: binary payloads, server-sent events and other subscription protocols (GraphQL, Socket.IO), which can be sent as plain JSON by hand.
+
+### Speed limits (HONEY-328, built)
+
+A `speed` step measures one thing many times and holds the numbers to limits with the ordinary operators. It takes one of four things: an HTTP request, a command, a program's start-up, or a message's trip between live clients, which reuses the scenario's open connections.
+
+CI machines are shared, so the design is about noise. Samples run in rounds, and each limit is judged on the middle round's number: a machine that stalls for one round can't fail the step, and one lucky round can't pass it. The share of failed samples is of all the rounds, since a failure is not noise. Every round's number is kept, and the page says when rounds disagree. A step can't check a percentile its rounds are too small to show, can't retry, and fails when a sample fails unless a check says how many may.
+
+What this can't do: make a shared runner as fast as a user's machine. A limit in CI catches something getting much slower. A promise about a user's own machine has to be measured on one like it. Load generation is out of scope (at most 50 at once).
 
 ### Next (planned, not started)
 

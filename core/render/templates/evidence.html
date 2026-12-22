@@ -147,6 +147,11 @@ table.rows td.n{color:var(--ps-faint);width:1%}
 .lvm.lv-out{border-left-color:var(--ps-accent)}
 .lvm.lv-state{border-style:dashed}
 .lvm.bad{border-color:var(--ps-bad)}
+.sp td{white-space:normal;vertical-align:top}
+.spok{color:var(--ps-ok)}.spbad{color:var(--ps-bad)}
+.spbar{display:block;height:4px;margin-top:4px;min-width:80px;border-radius:2px;background:var(--ps-line);overflow:hidden}
+.spbar i{display:block;height:100%;background:var(--ps-ok)}.spbar i.over{background:var(--ps-bad)}
+.sprest td{color:var(--ps-muted)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .qnone{padding:10px 14px 12px;font-size:12px;color:var(--ps-muted)}
 @keyframes qbar{0%{width:0}60%{width:78%}100%{width:100%}}
@@ -305,7 +310,7 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
           <summary>
             <span class="mark m-{{.Status}}" aria-label="{{.Status}}">{{sym .Status}}</span>
             <span class="what"><b>{{.Name}}</b>
-              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{else if .Action}}<span><span class="meth">UI</span> {{.Action}}</span>{{else if .Command}}<span class="mono"><span class="meth">CLI</span> {{.Command}}</span>{{else if .Query}}<span class="mono"><span class="meth">{{if .Query.Store}}{{.Query.Store}}{{else}}SQL{{end}}</span> {{.Query.Line}}</span>{{else if .Live}}<span><span class="meth">LIVE</span> {{.Live.Line}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .Waited}}<span>waited {{.Waited}}</span>{{end}}{{if .StoppedBy}}<span>skipped: {{.StoppedByName}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
+              <span class="line2">{{if .Method}}<span class="mono"><span class="meth">{{.Method}}</span> {{.URL}}</span>{{else if .Action}}<span><span class="meth">UI</span> {{.Action}}</span>{{else if .Command}}<span class="mono"><span class="meth">CLI</span> {{.Command}}</span>{{else if .Query}}<span class="mono"><span class="meth">{{if .Query.Store}}{{.Query.Store}}{{else}}SQL{{end}}</span> {{.Query.Line}}</span>{{else if .Live}}<span><span class="meth">LIVE</span> {{.Live.Line}}</span>{{else if .Speed}}<span><span class="meth">SPEED</span> {{.Speed.Line}}</span>{{end}}{{if .Duration}}<span>{{.Duration}}</span>{{end}}{{if gt .Tries 1}}<span>{{.Tries}} tries</span>{{end}}{{if .Waited}}<span>waited {{.Waited}}</span>{{end}}{{if .StoppedBy}}<span>skipped: {{.StoppedByName}} failed first</span>{{else if eq .Status "skipped"}}<span>skipped</span>{{end}}</span>
             </span>
             <svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </summary>
@@ -350,6 +355,17 @@ table.rpvars tr.flash td{animation:vflash 1.2s ease-out}
                   {{else}}<div class="qnone">{{if .Write}}The query returned no rows.{{else}}No result recorded.{{end}}</div>{{end}}
                 </div>
               </div>
+            </div>
+            {{end}}
+            {{else if .Speed}}{{with .Speed}}
+            <div class="pane">
+              <h3>Measured{{if .Noisy}} <span class="qtag w">rounds disagree</span>{{end}}</h3>
+              {{if .Heads}}<div class="lvwrap"><table class="rows sp"><thead><tr><th>Limit</th><th>Middle round</th>{{range .Heads}}<th>{{.}}</th>{{end}}</tr></thead>
+              <tbody>{{range .Limits}}<tr><td>{{.Name}}<br><span class="muted">{{.Limit}}</span></td><td class="mono"><b class="{{if .OK}}spok{{else}}spbad{{end}}">{{if .Got}}{{.Got}}{{else}}none{{end}}</b>{{if .Bar}}<span class="spbar"><i class="{{if not .OK}}over{{end}}" style="width:{{.Fill}}%"></i></span>{{end}}</td>{{range .Rounds}}<td class="mono {{if not .OK}}spbad{{end}}">{{.Text}}</td>{{end}}</tr>{{end}}</tbody>
+              <tbody class="sprest"><tr><td colspan="2">Everything measured</td>{{range .Heads}}<td></td>{{end}}</tr>{{range .Rows}}<tr><td colspan="2">{{.Name}}</td>{{range .Cells}}<td class="mono">{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+              {{if .Noisy}}<div class="qnone">The rounds didn't agree about a limit, which usually means something else was using the machine. The middle round decided.</div>{{end}}
+              {{else}}<div class="qnone">Nothing was measured.</div>{{end}}
+              {{if .FirstError}}<div class="qnone">First failed sample: {{.FirstError}}</div>{{end}}
             </div>
             {{end}}
             {{else if .Live}}{{with .Live}}

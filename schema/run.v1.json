@@ -223,6 +223,9 @@
         "live": {
           "$ref": "#/$defs/live"
         },
+        "speed": {
+          "$ref": "#/$defs/speed"
+        },
         "error": {
           "type": "string"
         },
@@ -385,6 +388,36 @@
         "truncated": {"type": "boolean", "description": "Messages were left out for size."}
       },
       "additionalProperties": false
+    },
+    "speed": {
+      "type": "object",
+      "description": "What a speed step measured, round by round. Times are in milliseconds.",
+      "properties": {
+        "samples": {"type": "integer", "minimum": 1, "description": "In each round."},
+        "warmup": {"type": "integer", "minimum": 0},
+        "concurrency": {"type": "integer", "minimum": 1},
+        "rounds": {"type": "array", "items": {"$ref": "#/$defs/speed_round"}},
+        "noisy": {"type": "boolean", "description": "The rounds didn't agree about a limit. The middle round decided."},
+        "first_error": {"type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["samples"]
+    },
+    "speed_round": {
+      "type": "object",
+      "description": "One round. A percentile it had too few good samples for is left out.",
+      "properties": {
+        "p50": {"type": "number"},
+        "p95": {"type": "number"},
+        "p99": {"type": "number"},
+        "mean": {"type": "number"},
+        "max": {"type": "number"},
+        "per_second": {"type": "number"},
+        "error_rate": {"type": "number", "minimum": 0},
+        "errors": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": false,
+      "required": ["per_second", "error_rate", "errors"]
     },
     "message": {
       "type": "object",

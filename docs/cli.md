@@ -253,6 +253,36 @@ A `live` step checks what connected clients were told. It drives one or more nam
 - Vars and captures fill `{{name}}` in actions and in the step's own checks. A capture takes `where`, as in `{"name": "id", "subject": "row", "row": 0, "column": "payload.response.id", "where": {"reply_to": "say"}}`. Secret vars, and message fields and query values with secret-looking names, are masked. `lint` warns when a plan writes one out.
 - Works with Hurl and curl folders, like sql steps. A `wait` can't target a live step.
 
+### Speed steps
+
+A `speed` step measures one thing many times and fails when a limit is broken. In Plan IR:
+
+```json
+{
+  "id": "SC-2.1", "kind": "speed", "name": "The list opens fast",
+  "speed": {
+    "request": {"method": "GET", "url": "{{base_url}}/rooms"},
+    "samples": 50, "rounds": 3, "warmup": 5, "concurrency": 2
+  },
+  "expect": [
+    {"subject": "p95", "op": "at_most", "value": 200},
+    {"subject": "error_rate", "op": "at_most", "value": 0}
+  ]
+}
+```
+
+- **What it measures** is one of:
+  - `request`: an HTTP request, until its whole answer is read. A status of 400 or more is a failed sample.
+  - `command`: a command, until it exits. Any exit but 0 is a failed sample.
+  - `start`: a program's start-up, from launch until `ready_url` answers or its output holds `ready_output`. The program, and what it started, is stopped after each sample.
+  - `message`: a live message, from the send until every client in `to` has it. `match` gives the fields of the row that shows it arrived. The clients are opened by a `live` step above.
+- **Checks** look at `p50`, `p95`, `p99`, `mean` and `max` (milliseconds), `error_rate` (0 to 1) and `per_second`, with `at_most`, `less_than`, `at_least` or `greater_than`. Any failed sample fails the step, unless a check looks at `error_rate`. A percentile is of every sample taken, with a failed one ranked slowest, so it has no number when it falls on a failure. `mean` and `max` are of the samples that worked.
+- **Samples.** `samples` is per round: 20 when it isn't set, over 3 `rounds`. `p95` needs at least 20 and `p99` at least 100, and a plan that asks with fewer is refused. `warmup` samples run first and don't count.
+- **Busy machines.** Each limit is judged on the middle round's number, so one bad round can't fail the step and one lucky round can't pass it. The evidence page shows every round, and says when they disagree. `error_rate` is the exception: it counts the failed samples of every round, because a failure isn't noise. If a limit still fails now and then on a shared CI runner, use 5 rounds or a limit with more room, rather than a retry: a speed step can't have one. Limits in CI catch something getting much slower. To hold an app to a number on a user's machine, measure it on a machine like theirs.
+- `{{sample}}` is the sample's own number, for a request or message that must differ each time. A `message` needs it, so a late message can't pass for the next one.
+- Limits on the step itself: 1000 samples a round, 50 at once, 1000 messages. For heavy load, use a load testing tool.
+- Works with Hurl and curl folders, like sql steps. `examples/speed-steps` shows all four.
+
 ### Seed steps
 
 A `seed` step makes the data a scenario needs through Envstack, before the requests that use it. In Plan IR:

@@ -1610,6 +1610,64 @@
           ]
         }
       ]
+    },
+    {
+      "id": "KS-21",
+      "title": "Measure a page",
+      "summary": "A speed step measures a page over and over and holds the numbers to limits.",
+      "steps": [
+        {
+          "id": "KS-21.1",
+          "kind": "speed",
+          "name": "The page answers fast enough",
+          "speed": {
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/speed?n={{sample}}"
+            },
+            "samples": 100,
+            "rounds": 1,
+            "concurrency": 10
+          },
+          "expect": [
+            {
+              "subject": "p50",
+              "op": "at_most",
+              "value": 50
+            },
+            {
+              "subject": "p95",
+              "op": "at_most",
+              "value": 1000
+            },
+            {
+              "subject": "p99",
+              "op": "at_most",
+              "value": 2000
+            },
+            {
+              "subject": "mean",
+              "op": "at_most",
+              "value": 1000
+            },
+            {
+              "subject": "max",
+              "op": "at_most",
+              "value": 5000
+            },
+            {
+              "subject": "error_rate",
+              "op": "at_most",
+              "value": 0
+            },
+            {
+              "subject": "per_second",
+              "op": "greater_than",
+              "value": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 }

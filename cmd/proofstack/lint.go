@@ -5,7 +5,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,6 +45,11 @@ type lintDoc struct {
 
 // credentialHeader matches request headers that carry credentials.
 var credentialHeader = regexp.MustCompile(`(?i)^(authorization|proxy-authorization|cookie|x-api-key|api-key|x-auth-token)$`)
+
+// literalCredential says a header's credential is written in the test.
+func literalCredential(h plan.Pair) bool {
+	return credentialHeader.MatchString(h.Name) && h.Value != "" && !strings.Contains(h.Value, "{{")
+}
 
 // lint checks a test folder for what makes the loop break later: ids the
 // pages and runs can't point at, secrets written into files, and steps a
@@ -253,6 +260,17 @@ func lintSecrets(dir string, p *plan.Plan) []finding {
 			if st.Request != nil {
 				headers = st.Request.Headers
 			}
+			if st.Speed != nil {
+				if st.Speed.Request != nil {
+					headers = st.Speed.Request.Headers
+				}
+				if !slices.ContainsFunc(headers, literalCredential) && !reflect.DeepEqual(sqlrun.HidePlan(st).Speed, st.Speed) {
+					file, line := at(st.Source)
+					out = append(out, finding{Level: levelWarning, Check: "credential-in-test", ID: st.ID, File: file, Line: line,
+						Message: fmt.Sprintf("step %s measures with something that looks secret, written in the test", st.ID),
+						Fix:     "use a variable instead, such as {{api_token}}, and mark it secret in proofstack.json"})
+				}
+			}
 			if st.Live != nil {
 				for _, a := range st.Live.Actions {
 					headers = append(headers, a.Headers...)
@@ -273,7 +291,7 @@ func lintSecrets(dir string, p *plan.Plan) []finding {
 				}
 			}
 			for _, h := range headers {
-				if credentialHeader.MatchString(h.Name) && h.Value != "" && !strings.Contains(h.Value, "{{") {
+				if literalCredential(h) {
 					file, line := at(st.Source)
 					level := levelError
 					if strings.EqualFold(h.Name, "Cookie") {

@@ -186,7 +186,7 @@ func irStep(st plan.Step, n int) hurl.Step {
 	if st.Source != nil {
 		hs.Line = st.Source.Line
 	}
-	src := st
+	src := sqlrun.HidePlan(st)
 	src.Source = nil
 	if b, err := json.MarshalIndent(src, "", "  "); err == nil {
 		hs.Source = string(b) // what the Copy button copies
@@ -230,6 +230,8 @@ func irStep(st plan.Step, n int) hurl.Step {
 	case st.Live != nil:
 		hs.Action = "Live: " + sqlrun.LiveLine(*st.Live)
 		hs.Body, hs.BodyKind = strings.Join(sqlrun.DescribeLive(*st.Live), "\n"), "text"
+	case st.Speed != nil:
+		hs.Action = "Measure " + sqlrun.DescribeSpeed(*st.Speed)
 	case st.Seed != nil:
 		if st.Seed.Dataset != "" {
 			hs.Action = "Load dataset " + st.Seed.Dataset + " with Envstack"
@@ -302,6 +304,11 @@ func irCheck(e plan.Expect) hurl.Check {
 		return c
 	case "row_count":
 		c.Target = "Row count"
+	case "p50", "p95", "p99", "mean", "max", "error_rate", "per_second":
+		c.Target = strings.ReplaceAll(e.Subject, "_", " ") + " (ms)"
+		if e.Subject == "error_rate" || e.Subject == "per_second" {
+			c.Target = strings.ReplaceAll(e.Subject, "_", " ")
+		}
 	case "rows":
 		c.Target = "Rows"
 		if len(e.Where) > 0 {

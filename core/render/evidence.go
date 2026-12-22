@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/expect"
 	"github.com/JustinTurkaly/proofstack/core/live"
 	"github.com/JustinTurkaly/proofstack/core/mutate"
 	"github.com/JustinTurkaly/proofstack/core/plan"
@@ -103,6 +105,7 @@ type evStep struct {
 	Command                    string // for a cli step: the command line
 	Query                      *evQuery
 	Live                       *evLive
+	Speed                      *evSpeed
 	UI                         bool
 	Tries                      int
 	Waited                     string
@@ -152,6 +155,37 @@ type evLive struct {
 	Rows      []evMessage
 	Earlier   int
 	Truncated bool
+}
+
+// evSpeed is what a speed step measured: each limit with every round's
+// number, and the rest of the numbers under them.
+type evSpeed struct {
+	Line       string
+	Limits     []evLimit
+	Heads      []string // Round 1, Round 2, ...
+	Rows       []evSpeedRow
+	Noisy      bool
+	FirstError string
+}
+
+// evLimit is one limit: what it is on, the number judged, and how much of
+// the limit it used, for the bar.
+type evLimit struct {
+	Name, Limit, Got string
+	OK               bool
+	Fill             int // percent, up to 100
+	Bar              bool
+	Rounds           []evRoundCell
+}
+
+type evRoundCell struct {
+	Text string
+	OK   bool
+}
+
+type evSpeedRow struct {
+	Name  string
+	Cells []string
 }
 
 // evMessage is one message or connection change, in its client's lane.
@@ -491,6 +525,9 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 				text := sqlrun.Describe(*ps.Data)
 				s.Query = &evQuery{Store: storeName(ps.Data.Store), Connection: ps.Data.Connection, Text: text, Line: oneLineQuery(text)}
 			}
+			if st.Speed != nil || ps.Speed != nil {
+				s.Speed = speedView(st, ps.Speed)
+			}
 			if st.Live != nil || ps.Live != nil {
 				s.Live = liveView(st.Live, ps.Live)
 			}
@@ -791,6 +828,87 @@ func liveView(l *run.Live, p *plan.Live) *evLive {
 			}
 		}
 		v.Rows = append(v.Rows, e)
+	}
+	return v
+}
+
+// speedNames are a speed step's subjects in words, with their unit.
+var speedNames = map[string][2]string{
+	"p50": {"Half of them within", "ms"}, "p95": {"95 in 100 within", "ms"}, "p99": {"99 in 100 within", "ms"},
+	"mean": {"Average", "ms"}, "max": {"Slowest", "ms"}, "error_rate": {"Share that failed", ""}, "per_second": {"Done per second", ""},
+}
+
+// speedNumber writes a measured number with its unit, short enough to scan.
+func speedNumber(subject string, v float64) string {
+	digits := 1
+	switch {
+	case subject == "error_rate":
+		digits = 3
+	case v < 10:
+		digits = 2
+	case v >= 1000:
+		digits = 0
+	}
+	s := strconv.FormatFloat(v, 'f', digits, 64)
+	if strings.Contains(s, ".") {
+		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	}
+	if u := speedNames[subject][1]; u != "" {
+		s += " " + u
+	}
+	return s
+}
+
+// speedView is a speed step's numbers for the page.
+func speedView(st run.Step, p *plan.Speed) *evSpeed {
+	v := &evSpeed{}
+	if p != nil {
+		v.Line = sqlrun.DescribeSpeed(*p)
+	}
+	if st.Speed == nil {
+		return v
+	}
+	v.Noisy, v.FirstError = st.Speed.Noisy, st.Speed.FirstError
+	for i := range st.Speed.Rounds {
+		v.Heads = append(v.Heads, fmt.Sprintf("Round %d", i+1))
+	}
+	words := map[string]string{"at_most": "at most", "less_than": "under", "at_least": "at least", "greater_than": "over"}
+	for _, e := range st.Expects {
+		var limit, got float64
+		if json.Unmarshal(e.Expected, &limit) != nil {
+			continue
+		}
+		l := evLimit{Name: speedNames[e.Subject][0], Limit: words[e.Op] + " " + speedNumber(e.Subject, limit), OK: e.Status == run.Passed}
+		if json.Unmarshal(e.Actual, &got) == nil {
+			l.Got = speedNumber(e.Subject, got)
+			if (e.Op == "at_most" || e.Op == "less_than") && limit > 0 {
+				l.Bar, l.Fill = true, int(min(100, 100*got/limit))
+			}
+		}
+		for _, r := range st.Speed.Rounds {
+			n, ok := r.Value(e.Subject)
+			if !ok {
+				l.Rounds = append(l.Rounds, evRoundCell{Text: "too few"})
+				continue
+			}
+			l.Rounds = append(l.Rounds, evRoundCell{Text: speedNumber(e.Subject, n), OK: expect.Check(e.Op, e.Expected, false, n).Passed})
+		}
+		v.Limits = append(v.Limits, l)
+	}
+	for _, s := range plan.SpeedSubjects {
+		row := evSpeedRow{Name: speedNames[s][0]}
+		any := false
+		for _, r := range st.Speed.Rounds {
+			n, ok := r.Value(s)
+			cell := ""
+			if ok {
+				cell, any = speedNumber(s, n), true
+			}
+			row.Cells = append(row.Cells, cell)
+		}
+		if any {
+			v.Rows = append(v.Rows, row)
+		}
 	}
 	return v
 }
