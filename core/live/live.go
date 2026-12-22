@@ -143,16 +143,19 @@ func (s *Session) Overflowed() bool {
 func (s *Session) Now() time.Duration { return time.Since(s.start) }
 
 // Await gives the first record from number from on that is the one wanted,
-// waiting for it until ctx ends.
+// waiting for it until ctx ends or the session stops keeping messages.
 func (s *Session) Await(ctx context.Context, from int, wanted func(Record) bool) (Record, bool) {
 	for {
 		s.mu.Lock()
-		recs, changed := s.records[from:len(s.records):len(s.records)], s.changed
+		recs, changed, full := s.records[from:len(s.records):len(s.records)], s.changed, s.overflow
 		s.mu.Unlock()
 		for _, r := range recs {
 			if wanted(r) {
 				return r, true
 			}
+		}
+		if full {
+			return Record{}, false
 		}
 		from += len(recs)
 		select {
@@ -175,7 +178,11 @@ func (s *Session) TakeProblems() []Problem {
 // add keeps one record. The caller holds s.mu.
 func (s *Session) add(c *client, r Record) {
 	if len(s.records) >= MaxRecords {
-		s.overflow = true
+		if !s.overflow {
+			s.overflow = true
+			close(s.changed) // no more records, so no one should wait for one
+			s.changed = make(chan struct{})
+		}
 		return
 	}
 	r.N, r.At, r.Client, r.Conn = len(s.records), time.Since(s.start), c.name, c.conn

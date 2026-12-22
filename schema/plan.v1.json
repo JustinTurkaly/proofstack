@@ -823,7 +823,7 @@
     },
     "speed": {
       "type": "object",
-      "description": "Measures one thing many times and holds the numbers to the step's checks, each judged on the middle round. Exactly one of request, command, start and message says what. {{sample}} is the sample's own number.",
+      "description": "Measures one thing many times and holds the numbers to the step's checks, each judged on the middle round, except error_rate, which is of every round. Exactly one of request, command, start and message says what. {{sample}} is the sample's own number.",
       "properties": {
         "request": {
           "$ref": "#/$defs/request"

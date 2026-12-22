@@ -27,6 +27,7 @@ func TestCheckSpeed(t *testing.T) {
 		"no ready sign":    {step(`{"start":{"command":"x"}}`, limit), "needs one sign"},
 		"stranger hears":   {msg(`{"client":"ana","text":"{{sample}}","to":["cam"],"match":{"payload":"{{sample}}"}}`), `"cam" isn't connected`},
 		"same every time":  {msg(`{"client":"ana","text":"hi","to":["ben"],"match":{"payload":"hi"}}`), "a late one could pass for the next"},
+		"same each round":  {msg(`{"client":"ana","text":"hi","to":["ben"],"match":{"payload":"hi"}},"samples":1,"rounds":3,"warmup":0`), "a late one could pass for the next"},
 		"match any":        {msg(`{"client":"ana","text":"{{sample}}","to":["ben"],"match":{"dir":"in"}}`), "doesn't tell one sample from another"},
 		"p50 on a request": {`[{"id":"1","kind":"http","request":{"method":"GET","url":"/"},"expect":[{"subject":"p50","op":"at_most","value":5}]}]`, "only by a speed step"},
 	} {

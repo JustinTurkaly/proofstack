@@ -186,7 +186,7 @@ func irStep(st plan.Step, n int) hurl.Step {
 	if st.Source != nil {
 		hs.Line = st.Source.Line
 	}
-	src := st
+	src := sqlrun.HidePlan(st)
 	src.Source = nil
 	if b, err := json.MarshalIndent(src, "", "  "); err == nil {
 		hs.Source = string(b) // what the Copy button copies

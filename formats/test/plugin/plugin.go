@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/JustinTurkaly/proofstack/core/backend"
@@ -234,6 +235,9 @@ func (p *Plugin) fail(cmd, msg string, stderr []byte) error {
 // missing; any other exit but 0 is a failure.
 func (p *Plugin) call(ctx context.Context, cmd string, args []string, in, out any) error {
 	c := exec.CommandContext(ctx, p.path, append([]string{cmd}, args...)...)
+	// A stopped plugin gets a moment to close what it started.
+	c.Cancel = func() error { return c.Process.Signal(syscall.SIGTERM) }
+	c.WaitDelay = 5 * time.Second
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {

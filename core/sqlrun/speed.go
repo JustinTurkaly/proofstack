@@ -52,12 +52,27 @@ func (l *Live) Speed(ctx context.Context, st plan.Step, vars map[string]string, 
 		return out
 	}
 	out.Speed = &run.Speed{Samples: s.Samples, Warmup: s.Warmup, Concurrency: s.Concurrency}
+	if s.Message != nil {
+		// Once the session is full no later message can be told apart from
+		// one that never came, so the first sample to see that ends the step.
+		var stop context.CancelFunc
+		ctx, stop = context.WithCancel(ctx)
+		defer stop()
+		take := one
+		one = func(ctx context.Context, i int) (time.Duration, error) {
+			d, err := take(ctx, i)
+			if l.session.Overflowed() {
+				stop()
+			}
+			return d, err
+		}
+	}
 	n := 0
 	measure := func(count int) run.SpeedRound {
 		r := round(ctx, count, s.Concurrency, n, time.Duration(s.TimeoutMs)*time.Millisecond, one)
 		n += count
 		if r.err != "" && out.Speed.FirstError == "" {
-			out.Speed.FirstError = mask.Text(r.err)
+			out.Speed.FirstError = shorten(mask.Text(r.err))
 		}
 		return r.SpeedRound
 	}
@@ -67,6 +82,10 @@ func (l *Live) Speed(ctx context.Context, st plan.Step, vars map[string]string, 
 	}
 	for range s.Rounds {
 		out.Speed.Rounds = append(out.Speed.Rounds, measure(s.Samples))
+	}
+	if l.session.Overflowed() {
+		out.Status, out.Error = run.Errored, tooMany
+		return out
 	}
 	if ctx.Err() != nil {
 		out.Status, out.Error = run.Errored, "the run was stopped: "+ctx.Err().Error()
@@ -79,7 +98,7 @@ func (l *Live) Speed(ctx context.Context, st plan.Step, vars map[string]string, 
 	}
 	for _, e := range st.Expect {
 		errorsJudged = errorsJudged || e.Subject == "error_rate"
-		res, noisy := judgeSpeed(e, out.Speed.Rounds)
+		res, noisy := judgeSpeed(e, out.Speed.Rounds, s.Samples)
 		out.Speed.Noisy = out.Speed.Noisy || noisy
 		if res.Status != run.Passed {
 			out.Status = run.Failed
@@ -94,9 +113,23 @@ func (l *Live) Speed(ctx context.Context, st plan.Step, vars map[string]string, 
 }
 
 // judgeSpeed holds the middle round's number to a limit. noisy says the
-// rounds didn't agree about it.
-func judgeSpeed(e plan.Expect, rounds []run.SpeedRound) (res run.ExpectResult, noisy bool) {
+// rounds didn't agree about it. An error rate is of every sample in every
+// round: a failure is not noise, so a round without one can't excuse it.
+func judgeSpeed(e plan.Expect, rounds []run.SpeedRound, samples int) (res run.ExpectResult, noisy bool) {
 	res = run.ExpectResult{Subject: e.Subject, Op: e.Op, Expected: e.Value, Status: run.Failed}
+	if e.Subject == "error_rate" && len(rounds) > 0 {
+		failed, taken := 0, samples*len(rounds)
+		for _, r := range rounds {
+			failed += r.Errors
+		}
+		rate := float64(failed) / float64(max(taken, 1))
+		res.Actual = json.RawMessage(number(rate))
+		if expect.Check(e.Op, e.Value, false, rate).Passed {
+			res.Status = run.Passed
+		}
+		res.Message = fmt.Sprintf("%d of %s failed", failed, plural(taken, "sample"))
+		return res, false
+	}
 	var got []float64
 	var each []string
 	held := 0
@@ -191,20 +224,19 @@ func round(ctx context.Context, count, workers, before int, timeout time.Duratio
 	for _, t := range times {
 		sum += t
 	}
-	at := func(p float64) *float64 {
-		// The nearest rank: the smallest time that p of the samples beat
-		// or matched.
-		v := times[max(int(math.Ceil(p*float64(len(times))))-1, 0)]
-		return &v
+	at := func(subject string, p float64) *float64 {
+		// The nearest rank among all the samples: the smallest time that p
+		// of them beat or matched. A failed one ranks as the slowest, so
+		// where the rank falls on one there is no number to give.
+		i := max(int(math.Ceil(p*float64(count)))-1, 0)
+		if count < plan.SamplesFor[subject] || i >= len(times) {
+			return nil
+		}
+		return &times[i]
 	}
 	mean, high := thousandths(sum/float64(len(times))), times[len(times)-1]
-	res.P50, res.Mean, res.Max = at(0.50), &mean, &high
-	if len(times) >= plan.SamplesFor["p95"] {
-		res.P95 = at(0.95)
-	}
-	if len(times) >= plan.SamplesFor["p99"] {
-		res.P99 = at(0.99)
-	}
+	res.P50, res.P95, res.P99 = at("p50", 0.50), at("p95", 0.95), at("p99", 0.99)
+	res.Mean, res.Max = &mean, &high
 	res.PerSecond = thousandths(float64(len(times)) / took)
 	return res
 }
@@ -483,6 +515,9 @@ func (l *Live) timeMessage(ctx context.Context, m plan.SpeedMessage, f *filler, 
 			return r.Client == to && r.Dir == live.In && len(fieldDiffs(jsonReady(r.Fields()), want)) == 0
 		})
 		if !ok {
+			if l.session.Overflowed() {
+				return 0, errors.New(tooMany)
+			}
 			return 0, fmt.Errorf("%s never got it", to)
 		}
 		last = max(last, r.At)
@@ -515,7 +550,9 @@ func (w *watcher) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// tailBuffer keeps the end of what a program printed, for its error.
+// tailBuffer keeps the end of what a program printed, for its error. It
+// keeps more than an error shows, so a secret isn't cut in two before it is
+// hidden.
 type tailBuffer struct {
 	mu sync.Mutex
 	b  []byte
@@ -525,7 +562,7 @@ func (t *tailBuffer) Write(b []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.b = append(t.b, b...)
-	if n := len(t.b) - 500; n > 0 {
+	if n := len(t.b) - 4096; n > 0 {
 		t.b = t.b[n:]
 	}
 	return len(b), nil
@@ -540,9 +577,19 @@ func (t *tailBuffer) said() string {
 	return ""
 }
 
+// shorten keeps the start of a long error, which says what failed, and its
+// end, which says how.
+func shorten(s string) string {
+	r := []rune(s)
+	if len(r) <= 700 {
+		return s
+	}
+	return string(r[:150]) + " … " + string(r[len(r)-500:])
+}
+
 // DescribeSpeed says what a speed step measures, in one line.
 func DescribeSpeed(s plan.Speed) string {
-	s = s.Defaults()
+	s = HidePlan(plan.Step{Speed: &s}).Speed.Defaults()
 	var what string
 	switch {
 	case s.Request != nil:

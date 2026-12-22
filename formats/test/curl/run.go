@@ -142,6 +142,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 	for i, sc := range p.Scenarios {
 		out := filepath.Join(tmp, fmt.Sprintf("out-%d.jsonl", i))
 		cmd := exec.CommandContext(ctx, "bash", filepath.Join(dir, sc.Source.File))
+		cmd.WaitDelay = time.Second // a stopped script's curl may hold its output open
 		cmd.Env = append(os.Environ(),
 			"PROOFSTACK_OUT="+out,
 			"PROOFSTACK_VARS_JSON="+varsJSON,

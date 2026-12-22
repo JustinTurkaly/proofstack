@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
+	"github.com/JustinTurkaly/proofstack/core/live"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 )
@@ -41,13 +44,13 @@ func TestJudgeSpeed(t *testing.T) {
 		"none hold":      {r(70, 90, 80), run.Failed, "80", false},
 		"one round":      {r(20), run.Passed, "20", false},
 	} {
-		res, noisy := judgeSpeed(e, tc.rounds)
+		res, noisy := judgeSpeed(e, tc.rounds, 10)
 		if res.Status != tc.status || string(res.Actual) != tc.actual || noisy != tc.noisy {
 			t.Errorf("%s: %s %s noisy=%v", name, res.Status, res.Actual, noisy)
 		}
 	}
 	// A round with nothing to measure can't be skipped over.
-	if res, _ := judgeSpeed(e, append(r(1, 2), run.SpeedRound{})); res.Status != run.Failed {
+	if res, _ := judgeSpeed(e, append(r(1, 2), run.SpeedRound{}), 10); res.Status != run.Failed {
 		t.Errorf("a round where all failed: %+v", res)
 	}
 }
@@ -59,11 +62,11 @@ func TestRoundNumbers(t *testing.T) {
 		}
 		return time.Duration(i) * time.Millisecond, nil
 	})
-	if *r.P50 != 49 || *r.P95 != 94 || *r.Max != 98 || *r.Mean != 49.5 || r.Errors != 2 || r.ErrorRate != 0.02 {
+	if *r.P50 != 50 || *r.P95 != 95 || *r.Max != 98 || *r.Mean != 49.5 || r.Errors != 2 || r.ErrorRate != 0.02 {
 		t.Errorf("%+v p50=%v p95=%v max=%v mean=%v", r, *r.P50, *r.P95, *r.Max, *r.Mean)
 	}
 	if r.P99 != nil {
-		t.Error("98 good samples are too few for a 99th percentile")
+		t.Error("the 99th of 100 samples failed, so it has no time")
 	}
 }
 
@@ -123,5 +126,59 @@ func TestSpeedStopsWhatItStarts(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if b, _ := os.ReadFile(alive); string(a) != string(b) {
 		t.Error("the program's child is still running")
+	}
+}
+
+// A failure in one round isn't outvoted by the rounds without one.
+func TestErrorRateCountsEveryRound(t *testing.T) {
+	e := plan.Expect{Subject: "error_rate", Op: "at_most", Value: json.RawMessage("0")}
+	res, noisy := judgeSpeed(e, []run.SpeedRound{{}, {Errors: 3, ErrorRate: 0.3}, {}}, 10)
+	if res.Status != run.Failed || string(res.Actual) != "0.1" || res.Message != "3 of 30 samples failed" || noisy {
+		t.Errorf("%+v noisy=%v", res, noisy)
+	}
+}
+
+// A long error is hidden before it is cut, so no half of a secret is left.
+func TestSpeedErrorHidesBeforeItCuts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	key := strings.Repeat("s3cret", 20)
+	out := speedStep(t, `{"id":"S","kind":"speed","name":"n","speed":{"command":{"command":"sh","args":["-c","echo $0 >&2; head -c 440 /dev/zero | tr '\\0' x >&2; exit 3","{{key}}"]},"samples":1,"rounds":1},"expect":[{"subject":"max","op":"at_most","value":9000}]}`,
+		map[string]string{"key": key}, run.NewMasker([]string{key}))
+	if out.Status != run.Failed || strings.Contains(out.Error, "cret") || !strings.Contains(out.Error, "exit status 3") || !strings.Contains(out.Error, "xxx") {
+		t.Errorf("%s: %s", out.Status, out.Error)
+	}
+}
+
+// Once the clients have heard too much, the step says so at once rather
+// than wait out every sample left.
+func TestSpeedStopsWhenTheTimelineIsFull(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		if _, _, err := c.Read(r.Context()); err != nil {
+			return
+		}
+		for range live.MaxRecords + 10 {
+			if c.Write(r.Context(), websocket.MessageText, []byte("noise")) != nil {
+				return
+			}
+		}
+		_, _, _ = c.Read(r.Context())
+	}))
+	defer srv.Close()
+	l := NewLive()
+	defer l.Close()
+	vars, mask := map[string]string{"url": srv.URL}, run.NewMasker(nil)
+	if out, _ := l.Step(context.Background(), liveStep(t, `{"id":"S.1","kind":"live","name":"n","live":{"actions":[{"do":"open","client":"ana","url":"{{url}}"}]}}`), vars, mask); out.Status != run.Passed {
+		t.Fatalf("%+v", out)
+	}
+	out := l.Speed(context.Background(), liveStep(t, `{"id":"S.2","kind":"speed","name":"n","speed":{"message":{"client":"ana","text":"m{{sample}}","to":["ana"],"match":{"payload":"m{{sample}}"}},"samples":20,"timeout_ms":20000},"expect":[{"subject":"max","op":"at_most","value":100}]}`), vars, mask)
+	if out.Status != run.Errored || !strings.Contains(out.Error, "more than 10000 messages") || out.DurationMs > 15000 {
+		t.Errorf("%+v", out)
 	}
 }

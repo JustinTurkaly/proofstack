@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
@@ -98,7 +100,22 @@ type folderRun struct {
 // each browser step, into that folder (see record.ReadShots).
 // vars set or override variables, such as the outputs envstack ensure
 // printed.
+//
+// Ctrl-C or a stop ends the run and what it started: a speed step's program
+// runs in a group of its own, so the terminal's Ctrl-C doesn't reach it. A
+// second one ends proofstack at once.
 func runFolder(dir, varsFile, commit, recordDir string, vars map[string]string) (*folderRun, error) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop)
+	out, err := runFolderIn(ctx, dir, varsFile, commit, recordDir, vars)
+	if ctx.Err() != nil {
+		return nil, &cliError{Code: 2, Message: "the run was stopped before it finished", Fix: "run it again"}
+	}
+	return out, err
+}
+
+func runFolderIn(ctx context.Context, dir, varsFile, commit, recordDir string, vars map[string]string) (*folderRun, error) {
 	format, err := folderFormat(dir)
 	if err != nil {
 		return nil, err
@@ -106,11 +123,11 @@ func runFolder(dir, varsFile, commit, recordDir string, vars map[string]string) 
 	switch format {
 	case "hurl":
 	case "curl":
-		return runCurl(dir, varsFile, commit, vars)
+		return runCurl(ctx, dir, varsFile, commit, vars)
 	default:
-		return runPlugin(dir, format, varsFile, commit, recordDir, vars)
+		return runPlugin(ctx, dir, format, varsFile, commit, recordDir, vars)
 	}
-	res, err := hurl.Run(context.Background(), dir, hurl.RunOptions{VarsFile: varsFile, Commit: commit, Vars: vars})
+	res, err := hurl.Run(ctx, dir, hurl.RunOptions{VarsFile: varsFile, Commit: commit, Vars: vars})
 	if err != nil {
 		return nil, err
 	}
@@ -126,8 +143,8 @@ func runFolder(dir, varsFile, commit, recordDir string, vars map[string]string) 
 	return out, nil
 }
 
-func runCurl(dir, varsFile, commit string, vars map[string]string) (*folderRun, error) {
-	res, err := curl.Run(context.Background(), dir, curl.RunOptions{VarsFile: varsFile, Commit: commit, Vars: vars})
+func runCurl(ctx context.Context, dir, varsFile, commit string, vars map[string]string) (*folderRun, error) {
+	res, err := curl.Run(ctx, dir, curl.RunOptions{VarsFile: varsFile, Commit: commit, Vars: vars})
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +165,7 @@ func runCurl(dir, varsFile, commit string, vars map[string]string) (*folderRun, 
 // runPlugin runs a plugin's folder. Proofstack resolves the variables the
 // same way as for the built-ins, and masks the secret ones in the report,
 // since the plugin is not told which are secret.
-func runPlugin(dir, format, varsFile, commit, recordDir string, extra map[string]string) (*folderRun, error) {
+func runPlugin(ctx context.Context, dir, format, varsFile, commit, recordDir string, extra map[string]string) (*folderRun, error) {
 	b, err := testFormat(format)
 	if err != nil {
 		return nil, err
@@ -193,7 +210,7 @@ func runPlugin(dir, format, varsFile, commit, recordDir string, extra map[string
 		restore := setEnv(map[string]string{record.EnvRecordDir: recordDir, record.EnvSecretVars: string(js)})
 		defer restore()
 	}
-	r, err := b.Run(context.Background(), dir, values)
+	r, err := b.Run(ctx, dir, values)
 	if err != nil {
 		return nil, err
 	}

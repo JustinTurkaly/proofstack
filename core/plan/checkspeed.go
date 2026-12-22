@@ -73,9 +73,9 @@ func checkSpeed(path string, st Step, clients map[string]*liveClient, setup bool
 		if n := s.Samples*s.Rounds + s.Warmup; n > maxMessages {
 			add(path+".speed.samples", fmt.Sprintf("makes %d messages, and a step sends at most %d", n, maxMessages), "take fewer samples or rounds")
 		}
-		if s.Samples+s.Warmup > 1 && !strings.Contains(string(m.Payload)+m.Text, "{{sample}}") {
+		if s.Samples*s.Rounds+s.Warmup > 1 && !strings.Contains(string(m.Payload)+m.Text, "{{sample}}") {
 			add(path+".speed.message", "is the same every time, so a late one could pass for the next", "put {{sample}} in the message and in match")
-		} else if b, _ := json.Marshal(m.Match); s.Samples+s.Warmup > 1 && !strings.Contains(string(b), "{{sample}}") {
+		} else if b, _ := json.Marshal(m.Match); s.Samples*s.Rounds+s.Warmup > 1 && !strings.Contains(string(b), "{{sample}}") {
 			add(path+".speed.message.match", "doesn't tell one sample from another", "put {{sample}} in match, as it is in the message")
 		}
 	}

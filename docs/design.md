@@ -321,7 +321,7 @@ The evidence page shows each step's new messages in time order, a lane for each 
 
 A `speed` step measures one thing many times and holds the numbers to limits with the ordinary operators. It takes one of four things: an HTTP request, a command, a program's start-up, or a message's trip between live clients, which reuses the scenario's open connections.
 
-CI machines are shared, so the design is about noise. Samples run in rounds, and each limit is judged on the middle round's number: a machine that stalls for one round can't fail the step, and one lucky round can't pass it. Every round's number is kept, and the page says when rounds disagree. A step can't check a percentile its rounds are too small to show, can't retry, and fails when a sample fails unless a check says how many may.
+CI machines are shared, so the design is about noise. Samples run in rounds, and each limit is judged on the middle round's number: a machine that stalls for one round can't fail the step, and one lucky round can't pass it. The share of failed samples is of all the rounds, since a failure is not noise. Every round's number is kept, and the page says when rounds disagree. A step can't check a percentile its rounds are too small to show, can't retry, and fails when a sample fails unless a check says how many may.
 
 What this can't do: make a shared runner as fast as a user's machine. A limit in CI catches something getting much slower. A promise about a user's own machine has to be measured on one like it. Load generation is out of scope (at most 50 at once).
 
