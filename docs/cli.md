@@ -282,6 +282,8 @@ A live client with `"protocol": "livekit"` is a participant in a call on a [Live
 - **Sending.** `send` with the topic `lk.transcription` is a caption, with `who` spoke, `text` and `final` in its payload. With `lk.chat` it is a chat message, and with any other topic, or none, a data message.
 - **Rows.** What a participant noticed has `dir` `in` and `payload.who`: `joined` and `left` (with `payload.kind` `agent` for one), `heard` (`payload.tone`, left out when the sound isn't one steady tone, and `payload.level_db`), `quiet` (after `payload.ms`), `caption` (`payload.text`, `payload.final`), `text` and `data`.
 - **What still needs a person.** These checks show that sound arrived, from whom and when. They can't say how it sounds: echo, noise, clipping or a voice that breaks up. The evidence page says so. Nor do they use a real microphone, speaker or the app's own call screen.
+- **Slow news.** A LiveKit server can take a second or three to tell those already there that someone joined, so leave `timeout_ms` at its default for that check.
+- **When a call breaks.** A participant that loses the call, or can't decode what someone sends, fails the step with the reason. It doesn't join again on its own, so a lost network never reads as everyone else leaving.
 - `drop` isn't there for a call; `close` leaves it. `examples/call-steps` is a whole plan against a local server.
 
 ### Speed steps

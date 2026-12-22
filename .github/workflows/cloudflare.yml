@@ -405,7 +405,7 @@ jobs:
           proofstack run -o out/run-app-steps.json --html out/evidence-app-steps.html --commit "$COMMIT" examples/app-steps/curl || code=$?
           # Calls: who heard whom, on a local LiveKit server (HONEY-330).
           export PROOFSTACK_VAR_call_secret=open-sesame-330-open-sesame-330-ok
-          examples/call-steps/start.sh /tmp/bin
+          examples/call-steps/start.sh /tmp/bin || code=$? # the other pages still publish
           proofstack plan -o out/plan-call-steps.html examples/call-steps/curl
           proofstack run -o out/run-call-steps.json --html out/evidence-call-steps.html --commit "$COMMIT" examples/call-steps/curl || code=$?
           # Store plugins with conformance (HONEY-214).

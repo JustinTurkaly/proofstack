@@ -122,11 +122,15 @@ func (c *caller) enter(url, token string) (again bool, err error) {
 		c.tell("left", "", person(p))
 	}
 	cb.OnDisconnectedWithReason = func(reason lksdk.DisconnectionReason) {
-		c.mu.Lock()
-		mine := c.leaving || c.room != room
-		c.mu.Unlock()
-		if !mine {
-			say(line{Client: c.name, Ended: strings.ReplaceAll(string(reason), "_", " ")})
+		if c.in(room) {
+			c.lost(strings.ReplaceAll(string(reason), "_", " "))
+		}
+	}
+	// The SDK would join again on its own, and say meanwhile that everyone
+	// else left. A plan has to be told that it was this one who was gone.
+	cb.OnReconnecting = func() {
+		if c.in(room) {
+			c.lost("it lost the call")
 		}
 	}
 	cb.OnLocalTrackSubscribed = func(*lksdk.LocalTrackPublication, *lksdk.LocalParticipant) {
@@ -231,7 +235,14 @@ func who(p lksdk.Participant) string {
 	return p.Identity()
 }
 
+// tell says what the caller noticed, unless it is leaving: what comes after
+// that isn't heard by anyone, and could pass for news on the next call.
 func (c *caller) tell(event, topic string, payload map[string]any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.leaving {
+		return
+	}
 	say(line{Client: c.name, Event: event, Topic: topic, Payload: payload})
 }
 
@@ -284,12 +295,12 @@ func others(r *lksdk.Room) []lksdk.Participant {
 	return out
 }
 
+// decode keeps JSON as it came, so a long number isn't rounded.
 func decode(b []byte) any {
-	var v any
-	if json.Unmarshal(b, &v) != nil {
-		return string(b)
+	if json.Valid(b) {
+		return json.RawMessage(b)
 	}
-	return v
+	return string(b)
 }
 
 // send sends text on LiveKit's chat topic, a caption on its caption topic,
@@ -396,6 +407,20 @@ func (c *caller) unmute() error {
 	case <-time.After(2 * time.Second): // no one else may be there
 	}
 	return nil
+}
+
+// lost ends the call for a reason that isn't the plan's.
+func (c *caller) lost(why string) {
+	c.mu.Lock()
+	if c.leaving {
+		c.mu.Unlock()
+		return
+	}
+	c.leaving = true
+	say(line{Client: c.name, Ended: why})
+	c.mu.Unlock()
+	close(c.stop)
+	go c.room.Disconnect() // not from the SDK's own callback
 }
 
 func (c *caller) leave() {

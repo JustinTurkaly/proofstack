@@ -70,4 +70,12 @@ func TestCheckLiveSetup(t *testing.T) {
 	if errs := Check(&p); len(errs) > 0 {
 		t.Errorf("unexpected problems: %v", errs)
 	}
+	p = Plan{}
+	if err := json.Unmarshal([]byte(`{"blocks":[{"id":"in","title":"In","steps":[{"id":"o","kind":"live","live":{"actions":[{"do":"open","client":"ana","url":"ws://x","protocol":"livekit","query":[{"name":"token","value":"t"}]}]}}]}],
+	 "scenarios":[{"id":"S","title":"t","setup":[{"block":"in"}],"steps":[{"id":"1","kind":"live","live":{"actions":[{"do":"play","client":"ana","tone":440},{"do":"send","client":"ana","topic":"lk.chat","text":"hi"},{"do":"send","client":"ana","topic":"lk.transcription","payload":{"text":"hi"}}]}}]}]}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	if errs := Check(&p); len(errs) > 0 {
+		t.Errorf("unexpected problems in a call: %v", errs)
+	}
 }

@@ -232,7 +232,7 @@ func addSecretFields(v any, clients map[string]bool, mask *run.Masker) {
 func (l *Live) timeline(mask *run.Masker) *run.Live {
 	recs := l.session.Records()
 	hideSecrets(recs, mask)
-	t := &run.Live{Earlier: l.shown, Call: l.session.Call()}
+	t := &run.Live{Earlier: l.shown, InCall: l.session.InCall()}
 	seen := map[string]bool{}
 	for _, r := range recs {
 		if !seen[r.Client] {

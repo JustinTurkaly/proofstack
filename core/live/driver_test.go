@@ -28,6 +28,9 @@ func fakeDriver(how string) {
 	case "old":
 		fmt.Println(`{"driver":"live-driver/v0"}`)
 		time.Sleep(time.Minute)
+	case "deaf":
+		fmt.Println(`{"driver":"live-driver/v1"}`)
+		time.Sleep(time.Minute)
 	case "broken":
 		fmt.Fprintln(os.Stderr, "no sound card")
 		os.Exit(3)
@@ -95,9 +98,6 @@ func events(s *Session) string {
 
 func TestDriverCall(t *testing.T) {
 	s := withDriver(t, "ok")
-	if s.Call() {
-		t.Error("a session with no clients is in a call")
-	}
 	for _, a := range []plan.LiveAction{call("ana", "t"), {Do: plan.DoPlay, Client: "ana", Tone: 440}} {
 		if err := do(t, s, a); err != nil {
 			t.Fatal(err)
@@ -117,8 +117,9 @@ func TestDriverCall(t *testing.T) {
 	if got, want := events(s), "ana state opened, ana in joined, ana out play, ana in heard, ana out , ana state closed"; got != want {
 		t.Errorf("records\n got %s\nwant %s", got, want)
 	}
-	if !s.Call() {
-		t.Error("Call is false after a call")
+	_ = do(t, s, plan.LiveAction{Do: plan.DoOpen, Client: "zed", URL: "http://127.0.0.1:1"})
+	if got := fmt.Sprint(s.InCall()); got != "[ana]" {
+		t.Errorf("in a call: %s", got)
 	}
 }
 
@@ -159,6 +160,37 @@ func TestDriverDies(t *testing.T) {
 				t.Errorf("open after the driver died: %v", err)
 			}
 		})
+	}
+}
+
+// A driver that reads nothing can't hold a step past its time, nor can one
+// whose child process keeps its output open.
+func TestDriverStuck(t *testing.T) {
+	s := withDriver(t, "deaf")
+	a := call("ana", strings.Repeat("x", 200<<10))
+	start := time.Now()
+	if err := do(t, s, a); err == nil || !strings.Contains(err.Error(), "didn't answer in time") {
+		t.Errorf("open: %v", err)
+	}
+	s.Close()
+	if took := time.Since(start); took > 2500*time.Millisecond {
+		t.Errorf("a one second step took %s", took)
+	}
+}
+
+func TestDriverIsAWrapper(t *testing.T) {
+	s := withDriver(t, "deaf")
+	bin := filepath.Join(strings.Split(os.Getenv("PATH"), ":")[0], "prooflive-livekit")
+	if err := os.WriteFile(bin, []byte(fmt.Sprintf("#!/bin/sh\nFAKE_DRIVER=deaf '%s'\n:\n", os.Args[0])), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = do(t, s, call("ana", "t"))
+	closed := make(chan struct{})
+	go func() { s.Close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(6 * time.Second):
+		t.Fatal("Close is stuck")
 	}
 }
 

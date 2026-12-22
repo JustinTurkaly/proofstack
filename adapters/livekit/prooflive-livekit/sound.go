@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"time"
 
@@ -110,12 +111,12 @@ func (e *ear) hear(kind int, level float64, at time.Time) {
 // listen says what a participant's microphone sounds like to this caller.
 func (c *caller) listen(t *webrtc.TrackRemote, from string) {
 	if t.Codec().MimeType != webrtc.MimeTypeOpus {
-		c.tell("unknown_audio", "", map[string]any{"who": from, "codec": t.Codec().MimeType})
+		c.lost(fmt.Sprintf("it can't hear %s, whose sound is %s, not Opus", from, t.Codec().MimeType))
 		return
 	}
 	dec, err := opus.NewDecoder(rate, 1)
 	if err != nil {
-		c.tell("unknown_audio", "", map[string]any{"who": from, "error": err.Error()})
+		c.lost(fmt.Sprintf("it can't hear %s: %v", from, err))
 		return
 	}
 	e := &ear{tell: func(event string, p map[string]any) { p["who"] = from; c.tell(event, "", p) }}

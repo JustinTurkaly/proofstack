@@ -37,10 +37,10 @@ func speedFolder(t *testing.T, speed string) string {
 // A stop mid-run ends the program a speed step started, too.
 func TestStoppedRunStopsWhatItMeasures(t *testing.T) {
 	alive := filepath.Join(t.TempDir(), "alive")
-	dir := speedFolder(t, `{"command":{"command":"sh","args":["-c","while true; do date +%s%N > `+alive+`; sleep 0.02; done"]},"samples":1,"rounds":1,"timeout_ms":20000}`)
+	dir := speedFolder(t, `{"command":{"command":"sh","args":["-c","while true; do echo >> `+alive+`; sleep 0.02; done"]},"samples":1,"rounds":1,"timeout_ms":20000}`)
 	go func() {
 		for range 1000 {
-			if _, err := os.Stat(alive); err == nil {
+			if fi, err := os.Stat(alive); err == nil && fi.Size() > 0 {
 				_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 				return
 			}

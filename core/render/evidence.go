@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -151,7 +152,7 @@ type evQuery struct {
 
 // evLive is what a live step did and its clients' messages, one lane each.
 type evLive struct {
-	Call      bool     // the clients are in a call
+	Call      bool     // some of the clients are in a call
 	Line      string   // what the step does, on one line
 	Does      []string // and in full, one line an action
 	Lanes     []string // the clients
@@ -804,7 +805,7 @@ func liveView(l *run.Live, p *plan.Live) *evLive {
 	if l == nil {
 		return v
 	}
-	v.Lanes, v.Earlier, v.Truncated, v.Call = l.Clients, l.Earlier, l.Truncated, l.Call
+	v.Lanes, v.Earlier, v.Truncated, v.Call = l.Clients, l.Earlier, l.Truncated, len(l.InCall) > 0
 	lane := map[string]int{}
 	for i, c := range l.Clients {
 		lane[c] = i + 1
@@ -818,7 +819,7 @@ func liveView(l *run.Live, p *plan.Live) *evLive {
 		switch m.Dir {
 		case "in":
 			e.Arrow, e.Event, e.Bad = "←", m.Event, m.Event == live.ChannelCrashed
-			if l.Call {
+			if slices.Contains(l.InCall, m.Client) {
 				e.Event, e.Body = noticed(m)
 			}
 			if m.ReplyTo != "" {
@@ -826,7 +827,7 @@ func liveView(l *run.Live, p *plan.Live) *evLive {
 			}
 		case "out":
 			e.Arrow, e.Event = "→", m.Event
-			if l.Call && m.Event == "play" {
+			if slices.Contains(l.InCall, m.Client) && m.Event == "play" {
 				var p struct{ Tone, Ms int }
 				if json.Unmarshal([]byte(m.Body), &p) == nil {
 					e.Event, e.Body = "plays", fmt.Sprintf("a %d Hz tone for %s", p.Tone, dur(int64(p.Ms)))

@@ -59,6 +59,7 @@ type driver struct {
 	name    string
 	cmd     *exec.Cmd
 	in      io.WriteCloser
+	out     io.Closer
 	stderr  *lastBytes
 	exited  chan struct{}
 	writing sync.Mutex
@@ -84,6 +85,7 @@ func startDriver(ctx context.Context, s *Session, protocol string) (*driver, err
 	if err != nil {
 		return nil, err
 	}
+	d.out = out
 	if err := d.cmd.Start(); err != nil {
 		return nil, fmt.Errorf("%s: %v", d.name, err)
 	}
@@ -140,7 +142,7 @@ func (d *driver) read(s *Session, out io.Reader, hello chan<- Line) {
 		bad = fmt.Sprintf("%s: %v", d.name, err)
 	}
 	if bad != "" {
-		_ = d.cmd.Process.Kill()
+		d.kill()
 	}
 	err := d.cmd.Wait()
 	if bad == "" {
@@ -171,7 +173,7 @@ func (d *driver) gone() string {
 
 // ask sends a request and waits for its answer.
 func (d *driver) ask(ctx context.Context, r Request) (Line, error) {
-	w := make(chan Line, 1)
+	w, wrote := make(chan Line, 1), make(chan struct{})
 	d.mu.Lock()
 	if d.dead != "" {
 		d.mu.Unlock()
@@ -185,12 +187,13 @@ func (d *driver) ask(ctx context.Context, r Request) (Line, error) {
 	if err != nil {
 		return Line{}, err
 	}
-	d.writing.Lock()
-	_, err = d.in.Write(append(b, '\n'))
-	d.writing.Unlock()
-	if err != nil {
-		<-d.exited // it says why better than a broken pipe does
-	}
+	go func() {
+		d.writing.Lock()
+		defer d.writing.Unlock()
+		// An error means it stopped, and read says why.
+		_, _ = d.in.Write(append(b, '\n'))
+		close(wrote)
+	}()
 	select {
 	case l := <-w:
 		if l.Error != "" {
@@ -198,8 +201,20 @@ func (d *driver) ask(ctx context.Context, r Request) (Line, error) {
 		}
 		return l, nil
 	case <-ctx.Done():
+		select {
+		case <-wrote:
+		default: // it reads nothing, so it will do nothing more
+			d.kill()
+		}
 		return Line{}, fmt.Errorf("%s didn't answer in time", d.name)
 	}
+}
+
+// kill ends the driver at once. Closing its output as well ends the read,
+// even if something the driver started still holds the other side.
+func (d *driver) kill() {
+	_ = d.cmd.Process.Kill()
+	_ = d.out.Close()
 }
 
 // stop has the driver end its clients and exit, and makes sure it does.
@@ -208,7 +223,7 @@ func (d *driver) stop() {
 	select {
 	case <-d.exited:
 	case <-time.After(3 * time.Second):
-		_ = d.cmd.Process.Kill()
+		d.kill()
 		<-d.exited
 	}
 }
@@ -248,11 +263,15 @@ func (s *Session) driverGone(d *driver, why string) {
 	defer s.mu.Unlock()
 	for _, c := range s.clients {
 		if c.drv == d && !c.over && !c.ending {
-			c.over = true
-			s.problem(c, Record{Dir: State, Event: Dropped, Payload: map[string]any{"by": "driver"}},
-				fmt.Sprintf("%s's connection was lost: %s", c.name, why))
+			s.dropped(c, why)
 		}
 	}
+}
+
+func (s *Session) dropped(c *client, why string) {
+	c.over = true
+	s.problem(c, Record{Dir: State, Event: Dropped, Payload: map[string]any{"by": "driver"}},
+		fmt.Sprintf("%s's connection was lost: %s", c.name, why))
 }
 
 // openDriven connects a client through its protocol's driver.
@@ -294,6 +313,9 @@ func (s *Session) openDriven(ctx context.Context, c *client, a plan.LiveAction) 
 	s.add(c, Record{Dir: State, Event: Opened})
 	for _, l := range early {
 		s.keep(c, l)
+	}
+	if why := d.gone(); why != "" && !c.over { // since it answered
+		s.dropped(c, why)
 	}
 	return nil
 }

@@ -97,8 +97,9 @@ func checkLiveAction(path string, a LiveAction, clients map[string]*liveClient, 
 	phoenix, call := c.protocol == ProtocolPhoenix, c.protocol == ProtocolLiveKit
 	if !c.open && c.unknown {
 		// The plan can't say here which protocol a block opened it with.
-		phoenix = a.Topic != "" || a.Event != ""
-		call = a.Do == DoPlay
+		// It is checked again with the block's steps in place.
+		call = a.Do == DoPlay || a.Do == DoSend && a.Topic != "" && a.Event == ""
+		phoenix = !call && (a.Topic != "" || a.Event != "")
 	}
 	switch a.Do {
 	case DoOpen:

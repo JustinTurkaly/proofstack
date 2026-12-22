@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -144,11 +145,18 @@ func (s *Session) Overflowed() bool {
 	return s.overflow
 }
 
-// Call says whether any client joined a call.
-func (s *Session) Call() bool {
+// InCall is the clients that are, or were, in a call.
+func (s *Session) InCall() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.drivers[plan.ProtocolLiveKit] != nil
+	var out []string
+	for name, c := range s.clients {
+		if c.drv != nil && c.drv.name == DriverPrefix+plan.ProtocolLiveKit {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Now is the time on the clock that records' At is read from.

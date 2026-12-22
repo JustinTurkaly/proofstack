@@ -841,11 +841,13 @@
           "type": "integer",
           "minimum": 200,
           "maximum": 4000,
+          "multipleOf": 10,
           "description": "The tone to play, in Hz: tens only."
         },
         "ms": {
           "type": "integer",
           "minimum": 500,
+          "maximum": 60000,
           "description": "How long to play it. 1000 when it isn't set."
         }
       },

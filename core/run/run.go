@@ -205,9 +205,9 @@ type Live struct {
 	Earlier   int       `json:"earlier,omitempty"`
 	Messages  []Message `json:"messages,omitempty"`
 	Truncated bool      `json:"truncated,omitempty"`
-	// Call says the clients were in a call, so what they heard is measured,
-	// and how it sounds is still for a person to judge.
-	Call bool `json:"call,omitempty"`
+	// InCall is the clients in a call: what they heard is measured, and how
+	// it sounds is still for a person to judge.
+	InCall []string `json:"in_call,omitempty"`
 }
 
 // Message is one message a client sent (dir out) or received (in), or one
