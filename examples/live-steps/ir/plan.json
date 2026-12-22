@@ -881,7 +881,7 @@
             "command": "sh",
             "args": [
               "-c",
-              "grep -c 'open-sesame-327' out/evidence-live-failing.html /tmp/live-failing.json; grep -o 'class=\"lvh\" style=\"grid-column:3\">ben<' out/evidence-live-failing.html; grep -o 'came at row 3, too early' /tmp/live-failing.json"
+              "grep -c \"$PROOFSTACK_VAR_chat_key\" out/evidence-live-failing.html /tmp/live-failing.json; grep -o 'class=\"lvh\" style=\"grid-column:3\">ben<' out/evidence-live-failing.html; grep -o 'came at row 3, too early' /tmp/live-failing.json"
             ]
           },
           "expect": [
