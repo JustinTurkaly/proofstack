@@ -21,12 +21,17 @@ const (
 	KindSeed   = "seed"
 	KindData   = "data"
 	KindLive   = "live"
+	KindSpeed  = "speed"
 )
 
 // Own says whether Proofstack runs a step of this kind itself, between the
-// back end's segments: sql, seed, data and live steps.
+// back end's segments: sql, seed, data, live and speed steps.
 func Own(kind string) bool {
-	return kind == KindSQL || kind == KindSeed || kind == KindData || kind == KindLive
+	switch kind {
+	case KindSQL, KindSeed, KindData, KindLive, KindSpeed:
+		return true
+	}
+	return false
 }
 
 // Plan is a test plan: scenarios made of typed steps.
@@ -138,7 +143,7 @@ type Source struct {
 }
 
 // Step is one action and what it should produce. Kind says which of
-// Request, UI, CLI, Wait, Native, SQL, Seed, Data or Live is set.
+// Request, UI, CLI, Wait, Native, SQL, Seed, Data, Live or Speed is set.
 type Step struct {
 	ID     string   `json:"id"`
 	Kind   string   `json:"kind"`
@@ -155,6 +160,7 @@ type Step struct {
 	Seed     *Seed     `json:"seed,omitempty"`
 	Data     *Data     `json:"data,omitempty"`
 	Live     *Live     `json:"live,omitempty"`
+	Speed    *Speed    `json:"speed,omitempty"`
 	Expect   []Expect  `json:"expect,omitempty"`
 	Capture  []Capture `json:"capture,omitempty"`
 	Retry    *Retry    `json:"retry,omitempty"`
@@ -358,12 +364,101 @@ type LiveAction struct {
 	Text     string          `json:"text,omitempty"`
 }
 
+// Speed measures one thing many times, in rounds, and holds the numbers to
+// the step's checks. Exactly one of Request, Command, Start and Message
+// says what. Each check is judged on the middle round, so one bad round on
+// a busy machine can't fail a step and one lucky round can't pass it.
+// {{sample}} is the sample's own number, for a body that must differ.
+type Speed struct {
+	Request *Request      `json:"request,omitempty"` // an HTTP request, to the end of its answer
+	Command *CLI          `json:"command,omitempty"` // a command, start to exit
+	Start   *Start        `json:"start,omitempty"`   // a program's start-up, launch to ready
+	Message *SpeedMessage `json:"message,omitempty"` // a live message, from the send to every listener
+	// Samples is how many are measured in each round; Rounds is how many
+	// rounds, an odd number; Warmup is how many run first and don't count.
+	Samples int `json:"samples,omitempty"`
+	Rounds  int `json:"rounds,omitempty"`
+	Warmup  int `json:"warmup,omitempty"`
+	// Concurrency is how many requests or commands run at once.
+	Concurrency int `json:"concurrency,omitempty"`
+	// TimeoutMs caps one sample.
+	TimeoutMs int `json:"timeout_ms,omitempty"`
+}
+
+// What a speed step does when it doesn't say.
+const (
+	DefaultSamples        = 20
+	DefaultRounds         = 3
+	DefaultSpeedTimeoutMs = 10_000
+)
+
+// Defaults fills in what a speed step leaves out.
+func (s Speed) Defaults() Speed {
+	if s.Samples == 0 {
+		s.Samples = DefaultSamples
+	}
+	if s.Rounds == 0 {
+		s.Rounds = DefaultRounds
+	}
+	if s.Concurrency == 0 {
+		s.Concurrency = 1
+	}
+	if s.TimeoutMs == 0 {
+		s.TimeoutMs = DefaultSpeedTimeoutMs
+	}
+	return s
+}
+
+// Start is a program whose start-up is measured: from its launch until
+// ReadyURL answers without a server error, or its output holds ReadyOutput.
+// The program is stopped after each sample.
+type Start struct {
+	Command     string   `json:"command"`
+	Args        []string `json:"args,omitempty"`
+	Env         []Pair   `json:"env,omitempty"`
+	Dir         string   `json:"dir,omitempty"`
+	ReadyURL    string   `json:"ready_url,omitempty"`
+	ReadyOutput string   `json:"ready_output,omitempty"`
+}
+
+// CLI is the program as a command.
+func (s Start) CLI() CLI { return CLI{Command: s.Command, Args: s.Args, Env: s.Env, Dir: s.Dir} }
+
+// SpeedMessage is a message one live client sends and others must hear.
+// Client, Topic, Event and Payload (or Text) are as in a live send; Match
+// is the fields of the row that shows it arrived, at each client in To.
+type SpeedMessage struct {
+	Client  string                     `json:"client"`
+	Topic   string                     `json:"topic,omitempty"`
+	Event   string                     `json:"event,omitempty"`
+	Payload json.RawMessage            `json:"payload,omitempty"`
+	Text    string                     `json:"text,omitempty"`
+	To      []string                   `json:"to"`
+	Match   map[string]json.RawMessage `json:"match"`
+}
+
+// Action is the message as a live send.
+func (m SpeedMessage) Action() LiveAction {
+	return LiveAction{Do: DoSend, Client: m.Client, Topic: m.Topic, Event: m.Event, Payload: m.Payload, Text: m.Text}
+}
+
+// SpeedSubjects are what a speed step's checks look at. Times are in
+// milliseconds; error_rate is from 0 to 1; per_second counts good samples.
+var SpeedSubjects = []string{"p50", "p95", "p99", "mean", "max", "error_rate", "per_second"}
+
+// SpeedOps are the checks a speed step takes.
+var SpeedOps = []string{"less_than", "at_most", "greater_than", "at_least"}
+
+// SamplesFor is how many samples a round needs before a subject means
+// anything: with fewer, a 95th percentile is only the slowest one.
+var SamplesFor = map[string]int{"p95": 20, "p99": 100}
+
 // SeedName is what Seed.As may hold, so the vars it names are usable.
 var SeedName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Expect is one check: subject, operator and value.
 type Expect struct {
-	Subject string          `json:"subject"`          // status, header, json, text, element, exit_code, stdout, stderr, duration, row_count, row, column, native
+	Subject string          `json:"subject"`          // status, header, json, text, element, exit_code, stdout, stderr, duration, rows, row_count, row, column, p50 and the other SpeedSubjects, native
 	Name    string          `json:"name,omitempty"`   // header name
 	Path    string          `json:"path,omitempty"`   // JSONPath for json, selector for element
 	Row     *int            `json:"row,omitempty"`    // a sql row, from 0

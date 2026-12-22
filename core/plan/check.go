@@ -11,7 +11,7 @@ import (
 
 // kindField is the field each step kind must set.
 var kindField = map[string]string{
-	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql", KindSeed: "seed", KindData: "data", KindLive: "live",
+	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql", KindSeed: "seed", KindData: "data", KindLive: "live", KindSpeed: "speed",
 }
 
 // Check finds problems the schema can't see: repeated ids, waits that
@@ -56,7 +56,7 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, setup 
 		for _, f := range []struct {
 			name string
 			set  bool
-		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}, {"seed", st.Seed != nil}, {"data", st.Data != nil}, {"live", st.Live != nil}} {
+		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}, {"seed", st.Seed != nil}, {"data", st.Data != nil}, {"live", st.Live != nil}, {"speed", st.Speed != nil}} {
 			if f.set && kindField[st.Kind] != f.name {
 				add(path+"."+f.name, fmt.Sprintf("is set, but the step's kind is %q", st.Kind),
 					fmt.Sprintf("remove %q, or change kind to the one that uses it", f.name))
@@ -96,6 +96,7 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, setup 
 		if st.Live != nil {
 			checkLive(path, st, clients, setup, add)
 		}
+		checkSpeed(path, st, clients, setup, add)
 		if !readsRows(st.Kind) {
 			for _, e := range st.Expect {
 				if rowSubject(e.Subject) {
@@ -125,8 +126,11 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, setup 
 		} else if st.Wait != nil && kindOf[st.Wait.Step] == KindLive {
 			add(path+".wait.step", fmt.Sprintf("%q is a live step, which a wait can't repeat", st.Wait.Step),
 				"give the live step a timeout_ms instead; its checks wait for that long")
+		} else if st.Wait != nil && kindOf[st.Wait.Step] == KindSpeed {
+			add(path+".wait.step", fmt.Sprintf("%q is a speed step, which a wait can't repeat", st.Wait.Step),
+				"wait for the thing to be ready before the speed step")
 		} else if st.Wait != nil && lastSQL[st.Wait.Step] != sqlCount {
-			add(path+".wait.step", fmt.Sprintf("a sql, seed, data or live step stands between %q and this wait", st.Wait.Step),
+			add(path+".wait.step", fmt.Sprintf("a sql, seed, data, live or speed step stands between %q and this wait", st.Wait.Step),
 				"move the wait above it, or retry the sql or data step instead")
 		}
 		earlier[st.ID] = true
@@ -243,6 +247,8 @@ func rowSubject(s string) bool {
 func checkRows(path string, st Step, add func(path, msg, fix string)) {
 	if ev := st.Eventually; ev != nil {
 		switch {
+		case st.Kind == KindSpeed:
+			add(path+".eventually", "would try until a lucky run passes", "remove it; the step already judges its middle round")
 		case st.Kind == KindLive:
 			add(path+".eventually", "isn't used by a live step", "set live.timeout_ms: the checks wait that long to pass")
 		case st.Kind != KindSQL && st.Kind != KindData:

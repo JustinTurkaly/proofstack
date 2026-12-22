@@ -19,7 +19,7 @@ import (
 const SegmentDir = ".proofstack/segments"
 
 // Has reports whether a plan has any step Proofstack runs itself: a sql,
-// seed, data or live step.
+// seed, data, live or speed step.
 func Has(p *plan.Plan) bool {
 	for _, sc := range p.Scenarios {
 		if scenarioHasSQL(sc) {
@@ -253,6 +253,8 @@ func Interleave(ctx context.Context, f Folder) (*run.Report, int, string, error)
 					res, caps = DataStep(ctx, st, all, mask, f.Read)
 				case plan.KindLive:
 					res, caps = clients.Step(ctx, st, all, mask)
+				case plan.KindSpeed:
+					res = clients.Speed(ctx, st, all, mask)
 				default:
 					res, caps = Step(ctx, st, all, mask, f.Query)
 				}
@@ -366,8 +368,8 @@ func rebase(s *run.Scenario, rel string) {
 // kind and its expect and capture subjects. Checks on a sql step are run
 // by Proofstack, so they take every op the back end claims.
 func WithSQL(c plan.Caps) plan.Caps {
-	c.Kinds = append(append([]string{}, c.Kinds...), plan.KindSQL, plan.KindSeed, plan.KindData, plan.KindLive)
-	c.Subjects = append(append([]string{}, c.Subjects...), append([]string{"rows"}, Subjects...)...)
+	c.Kinds = append(append([]string{}, c.Kinds...), plan.KindSQL, plan.KindSeed, plan.KindData, plan.KindLive, plan.KindSpeed)
+	c.Subjects = append(append([]string{}, c.Subjects...), append(append([]string{"rows"}, Subjects...), plan.SpeedSubjects...)...)
 	c.Captures = append(append([]string{}, c.Captures...), Subjects...)
 	for _, op := range plan.RowsOps {
 		if !has(c.Ops, op) {

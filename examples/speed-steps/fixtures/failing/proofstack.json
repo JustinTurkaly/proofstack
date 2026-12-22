@@ -1,0 +1,10 @@
+{
+  "title": "Speed steps that fail",
+  "ticket": "HONEY-328",
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8129"
+    }
+  ]
+}

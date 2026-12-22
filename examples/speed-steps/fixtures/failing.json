@@ -1,0 +1,91 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Speed steps that fail",
+  "ticket": "HONEY-328",
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8129"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F-1",
+      "title": "Too slow",
+      "steps": [
+        {
+          "id": "F-1.1",
+          "kind": "speed",
+          "name": "A 30 ms page has 10 ms to answer",
+          "speed": {
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/slow"
+            }
+          },
+          "expect": [
+            {
+              "subject": "p95",
+              "op": "at_most",
+              "value": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F-2",
+      "title": "Fast, but failing",
+      "steps": [
+        {
+          "id": "F-2.1",
+          "kind": "speed",
+          "name": "One request in four fails",
+          "speed": {
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/flaky"
+            }
+          },
+          "expect": [
+            {
+              "subject": "p50",
+              "op": "at_most",
+              "value": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F-3",
+      "title": "Never ready",
+      "steps": [
+        {
+          "id": "F-3.1",
+          "kind": "speed",
+          "name": "A program stops before it is ready",
+          "speed": {
+            "start": {
+              "command": "sh",
+              "args": [
+                "-c",
+                "echo no config file; exit 1"
+              ],
+              "ready_output": "listening"
+            },
+            "samples": 1,
+            "rounds": 1
+          },
+          "expect": [
+            {
+              "subject": "max",
+              "op": "at_most",
+              "value": 1000
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

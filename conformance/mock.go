@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -50,6 +51,13 @@ func Mock() http.Handler {
 				reqs = append(reqs, map[string]any{"method": "GET", "url": p + "/json", "body": ""})
 			}
 			writeJSON(w, map[string]any{"requests": reqs})
+		})
+		// A page to time; the fail side takes 100 ms.
+		mux.HandleFunc("GET "+p+"/speed", func(w http.ResponseWriter, _ *http.Request) {
+			if fail {
+				time.Sleep(100 * time.Millisecond)
+			}
+			writeJSON(w, map[string]any{"ok": true})
 		})
 		// A WebSocket that counts to two and answers what it's told; the fail
 		// side counts backwards.

@@ -1,0 +1,67 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Speed steps that prove nothing",
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8129"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "B-1",
+      "title": "Everything wrong",
+      "steps": [
+        {
+          "id": "B-1.1",
+          "kind": "speed",
+          "name": "A 99th percentile of 20",
+          "speed": {
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/quick"
+            }
+          },
+          "expect": [
+            {
+              "subject": "p99",
+              "op": "at_most",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "id": "B-1.2",
+          "kind": "speed",
+          "name": "Two rounds",
+          "speed": {
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/quick"
+            },
+            "rounds": 2
+          },
+          "expect": [
+            {
+              "subject": "p50",
+              "op": "at_most",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "id": "B-1.3",
+          "kind": "speed",
+          "name": "No limit",
+          "speed": {
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/quick"
+            }
+          },
+          "expect": []
+        }
+      ]
+    }
+  ]
+}

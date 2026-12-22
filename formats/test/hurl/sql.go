@@ -24,16 +24,17 @@ import (
 // A seed step is a block the same way, opened with "# @seed" and holding
 // {"seed": {...}}, and a data step one opened with "# @data" and holding
 // {"data": {...}}. A live step is one opened with "# @live" and holding
-// {"live": {...}}.
+// {"live": {...}}, and a speed step one opened with "# @speed".
 //
 // The file stays the source of truth: edit the block and the plan changes.
 
 const (
-	sqlStart  = "# @sql"
-	seedStart = "# @seed"
-	dataStart = "# @data"
-	liveStart = "# @live"
-	sqlEnd    = "# @end"
+	sqlStart   = "# @sql"
+	seedStart  = "# @seed"
+	dataStart  = "# @data"
+	liveStart  = "# @live"
+	speedStart = "# @speed"
+	sqlEnd     = "# @end"
 )
 
 // sqlBody is what the block holds: the step's parts other than its id,
@@ -43,6 +44,7 @@ type sqlBody struct {
 	Seed    *plan.Seed     `json:"seed,omitempty"`
 	Data    *plan.Data     `json:"data,omitempty"`
 	Live    *plan.Live     `json:"live,omitempty"`
+	Speed   *plan.Speed    `json:"speed,omitempty"`
 	Expect  []plan.Expect  `json:"expect,omitempty"`
 	Capture []plan.Capture `json:"capture,omitempty"`
 	Retry   *plan.Retry    `json:"retry,omitempty"`
@@ -67,10 +69,15 @@ func emitSQL(b *bytes.Buffer, st plan.Step) []string {
 			return []string{"a live step needs live"}
 		}
 		start = liveStart
+	} else if st.Kind == plan.KindSpeed {
+		if st.Speed == nil {
+			return []string{"a speed step needs speed"}
+		}
+		start = speedStart
 	} else if st.SQL == nil {
 		return []string{"a sql step needs sql"}
 	}
-	body, err := json.MarshalIndent(sqlBody{SQL: st.SQL, Seed: st.Seed, Data: st.Data, Live: st.Live, Expect: st.Expect, Capture: st.Capture, Retry: st.Retry, Eventually: st.Eventually}, "", "  ")
+	body, err := json.MarshalIndent(sqlBody{SQL: st.SQL, Seed: st.Seed, Data: st.Data, Live: st.Live, Speed: st.Speed, Expect: st.Expect, Capture: st.Capture, Retry: st.Retry, Eventually: st.Eventually}, "", "  ")
 	if err != nil {
 		return []string{err.Error()}
 	}
@@ -96,7 +103,7 @@ func extractSQL(file string, src []string) ([]sqlStep, error) {
 	var out []sqlStep
 	for i := 0; i < len(src); i++ {
 		opener := strings.TrimSpace(src[i])
-		if opener != sqlStart && opener != seedStart && opener != dataStart && opener != liveStart {
+		if opener != sqlStart && opener != seedStart && opener != dataStart && opener != liveStart && opener != speedStart {
 			continue
 		}
 		end := -1
@@ -123,6 +130,12 @@ func extractSQL(file string, src []string) ([]sqlStep, error) {
 		}
 		kind := plan.KindSQL
 		switch {
+		case opener == speedStart && (body.SQL != nil || body.Seed != nil || body.Data != nil || body.Live != nil):
+			return nil, fmt.Errorf("%s:%d: a speed block holds speed and nothing else", file, i+1)
+		case opener != speedStart && body.Speed != nil:
+			return nil, fmt.Errorf("%s:%d: only a speed block holds speed", file, i+1)
+		case opener == speedStart:
+			kind = plan.KindSpeed
 		case opener == liveStart && (body.SQL != nil || body.Seed != nil || body.Data != nil):
 			return nil, fmt.Errorf("%s:%d: a live block holds live, not sql, seed or data", file, i+1)
 		case opener != liveStart && body.Live != nil:
@@ -140,7 +153,7 @@ func extractSQL(file string, src []string) ([]sqlStep, error) {
 		case opener == dataStart:
 			kind = plan.KindData
 		}
-		st := plan.Step{Kind: kind, SQL: body.SQL, Seed: body.Seed, Data: body.Data, Live: body.Live, Expect: body.Expect, Capture: body.Capture, Retry: body.Retry, Eventually: body.Eventually,
+		st := plan.Step{Kind: kind, SQL: body.SQL, Seed: body.Seed, Data: body.Data, Live: body.Live, Speed: body.Speed, Expect: body.Expect, Capture: body.Capture, Retry: body.Retry, Eventually: body.Eventually,
 			Source: &plan.Source{File: file, Line: i + 1}}
 		s := sqlStep{line: i, step: st}
 		// The name is the comment line above the block, and the @step line

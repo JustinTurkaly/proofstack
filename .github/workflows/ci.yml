@@ -804,6 +804,27 @@ jobs:
           proofstack plan -o out/plan-live-steps.html "$d/curl"
           if grep -rq open-sesame-327 out/run-live-steps.json out/evidence-live-steps.html out/evidence-live-failing.html /tmp/live-failing.json; then echo 'chat key leaked'; exit 1; fi
 
+      # Speed steps measure pages of known speed, a start-up and a message's
+      # trip (through the chat server the step above left running).
+      - name: Speed steps hold what they measure to limits, tested by Proofstack (HONEY-328)
+        env:
+          PROOFSTACK_VAR_chat_key: open-sesame-327 # the example server's own key
+        run: |
+          d=examples/speed-steps
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json" "$d/fixtures/failing.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/speed-steps "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/speed-steps
+          proofstack emit --to curl -o /tmp/speed-steps-failing "$d/fixtures/failing.json"
+          diff -ru --exclude=.proofstack "$d/fixtures/failing" /tmp/speed-steps-failing
+          go build -o /tmp/bin/speedserver ./examples/speed-steps/server
+          speedserver > /tmp/speedserver.log 2>&1 &
+          for i in $(seq 1 50); do curl -sf -o /dev/null http://127.0.0.1:8129/quick && break; sleep 0.2; done
+          proofstack run -o out/run-speed-steps.json --html out/evidence-speed-steps.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-speed-steps.json /tmp/speed-failing.json
+          proofstack plan -o out/plan-speed-steps.html "$d/curl"
+
       - name: Take the data-steps stack down
         if: always()
         run: |

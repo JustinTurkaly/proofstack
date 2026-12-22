@@ -28,6 +28,7 @@ You write the plan as Plan IR JSON, not as test code. The CLI checks it, writes 
      - start with a `seed` step that makes the records the scenario needs from an Envstack factory (`{"factory": "db.app.drafts:active", "as": "draft"}`) or loads a dataset (`{"dataset": "demo"}`). `envstack data list --json` shows the factories and datasets. Later steps use the record's fields as `{{draft_id}}`, `{{draft_name}}`.
      - after the request that changes data, add a `sql` step that checks the rows it wrote, with `params` taken from captures or seeded fields.
    - When a requirement talks about being told something live ("others in the room shall see…", "when a client reconnects…"), add a `live` step: named WebSocket clients that connect, join and send, with `rows` checks on what each heard. `proofstack schema plan` has its shape. Set `listen_ms` when the check is that nothing arrived.
+   - When a requirement gives a time ("within 200 ms", "starts in under two seconds"), add a `speed` step with that number as its limit, rather than a `duration` check on one request.
 
 3. Check it, write the tests, and check them:
 

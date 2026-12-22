@@ -95,12 +95,13 @@ type Session struct {
 	problems  []Problem
 	clients   map[string]*client
 	overflow  bool
+	changed   chan struct{} // closed, and replaced, at each new record
 	beatEvery time.Duration
 }
 
 // New starts a session with no clients.
 func New() *Session {
-	return &Session{start: time.Now(), clients: map[string]*client{}, beatEvery: heartbeatEvery}
+	return &Session{start: time.Now(), clients: map[string]*client{}, beatEvery: heartbeatEvery, changed: make(chan struct{})}
 }
 
 type client struct {
@@ -138,6 +139,30 @@ func (s *Session) Overflowed() bool {
 	return s.overflow
 }
 
+// Now is the time on the clock that records' At is read from.
+func (s *Session) Now() time.Duration { return time.Since(s.start) }
+
+// Await gives the first record from number from on that is the one wanted,
+// waiting for it until ctx ends.
+func (s *Session) Await(ctx context.Context, from int, wanted func(Record) bool) (Record, bool) {
+	for {
+		s.mu.Lock()
+		recs, changed := s.records[from:len(s.records):len(s.records)], s.changed
+		s.mu.Unlock()
+		for _, r := range recs {
+			if wanted(r) {
+				return r, true
+			}
+		}
+		from += len(recs)
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return Record{}, false
+		}
+	}
+}
+
 // TakeProblems gives the problems seen since it was last called.
 func (s *Session) TakeProblems() []Problem {
 	s.mu.Lock()
@@ -155,6 +180,8 @@ func (s *Session) add(c *client, r Record) {
 	}
 	r.N, r.At, r.Client, r.Conn = len(s.records), time.Since(s.start), c.name, c.conn
 	s.records = append(s.records, r)
+	close(s.changed)
+	s.changed = make(chan struct{})
 }
 
 // problem keeps a record of something that went wrong. The caller holds

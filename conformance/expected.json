@@ -450,6 +450,18 @@
         }
       ]
     },
+    "KS-21.1": {
+      "status": "failed",
+      "expects": [
+        {"status": "failed"},
+        {"status": "passed"},
+        {"status": "passed"},
+        {"status": "passed"},
+        {"status": "passed"},
+        {"status": "passed"},
+        {"status": "passed"}
+      ]
+    },
     "KS-19.1": {
       "status": "failed",
       "expects": [
