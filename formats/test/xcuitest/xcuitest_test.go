@@ -142,11 +142,81 @@ func TestTestsThatDontGoToPlan(t *testing.T) {
 	if s["S.2"].Status != run.Errored || !strings.Contains(s["S.2"].Error, "but took S.3") {
 		t.Errorf("a step by another id: %+v", s["S.2"])
 	}
-	// Two failures in one step, and the first step's own is its own.
-	two := append(step(1, "S.1", `"type":"end","failures":1`), step(5, "S.2", `"type":"saw","check":"N","value":3`, `"type":"end","failures":2`)...)
-	_, s = result(t, saved(t, kase("Failed", fail("a")+","+fail("b")+","+fail("c")), map[int][]string{1: two}))
-	if s["S.1"].Error != "a" || s["S.2"].Error != "b\nc" || s["S.2"].Expects[0].Status != run.Passed {
+	// Failures go to the step they happened in, and one between steps is
+	// still told.
+	some := append(step(1, "S.1", `"type":"end","failures":1`), `"n":5,"type":"start","step":"S.2","failures":2`)
+	some = append(some, step(5, "S.2", `"type":"saw","check":"N","value":3`, `"type":"end","failures":1`)[1:]...)
+	_, s = result(t, saved(t, kase("Failed", fail("a")+","+fail("between")+","+fail("c")), map[int][]string{1: some}))
+	if s["S.1"].Error != "a" || s["S.2"].Error != "c\nA/testA failed outside its steps: between" || s["S.2"].Expects[0].Status != run.Passed {
 		t.Errorf("failures by step: %+v %+v", s["S.1"], s["S.2"])
+	}
+	// What was seen after a step ended is not that step's.
+	late := append(step(1, "S.1", end), step(5, "S.2", end, `"type":"saw","check":"N","value":3`)...)
+	if _, s = result(t, saved(t, kase("Passed", ""), map[int][]string{1: late})); s["S.2"].Status != run.Failed {
+		t.Errorf("seen too late: %+v", s["S.2"])
+	}
+	// A step taken twice is judged on its last go, which stopped.
+	twice := append(step(1, "S.1", end), step(3, "S.1")...)
+	if _, s = result(t, saved(t, kase("Failed", fail("crash")), map[int][]string{1: twice})); s["S.1"].Status != run.Failed || s["S.1"].Error != "crash" {
+		t.Errorf("a second go that crashed: %+v", s["S.1"])
+	}
+	// The last try counts even when it kept nothing.
+	r, _ := result(t, saved(t, kase("Failed", tries), map[int][]string{1: both}))
+	if r.Summary.Passed != 0 {
+		t.Errorf("an empty last try: %+v", r.Summary)
+	}
+	// A skip part-way is not a pass; one before anything is a skip.
+	skip := `"type":"skip","error":"no camera"`
+	for name, tc := range map[string]struct {
+		records []string
+		status  string
+	}{
+		"between steps": {step(1, "S.1", end), run.Errored},
+		"in a step":     {append(step(1, "S.1", end), step(5, "S.2", skip)...), run.Errored},
+		"in the first":  {step(1, "S.1", skip), run.Skipped},
+		"before a step": {nil, run.Skipped},
+	} {
+		if r, _ := result(t, saved(t, kase("Skipped", ""), map[int][]string{1: tc.records})); r.Status != tc.status {
+			t.Errorf("skipped %s: %s", name, r.Status)
+		}
+	}
+	if r, _ := result(t, saved(t, kase("Expected Failure", fail("known")), map[int][]string{1: both})); r.Status != run.Passed {
+		t.Errorf("an expected failure: %+v", r)
+	}
+}
+
+// Results that can't prove the commit asked for are refused.
+func TestResultsForACommit(t *testing.T) {
+	for export, want := range map[string]string{
+		`{"commit":"abc1234567"}`:              "",
+		`{"commit":"abc1234567","dirty":true}`: "files were changed",
+		`{"commit":""}`:                        "don't say which commit",
+		`{"commit":"ffff"}`:                    "from commit ffff",
+	} {
+		dir := saved(t, "", nil)
+		if err := os.WriteFile(filepath.Join(dir, "results/export.json"), []byte(export), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Backend{}.Run(WithCommit(context.Background(), "abc1234"), dir, nil)
+		if want == "" && err != nil || want != "" && (!errors.Is(err, ErrWrongResults) || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v", export, err)
+		}
+	}
+}
+
+func TestTwoDevicesAreRefused(t *testing.T) {
+	kase := `{"nodeType":"Test Case","nodeIdentifier":"A/testA()","result":"Passed","duration":"1m 4s"}`
+	dir := saved(t, kase, map[int][]string{1: step(1, "S.1")})
+	if res, err := readResults(filepath.Join(dir, Results)); err != nil || res.Tests["A/testA"].Ms != 64000 {
+		t.Errorf("%+v %v", res, err)
+	}
+	p := filepath.Join(dir, "results/attachments/manifest.json")
+	b, _ := os.ReadFile(p)
+	if err := os.WriteFile(p, []byte(strings.Replace(string(b), `"exportedFileName"`, `"deviceId":"other","exportedFileName"`, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readResults(filepath.Join(dir, Results)); err == nil || !strings.Contains(err.Error(), "more than one device") {
+		t.Errorf("two devices: %v", err)
 	}
 }
 

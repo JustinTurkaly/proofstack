@@ -27,14 +27,19 @@ extension XCTestCase {
     @discardableResult
     func step<T>(_ id: String, _ name: String, _ body: () throws -> T) rethrows -> T {
         try XCTContext.runActivity(named: "\(id): \(name)") { _ in
+            let outer = ProofstackSteps.current
             ProofstackSteps.current = id
+            defer { ProofstackSteps.current = outer }
             let failedBefore = testRun?.totalFailureCount ?? 0
-            record(.init(type: "start", step: id, name: name))
+            record(.init(type: "start", step: id, name: name, failures: failedBefore))
             do {
                 let out = try body()
                 picture()
                 record(.init(type: "end", step: id, failures: (testRun?.totalFailureCount ?? 0) - failedBefore))
                 return out
+            } catch let skip as XCTSkip {
+                record(.init(type: "skip", step: id, error: skip.message))
+                throw skip
             } catch {
                 picture()
                 record(.init(type: "end", step: id, failures: 1, error: "\(error)"))
@@ -115,10 +120,13 @@ enum ProofstackSteps {
         }
     }
 
+    /// Elements a person types in, which can truly be empty.
+    static let typed: [XCUIElement.ElementType] = [.textField, .secureTextField, .searchField, .textView]
+
     /// An element's own text: its value where it has one, as text on a Mac
     /// does, else its label or title.
     static func text(of element: XCUIElement) -> String {
-        if let value = element.value as? String, !value.isEmpty { return value }
+        if let value = element.value as? String, !value.isEmpty || typed.contains(element.elementType) { return value }
         if let value = element.value as? NSNumber { return value.stringValue }
         return element.label.isEmpty ? element.title : element.label
     }

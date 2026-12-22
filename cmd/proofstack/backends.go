@@ -216,7 +216,10 @@ func runPlugin(ctx context.Context, dir, format, varsFile, commit, recordDir str
 		restore := setEnv(map[string]string{record.EnvRecordDir: recordDir, record.EnvSecretVars: string(js)})
 		defer restore()
 	}
-	r, err := b.Run(ctx, dir, values)
+	r, err := b.Run(xcuitest.WithCommit(ctx, commit), dir, values)
+	if errors.Is(err, xcuitest.ErrWrongResults) {
+		return nil, badInput("run the UI tests and save their results at the commit you want to prove, or leave --commit out", "%v", err)
+	}
 	if errors.Is(err, xcuitest.ErrNoResults) {
 		return nil, badInput("run the UI tests on a Mac, save their results with "+xcuitest.Exporter+", and copy its "+xcuitest.Results+" folder here", "%v", err)
 	}
@@ -225,9 +228,6 @@ func runPlugin(ctx context.Context, dir, format, varsFile, commit, recordDir str
 	}
 	if err := run.NewMasker(secrets).Report(r); err != nil {
 		return nil, err
-	}
-	if commit != "" && r.Commit != "" && !strings.HasPrefix(r.Commit, commit) && !strings.HasPrefix(commit, r.Commit) {
-		return nil, badInput("run the tests again at the commit you want to prove, or leave --commit out", "the results are from commit %s, not %s", r.Commit, commit)
 	}
 	if commit != "" {
 		r.Commit = commit

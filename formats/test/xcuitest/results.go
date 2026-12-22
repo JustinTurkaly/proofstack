@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // node is one entry of `xcresulttool get test-results tests`.
@@ -20,6 +21,7 @@ type node struct {
 	Name     string  `json:"name"`
 	Result   string  `json:"result"`
 	Seconds  float64 `json:"durationInSeconds"`
+	Duration string  `json:"duration"` // such as 1m 4s, where the seconds aren't given
 	Children []node  `json:"children"`
 }
 
@@ -35,6 +37,8 @@ type file struct {
 	Suggested  string `json:"suggestedHumanReadableName"` // the attachment's name, with more after it
 	Failure    bool   `json:"isAssociatedWithFailure"`
 	Repetition int    `json:"repetitionNumber"`
+	Device     string `json:"deviceId"`
+	Config     string `json:"configurationName"`
 	Bytes      int64  `json:"-"`
 }
 
@@ -42,13 +46,13 @@ type file struct {
 type record struct {
 	Proofstack string          `json:"proofstack"`
 	N          int             `json:"n"`
-	Type       string          `json:"type"` // start, saw, picture or end
+	Type       string          `json:"type"` // start, saw, picture, skip or end
 	Step       string          `json:"step"`
 	Name       string          `json:"name"`
 	Check      string          `json:"check"`
 	Value      json.RawMessage `json:"value"`
 	Picture    string          `json:"picture"`
-	Failures   int             `json:"failures"`
+	Failures   int             `json:"failures"` // at a start, the test's so far; at an end, the step's
 	Error      string          `json:"error"`
 	AtMs       int64           `json:"at_ms"`
 }
@@ -71,6 +75,7 @@ type test struct {
 
 type results struct {
 	Commit string
+	Dirty  bool             // files were changed since the commit
 	Tests  map[string]*test // by Class/method
 }
 
@@ -87,11 +92,12 @@ func readResults(dir string) (*results, error) {
 	}
 	var from struct {
 		Commit string `json:"commit"`
+		Dirty  bool   `json:"dirty"`
 	}
 	if err := readJSON(filepath.Join(dir, "export.json"), &from); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	res.Commit = from.Commit
+	res.Commit, res.Dirty = from.Commit, from.Dirty
 	var manifest []exported
 	if err := readJSON(filepath.Join(dir, "attachments", "manifest.json"), &manifest); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -101,13 +107,23 @@ func readResults(dir string) (*results, error) {
 		if t == nil {
 			continue
 		}
+		// Two devices' records would mix, and one could hide the other.
+		for _, f := range e.Files {
+			if f.Device != e.Files[0].Device || f.Config != e.Files[0].Config {
+				return nil, fmt.Errorf("%s ran on more than one device or configuration; test one destination and one configuration, and save each one's results on their own", testID(e.Test))
+			}
+		}
 		last := 0
 		for _, f := range e.Files {
 			last = max(last, f.Repetition)
 		}
+		if t.Tries > 1 && last == 0 {
+			return nil, fmt.Errorf("%s was tried %d times, and the saved files don't say which try they are from; run it without retries", testID(e.Test), t.Tries)
+		}
 		t.Tries = max(t.Tries, last)
 		for _, f := range e.Files {
-			if f.Repetition != last || f.Name != filepath.Base(f.Name) || !filepath.IsLocal(f.Name) {
+			// A last try that kept nothing is not the try before it.
+			if t.Tries > 1 && f.Repetition != t.Tries || f.Name != filepath.Base(f.Name) || !filepath.IsLocal(f.Name) {
 				continue
 			}
 			if !strings.HasPrefix(f.Suggested, recordName) {
@@ -140,12 +156,19 @@ func (r *results) collect(n node) {
 		return
 	}
 	t := &test{Result: n.Result, Ms: int64(n.Seconds * 1000), Tries: 1}
+	if t.Ms == 0 {
+		if d, err := time.ParseDuration(strings.ReplaceAll(n.Duration, " ", "")); err == nil {
+			t.Ms = d.Milliseconds()
+		}
+	}
 	r.Tests[testID(n.ID)] = t
 	tries := repetitions(n)
 	if len(tries) > 0 {
 		t.Tries, n = len(tries), tries[len(tries)-1]
 	}
-	t.Failures = failures(n)
+	if t.Result != "Expected Failure" { // the test said it would fail, and it did
+		t.Failures = failures(n)
+	}
 }
 
 func repetitions(n node) []node {

@@ -284,7 +284,7 @@
             {
               "subject": "stdout",
               "op": "contains",
-              "value": "the results are from commit 3290000"
+              "value": "they are from commit 3290000"
             },
             {
               "subject": "stdout",

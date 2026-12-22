@@ -1,6 +1,9 @@
 package plan
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // checkApp checks an app step: its checks are on what the test saw, each by
 // a name, and one test takes all of a scenario's steps, so a test that
@@ -21,6 +24,8 @@ func checkApp(path string, st, first Step, add func(path, msg, fix string)) {
 		ep := fmt.Sprintf("%s.expect[%d]", path, i)
 		if e.Subject != "shown" {
 			add(ep+".subject", fmt.Sprintf("an app step has no %s to check", e.Subject), "check shown, by the name the test sees it under")
+		} else if strings.Contains(string(e.Value), "{{") {
+			add(ep+".value", "uses a variable, which a Swift test can't be given", "write the value itself")
 		} else if e.Name == "" {
 			add(ep+".name", "is empty", `say what was seen, by the name the test uses: see("Status", ...) is "name": "Status"`)
 		}

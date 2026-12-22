@@ -20,14 +20,14 @@ step_1() {
 }
 
 # step: SC-3.2 Prove another commit with these results
-# plan: {"id":"SC-3.2","kind":"cli","name":"Prove another commit with these results","cli":{"command":"sh","args":["-c","proofstack run --commit 1111111 -o /tmp/app-other.json examples/app-steps/fixtures/passed 2>&1"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"stdout","op":"contains","value":"the results are from commit 3290000"},{"subject":"stdout","op":"contains","value":"not 1111111"}]}
+# plan: {"id":"SC-3.2","kind":"cli","name":"Prove another commit with these results","cli":{"command":"sh","args":["-c","proofstack run --commit 1111111 -o /tmp/app-other.json examples/app-steps/fixtures/passed 2>&1"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"stdout","op":"contains","value":"they are from commit 3290000"},{"subject":"stdout","op":"contains","value":"not 1111111"}]}
 step_2() {
 	ps_cli 'sh' \
 		--arg '-c' \
 		--arg 'proofstack run --commit 1111111 -o /tmp/app-other.json examples/app-steps/fixtures/passed 2>&1'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '2'
-	ps_expect stdout '' contains '"the results are from commit 3290000"'
+	ps_expect stdout '' contains '"they are from commit 3290000"'
 	ps_expect stdout '' contains '"not 1111111"'
 }
 

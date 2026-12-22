@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/expect"
@@ -116,8 +117,20 @@ func (Backend) Read(dir string) (*plan.Plan, error) {
 // ErrNoResults means the tests' results aren't in the folder yet.
 var ErrNoResults = errors.New("no results to read")
 
+// ErrWrongResults means the results can't prove the commit asked for.
+var ErrWrongResults = errors.New("these results can't prove this commit")
+
+type commitKey struct{}
+
+// WithCommit has Run refuse results that aren't from commit.
+func WithCommit(ctx context.Context, commit string) context.Context {
+	return context.WithValue(ctx, commitKey{}, commit)
+}
+
+func commit(ctx context.Context) string { c, _ := ctx.Value(commitKey{}).(string); return c }
+
 // Run reads the results the Mac saved into the folder.
-func (b Backend) Run(_ context.Context, dir string, _ map[string]string) (*run.Report, error) {
+func (b Backend) Run(ctx context.Context, dir string, _ map[string]string) (*run.Report, error) {
 	p, err := b.Read(dir)
 	if err != nil {
 		return nil, err
@@ -128,6 +141,16 @@ func (b Backend) Run(_ context.Context, dir string, _ map[string]string) (*run.R
 	}
 	if err != nil {
 		return nil, err
+	}
+	if want := commit(ctx); want != "" {
+		switch {
+		case res.Commit == "":
+			return nil, fmt.Errorf("%w: they don't say which commit they are from; run %s inside the repo", ErrWrongResults, Exporter)
+		case !strings.HasPrefix(res.Commit, want) && !strings.HasPrefix(want, res.Commit):
+			return nil, fmt.Errorf("%w: they are from commit %s, not %s", ErrWrongResults, res.Commit, want)
+		case res.Dirty:
+			return nil, fmt.Errorf("%w: files were changed since commit %s when they were saved", ErrWrongResults, res.Commit)
+		}
 	}
 	return report(p, res), nil
 }

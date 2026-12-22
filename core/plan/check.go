@@ -25,8 +25,15 @@ func Check(p *Plan) []schema.Error {
 		checkSteps(p, fmt.Sprintf("$.blocks[%d]", i), b.Steps, map[string]string{}, true, add)
 	}
 	seen := map[string]string{}
+	tests := map[string]string{} // which scenario each app test is
 	for i, sc := range p.Scenarios {
 		sp := fmt.Sprintf("$.scenarios[%d]", i)
+		if len(sc.Steps) > 0 && sc.Steps[0].App != nil {
+			if prev, dup := tests[sc.Steps[0].App.Test]; dup {
+				add(sp+".steps[0].app.test", fmt.Sprintf("is already %s's test", prev), "give each scenario a test of its own")
+			}
+			tests[sc.Steps[0].App.Test] = sc.ID
+		}
 		if prev, dup := seen[sc.ID]; dup {
 			add(sp+".id", fmt.Sprintf("%q is already used at %s", sc.ID, prev), "give each scenario and step its own id")
 		} else {

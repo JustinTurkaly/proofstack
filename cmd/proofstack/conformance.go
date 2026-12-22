@@ -31,6 +31,9 @@ func (a *app) conformance(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *format == "xcuitest" {
+		return badInput("its own tests hold it to saved results: go test ./formats/test/xcuitest", "the suite can't run xcuitest, whose tests need a Mac")
+	}
 	work := *keep
 	if work == "" {
 		if work, err = os.MkdirTemp("", "proofstack-conformance-"); err != nil {

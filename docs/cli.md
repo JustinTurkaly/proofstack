@@ -315,8 +315,9 @@ proofstack run --html evidence.html TallyUITests  # on any machine
 - **The plan judges.** `see` records what the app showed. The plan holds it to the expected value with the ordinary operators, so a step can fail that Xcode was happy with. `see` with an element waits for it to appear, 5 seconds unless `within` says otherwise, and `becomes` waits for its text.
 - **Failures.** A broken `XCTAssertEqual` shows its two values as expected and got: give what the app showed first, then what was wanted.
 - **Pictures.** Each step ends with a picture of the app's window. When the test plan asks Xcode for screen recordings, the recording shows on the scenario if it is under 5 MB, and is named otherwise. A secret on the screen is in the picture: proofstack can't mask it.
-- **Not run is not passed.** A step with no result is an error, and says so. One scenario is one test.
-- **From another commit.** The results say which commit they are from, and `run --commit` refuses results from a different one.
+- **Not run is not passed.** A step with no result is an error, and says so. One scenario is one test. A test that skips itself part-way isn't a pass either.
+- **From another commit.** The results are saved as proof of the commit that is checked out when the script runs, so run it right after the tests. `run --commit` refuses results from a different commit, or saved with files changed.
+- **One device at a time.** Results from two devices or configurations are refused, so save each on its own. When the test plan tries a failed test again, only the last try counts, and the page shows how many there were.
 - `results/` is output. Keep it out of git.
 
 **A cloud Mac.** With no Mac of your own, GitHub Actions can run the tests and hand the results to a Linux job:

@@ -19,7 +19,7 @@ import (
 // never passed: the first in a scenario is errored, and those after a step
 // that didn't pass are skipped.
 func report(p *plan.Plan, res *results) *run.Report {
-	r := &run.Report{Schema: run.Schema, Format: "xcuitest", Commit: res.Commit,
+	r := &run.Report{Schema: run.Schema, Format: "xcuitest", Commit: res.Commit, // checked by the caller against the one to prove
 		Plan: run.PlanRef{Title: p.Title, Ticket: p.Ticket, Hash: plan.Hash(p)}}
 	for _, sc := range p.Scenarios {
 		out := run.Scenario{ID: sc.ID, Title: sc.Title, Steps: []run.Step{}}
@@ -52,9 +52,10 @@ func report(p *plan.Plan, res *results) *run.Report {
 func steps(sc plan.Scenario, name string, t *test) []run.Step {
 	out := make([]run.Step, len(sc.Steps))
 	stopped := false // a step before this one didn't pass
-	var left []string
+	taken := -1      // the last step the test took
+	var why []string // the test's failures that no step has claimed
 	if t != nil {
-		left = slices.Clone(t.Failures)
+		why = slices.Clone(t.Failures)
 	}
 	for i, st := range sc.Steps {
 		s := run.Step{ID: st.ID, Name: st.Name, Status: run.Skipped}
@@ -67,23 +68,34 @@ func steps(sc plan.Scenario, name string, t *test) []run.Step {
 			s.Status, s.Error = run.Errored, name+" has no result, so this step was not run"
 		case t == nil:
 		case len(got) > 0:
-			judge(&s, st, t, got, &left)
-		case t.Result == "Skipped":
+			judge(&s, st, t, got, why)
+			if taken < 0 && s.Status == run.Errored && got[len(got)-1].Type == "skip" {
+				s.Status = run.Skipped // the whole test was, before it did anything
+			}
+			taken = i
+		case t.Result == "Skipped" && taken < 0:
 			s.Error = name + " was skipped"
 		case !stopped:
-			s.Status, s.Error = run.Errored, notTaken(sc, st, name, t, &left)
+			s.Status, s.Error = run.Errored, notTaken(sc, name, t)
 		}
 		stopped = stopped || s.Status != run.Passed
 		out[i] = s
 	}
-	// A failure between or after the steps is still a failure.
-	if t != nil && (t.Result == "Failed" || len(left) > 0) && !stopped && len(out) > 0 {
-		s := &out[len(out)-1]
-		s.Status, s.Error = run.Failed, name+" failed outside its steps"
-		if len(left) > 0 {
-			s.Error += ": " + strings.Join(left, "\n")
-		}
+	// What no step claimed, such as a failure between steps, still shows, and
+	// still fails the scenario.
+	left := slices.DeleteFunc(why, func(m string) bool { return m == "" })
+	if t == nil || len(out) == 0 || len(left) == 0 && (t.Result != "Failed" || stopped) {
+		return out
 	}
+	s := &out[max(taken, 0)]
+	if s.Status == run.Passed {
+		s.Status = run.Failed
+	}
+	msg := name + " failed outside its steps"
+	if len(left) > 0 {
+		msg += ": " + strings.Join(left, "\n")
+	}
+	s.Error = strings.TrimSpace(s.Error + "\n" + msg)
 	return out
 }
 
@@ -98,8 +110,11 @@ func recordsOf(all []record, step string) []record {
 }
 
 // notTaken says why a test that ran has nothing for a step.
-func notTaken(sc plan.Scenario, st plan.Step, name string, t *test, left *[]string) string {
+func notTaken(sc plan.Scenario, name string, t *test) string {
 	msg := name + " never took this step"
+	if t.Result == "Skipped" {
+		msg = name + " was skipped before it took this step"
+	}
 	var others []string
 	for _, r := range t.Records {
 		if r.Type == "start" && !slices.Contains(others, r.Step) && !slices.ContainsFunc(sc.Steps, func(s plan.Step) bool { return s.ID == r.Step }) {
@@ -109,26 +124,29 @@ func notTaken(sc plan.Scenario, st plan.Step, name string, t *test, left *[]stri
 	if len(others) > 0 {
 		msg += fmt.Sprintf(", but took %s, which its scenario doesn't have", strings.Join(others, ", "))
 	}
-	if len(*left) > 0 {
-		msg += ": " + strings.Join(*left, "\n")
-		*left = nil
-	}
 	return msg
 }
 
 // judge fills in a step the test took: its checks, pictures and failures.
-func judge(s *run.Step, st plan.Step, t *test, got []record, left *[]string) {
+// It empties the entries of why that are the step's.
+func judge(s *run.Step, st plan.Step, t *test, got []record, why []string) {
 	s.Status = run.Passed
 	if t.Tries > 1 {
 		s.Tries = t.Tries
 	}
 	seen := map[string]json.RawMessage{}
-	ended, failed := false, 0
+	ended, skipped := false, false
+	before, failed := 0, 0
 	var began int64
 	for _, r := range got {
+		if ended && r.Type != "start" {
+			continue // seen after the step was over, so not what it proves
+		}
 		switch r.Type {
-		case "start":
-			began = r.AtMs
+		case "start": // a step taken again is judged on its last go
+			began, ended, skipped = r.AtMs, false, false
+			before, failed = r.Failures, 0
+			seen, s.Attachments, s.Error, s.DurationMs = map[string]json.RawMessage{}, nil, "", 0
 		case "saw":
 			seen[r.Check] = r.Value
 		case "picture":
@@ -137,16 +155,17 @@ func judge(s *run.Step, st plan.Step, t *test, got []record, left *[]string) {
 					s.Attachments = append(s.Attachments, run.Attachment{Name: "Screen", Path: at(f)})
 				}
 			}
-		case "end":
-			ended = true
-			failed += r.Failures
-			if r.Error != "" {
-				s.Error = r.Error
-			}
+		case "end", "skip":
+			ended, skipped = true, r.Type == "skip"
+			failed, s.Error = r.Failures, r.Error
 		}
 		if began > 0 {
 			s.DurationMs = max(s.DurationMs, r.AtMs-began)
 		}
+	}
+	if skipped {
+		s.Status, s.Error = run.Errored, strings.TrimSpace("the test skipped itself here, so this step was not run. "+s.Error)
+		return
 	}
 	for _, e := range st.Expect {
 		v, ok := seen[e.Name]
@@ -167,19 +186,22 @@ func judge(s *run.Step, st plan.Step, t *test, got []record, left *[]string) {
 		}
 		s.Expects = append(s.Expects, res)
 	}
-	var mine []string
+	// Xcode lists the failures in the order they happened, and the step says
+	// how many came before it and how many are its own.
+	to := before + failed
 	if !ended {
-		// The test stopped here, so what is left of its failures is why.
-		mine, *left = *left, nil
-		if len(mine) == 0 {
-			mine = []string{"the test stopped in this step"}
+		to = len(why)
+	}
+	var mine []string
+	for i := before; i < min(to, len(why)); i++ {
+		if why[i] != "" {
+			mine, why[i] = append(mine, why[i]), ""
 		}
-	} else if failed > 0 {
-		n := min(failed, len(*left))
-		mine, *left = (*left)[:n], (*left)[n:]
-		if len(mine) == 0 && s.Error == "" {
-			mine = []string{"the test failed in this step"}
-		}
+	}
+	if len(mine) == 0 && !ended {
+		mine = []string{"the test stopped in this step"}
+	} else if len(mine) == 0 && failed > 0 && s.Error == "" {
+		mine = []string{"the test failed in this step"}
 	}
 	if len(mine) == 0 && s.Error == "" {
 		return
