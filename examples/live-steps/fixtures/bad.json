@@ -1,0 +1,82 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Malformed live steps",
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8127"
+    },
+    {
+      "name": "chat_key",
+      "secret": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "B-1",
+      "title": "Everything wrong",
+      "steps": [
+        {
+          "id": "B-1.1",
+          "kind": "live",
+          "name": "Send from a client that never connected",
+          "live": {
+            "actions": [
+              {
+                "do": "send",
+                "client": "ana",
+                "payload": {
+                  "say": "hi"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "B-1.2",
+          "kind": "live",
+          "name": "Join without Phoenix",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ben",
+                "url": "{{base_url}}/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ben"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "join",
+                "client": "ben",
+                "topic": "room:tea"
+              }
+            ]
+          }
+        },
+        {
+          "id": "B-1.3",
+          "kind": "live",
+          "name": "Nothing arrived, with no listening",
+          "live": {},
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "absent",
+              "where": {
+                "client": "ben"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

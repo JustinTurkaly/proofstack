@@ -1,0 +1,14 @@
+{
+  "title": "Live steps that fail",
+  "ticket": "HONEY-327",
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8127"
+    },
+    {
+      "name": "chat_key",
+      "secret": true
+    }
+  ]
+}

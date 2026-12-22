@@ -1,0 +1,311 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Live steps that fail",
+  "ticket": "HONEY-327",
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8127"
+    },
+    {
+      "name": "chat_key",
+      "secret": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F-1",
+      "title": "The wrong order",
+      "steps": [
+        {
+          "id": "F-1.1",
+          "kind": "live",
+          "name": "Ana and Ben join",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ana",
+                "url": "{{base_url}}/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ana"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "send",
+                "client": "ana",
+                "payload": {
+                  "join": "shed"
+                }
+              },
+              {
+                "do": "open",
+                "client": "ben",
+                "url": "{{base_url}}/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ben"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "send",
+                "client": "ben",
+                "payload": {
+                  "join": "shed"
+                }
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "exists",
+              "where": {
+                "client": "ana",
+                "payload.type": "welcome"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "exists",
+              "where": {
+                "client": "ben",
+                "payload.type": "welcome"
+              }
+            }
+          ]
+        },
+        {
+          "id": "F-1.2",
+          "kind": "live",
+          "name": "Ana says two things, and the check has them the wrong way round",
+          "live": {
+            "actions": [
+              {
+                "do": "send",
+                "client": "ana",
+                "payload": {
+                  "say": "first"
+                }
+              },
+              {
+                "do": "send",
+                "client": "ana",
+                "payload": {
+                  "say": "second"
+                }
+              }
+            ],
+            "timeout_ms": 400
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "in_order",
+              "value": [
+                {
+                  "payload.data.text": "second"
+                },
+                {
+                  "payload.data.text": "first"
+                }
+              ],
+              "where": {
+                "client": "ben"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F-2",
+      "title": "A client refused with no check for it",
+      "steps": [
+        {
+          "id": "F-2.1",
+          "kind": "live",
+          "name": "Eve connects with the wrong key",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "eve",
+                "url": "{{base_url}}/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "eve"
+                  },
+                  {
+                    "name": "key",
+                    "value": "guess"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "F-3",
+      "title": "A client the server closes",
+      "steps": [
+        {
+          "id": "F-3.1",
+          "kind": "live",
+          "name": "Dot joins",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "dot",
+                "url": "{{base_url}}/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "dot"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "send",
+                "client": "dot",
+                "payload": {
+                  "join": "shed"
+                }
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "exists",
+              "where": {
+                "client": "dot",
+                "payload.type": "welcome"
+              }
+            }
+          ]
+        },
+        {
+          "id": "F-3.2",
+          "kind": "http",
+          "name": "Dot is removed",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/members/dot"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 204
+            }
+          ]
+        },
+        {
+          "id": "F-3.3",
+          "kind": "live",
+          "name": "Dot listens, and is closed",
+          "live": {
+            "listen_ms": 300
+          }
+        }
+      ]
+    },
+    {
+      "id": "F-4",
+      "title": "A channel that crashes",
+      "steps": [
+        {
+          "id": "F-4.1",
+          "kind": "live",
+          "name": "Ana crashes the channel",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ana",
+                "url": "{{base_url}}/socket/websocket",
+                "protocol": "phoenix",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ana"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "join",
+                "client": "ana",
+                "topic": "room:shed"
+              },
+              {
+                "do": "send",
+                "client": "ana",
+                "topic": "room:shed",
+                "event": "crash",
+                "payload": {}
+              }
+            ],
+            "listen_ms": 300
+          }
+        }
+      ]
+    },
+    {
+      "id": "F-5",
+      "title": "No server at all",
+      "steps": [
+        {
+          "id": "F-5.1",
+          "kind": "live",
+          "name": "Ana connects to a port nothing listens on",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ana",
+                "url": "http://127.0.0.1:9/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ana"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              }
+            ],
+            "timeout_ms": 1000
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,753 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "The chat scenarios, for Hurl",
+  "ticket": "HONEY-327",
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8127"
+    },
+    {
+      "name": "chat_key",
+      "secret": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-1",
+      "title": "Two people hear a message posted over HTTP, in order",
+      "steps": [
+        {
+          "id": "SC-1.1",
+          "kind": "live",
+          "name": "Ana and Ben join the tea room, Cam joins the coffee room",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ana",
+                "url": "{{base_url}}/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ana"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "send",
+                "client": "ana",
+                "payload": {
+                  "join": "tea"
+                }
+              },
+              {
+                "do": "open",
+                "client": "ben",
+                "url": "{{base_url}}/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ben"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "send",
+                "client": "ben",
+                "payload": {
+                  "join": "tea"
+                }
+              },
+              {
+                "do": "open",
+                "client": "cam",
+                "url": "{{base_url}}/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "cam"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "send",
+                "client": "cam",
+                "payload": {
+                  "join": "coffee"
+                }
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.data.room": "tea"
+              },
+              "where": {
+                "client": "ana",
+                "dir": "in",
+                "payload.type": "welcome"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.data.room": "tea"
+              },
+              "where": {
+                "client": "ben",
+                "dir": "in",
+                "payload.type": "welcome"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.data.room": "coffee"
+              },
+              "where": {
+                "client": "cam",
+                "dir": "in",
+                "payload.type": "welcome"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.data.name": "ben"
+              },
+              "where": {
+                "client": "ana",
+                "payload.type": "member_joined"
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-1.2",
+          "kind": "live",
+          "name": "Ana says two things",
+          "live": {
+            "actions": [
+              {
+                "do": "send",
+                "client": "ana",
+                "payload": {
+                  "say": "The kettle is on"
+                }
+              },
+              {
+                "do": "send",
+                "client": "ana",
+                "payload": {
+                  "say": "Two minutes"
+                }
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "count",
+              "value": 2,
+              "where": {
+                "client": "ben",
+                "payload.type": "message"
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-1.3",
+          "kind": "http",
+          "name": "A third message is posted over HTTP",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/rooms/tea/messages",
+            "body": {
+              "json": {
+                "from": "dot",
+                "text": "Biscuits too"
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 201
+            }
+          ]
+        },
+        {
+          "id": "SC-1.4",
+          "kind": "live",
+          "name": "Ben hears all three in order, and Cam hears none",
+          "live": {
+            "listen_ms": 300
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "in_order",
+              "value": [
+                {
+                  "payload.data.text": "The kettle is on"
+                },
+                {
+                  "payload.data.text": "Two minutes"
+                },
+                {
+                  "payload.data.text": "Biscuits too",
+                  "payload.data.from": "dot"
+                }
+              ],
+              "where": {
+                "client": "ben"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "count",
+              "value": 3,
+              "where": {
+                "client": "ben",
+                "payload.type": "message"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "absent",
+              "where": {
+                "client": "cam",
+                "payload.type": "message"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-2",
+      "title": "A Phoenix channel: join, reply, leave",
+      "steps": [
+        {
+          "id": "SC-2.1",
+          "kind": "live",
+          "name": "Ana and Ben join room:garden",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ana",
+                "url": "{{base_url}}/socket/websocket",
+                "protocol": "phoenix",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ana"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "join",
+                "client": "ana",
+                "topic": "room:garden"
+              },
+              {
+                "do": "open",
+                "client": "ben",
+                "url": "{{base_url}}/socket/websocket",
+                "protocol": "phoenix",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ben"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "join",
+                "client": "ben",
+                "topic": "room:garden"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "in_order",
+              "value": [
+                {
+                  "event": "opened"
+                },
+                {
+                  "event": "joined",
+                  "topic": "room:garden"
+                }
+              ],
+              "where": {
+                "client": "ben"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.name": "ben"
+              },
+              "where": {
+                "client": "ana",
+                "event": "member_joined"
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-2.2",
+          "kind": "live",
+          "name": "Ana's message is answered and Ben hears it",
+          "live": {
+            "actions": [
+              {
+                "do": "send",
+                "client": "ana",
+                "topic": "room:garden",
+                "event": "say",
+                "payload": {
+                  "text": "The roses are out"
+                }
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.status": "ok"
+              },
+              "where": {
+                "client": "ana",
+                "reply_to": "say"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.text": "The roses are out",
+                "payload.from": "ana"
+              },
+              "where": {
+                "client": "ben",
+                "event": "message"
+              }
+            }
+          ],
+          "capture": [
+            {
+              "name": "message_id",
+              "subject": "row",
+              "row": 0,
+              "column": "payload.response.id",
+              "where": {
+                "client": "ana",
+                "reply_to": "say"
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-2.3",
+          "kind": "live",
+          "name": "Ben leaves, and hears nothing said after that",
+          "live": {
+            "actions": [
+              {
+                "do": "leave",
+                "client": "ben",
+                "topic": "room:garden"
+              },
+              {
+                "do": "send",
+                "client": "ana",
+                "topic": "room:garden",
+                "event": "say",
+                "payload": {
+                  "text": "Mind the thorns"
+                }
+              }
+            ],
+            "listen_ms": 300
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "exists",
+              "where": {
+                "client": "ben",
+                "event": "left"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.name": "ben"
+              },
+              "where": {
+                "client": "ana",
+                "event": "member_left"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "exists",
+              "where": {
+                "client": "ana",
+                "event": "message",
+                "payload.text": "Mind the thorns"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "absent",
+              "where": {
+                "client": "ben",
+                "event": "message",
+                "payload.text": "Mind the thorns"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-3",
+      "title": "A client that drops and comes back catches up",
+      "steps": [
+        {
+          "id": "SC-3.1",
+          "kind": "live",
+          "name": "Ben joins, then the connection drops",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ben",
+                "url": "{{base_url}}/socket/websocket",
+                "protocol": "phoenix",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ben"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "join",
+                "client": "ben",
+                "topic": "room:porch"
+              },
+              {
+                "do": "drop",
+                "client": "ben"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "in_order",
+              "value": [
+                {
+                  "event": "joined"
+                },
+                {
+                  "event": "dropped"
+                }
+              ],
+              "where": {
+                "client": "ben",
+                "conn": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-3.2",
+          "kind": "http",
+          "name": "A message is posted while Ben is away",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/rooms/porch/messages",
+            "body": {
+              "json": {
+                "from": "ana",
+                "text": "It is raining"
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 201
+            }
+          ]
+        },
+        {
+          "id": "SC-3.3",
+          "kind": "live",
+          "name": "Ben comes back and the join's answer holds the missed message",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "ben",
+                "url": "{{base_url}}/socket/websocket",
+                "protocol": "phoenix",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "ben"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "join",
+                "client": "ben",
+                "topic": "room:porch"
+              }
+            ],
+            "listen_ms": 100
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.history.0.text": "It is raining"
+              },
+              "where": {
+                "client": "ben",
+                "conn": 2,
+                "event": "joined"
+              }
+            },
+            {
+              "subject": "rows",
+              "op": "absent",
+              "where": {
+                "client": "ben",
+                "conn": 1,
+                "event": "message"
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-3.4",
+          "kind": "http",
+          "name": "Another message is posted",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/rooms/porch/messages",
+            "body": {
+              "json": {
+                "from": "ana",
+                "text": "Now it stopped"
+              }
+            }
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 201
+            }
+          ]
+        },
+        {
+          "id": "SC-3.5",
+          "kind": "live",
+          "name": "It reaches Ben's second connection",
+          "live": {},
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.text": "Now it stopped"
+              },
+              "where": {
+                "client": "ben",
+                "conn": 2,
+                "event": "message"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-4",
+      "title": "A refusal can be the thing a step checks",
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "live",
+          "name": "The wrong key is refused with 403",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "eve",
+                "url": "{{base_url}}/ws",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "eve"
+                  },
+                  {
+                    "name": "key",
+                    "value": "guess"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.status": 403,
+                "payload.body.error": "wrong key"
+              },
+              "where": {
+                "client": "eve",
+                "event": "refused"
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "live",
+          "name": "A topic Dot may not join is refused with a reason",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "dot",
+                "url": "{{base_url}}/socket/websocket",
+                "protocol": "phoenix",
+                "query": [
+                  {
+                    "name": "name",
+                    "value": "dot"
+                  },
+                  {
+                    "name": "key",
+                    "value": "{{chat_key}}"
+                  }
+                ]
+              },
+              {
+                "do": "join",
+                "client": "dot",
+                "topic": "room:staff"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.reason": "staff only"
+              },
+              "where": {
+                "client": "dot",
+                "event": "join_refused"
+              }
+            }
+          ]
+        },
+        {
+          "id": "SC-4.3",
+          "kind": "http",
+          "name": "Dot is removed from the chat",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/members/dot"
+          },
+          "expect": [
+            {
+              "subject": "status",
+              "op": "equals",
+              "value": 204
+            }
+          ]
+        },
+        {
+          "id": "SC-4.4",
+          "kind": "live",
+          "name": "Dot's connection is closed with a reason",
+          "live": {},
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.by": "server",
+                "payload.code": 1008,
+                "payload.reason": "removed from the chat"
+              },
+              "where": {
+                "client": "dot",
+                "event": "closed"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

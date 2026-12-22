@@ -217,6 +217,42 @@ A `sql` step checks what an API call wrote. In Plan IR:
 - `row_count`, `row` (the row that `"row"` numbers from 0, as an object, or one cell of it with `"column"`) and `column` (every value in that column, as a list) can be checked and captured.
 - Works with Hurl and curl folders today; `proofstack run` runs the queries between their steps. Postgres only for now.
 
+### Live steps
+
+A `live` step checks what connected clients were told. It drives one or more named WebSocket clients, which stay connected until the scenario ends, so an HTTP step can post a message and the next live step can check who heard it. In Plan IR:
+
+```json
+{
+  "id": "SC-1.1", "kind": "live", "name": "Ana's message reaches Ben",
+  "live": {
+    "actions": [
+      {"do": "open", "client": "ana", "url": "{{base_url}}/socket/websocket", "protocol": "phoenix",
+       "query": [{"name": "token", "value": "{{ana_token}}"}]},
+      {"do": "join", "client": "ana", "topic": "room:tea"},
+      {"do": "open", "client": "ben", "url": "{{base_url}}/socket/websocket", "protocol": "phoenix",
+       "query": [{"name": "token", "value": "{{ben_token}}"}]},
+      {"do": "join", "client": "ben", "topic": "room:tea"},
+      {"do": "send", "client": "ana", "topic": "room:tea", "event": "say", "payload": {"text": "The kettle is on"}}
+    ]
+  },
+  "expect": [
+    {"subject": "rows", "where": {"client": "ana", "reply_to": "say"}, "op": "match", "value": {"payload.status": "ok"}},
+    {"subject": "rows", "where": {"client": "ben"}, "op": "in_order",
+     "value": [{"event": "joined"}, {"event": "message", "payload.text": "The kettle is on"}]}
+  ]
+}
+```
+
+- **Actions** run in order: `open`, `join`, `leave`, `send`, `close` (a polite goodbye) and `drop` (cut with none, as a lost network does). Opening a client again after a `close` or `drop` reconnects it. `http` and `https` addresses work as `ws` and `wss`, and `open` takes `headers` and `query`.
+- **`"protocol": "phoenix"`** speaks Phoenix channels, version 2: `join` and `leave` wait for the server's answer, a `send` names its `topic` and `event`, and heartbeats go out on their own. Without it, a message is a JSON `payload` or plain `text`, and only `open`, `send`, `close` and `drop` apply. Binary messages are recorded by size only.
+- **Rows.** Every message since the scenario began is a row for `rows`, `row_count`, `row` and `column`, with the fields `client`, `conn` (1 for a client's first connection, 2 after it reconnects), `dir` (`in`, `out` or `state`), `topic`, `event`, `reply_to` (what a Phoenix answer answers) and `payload`. A dotted name reaches inside, and a number picks from a list: `payload.history.0.text`. `state` rows say what happened to a connection: `opened`, `refused`, `joined`, `join_refused`, `left`, `closed`, `dropped`.
+- **Order.** `in_order` takes a list of objects and passes when rows matching each come one after another; other rows may stand between. Each client's own messages are in the order it got them. Between two clients the order is when each message reached Proofstack, so narrow with `"client"`.
+- **Waiting.** The checks wait up to `timeout_ms` (5000 when it isn't set) for messages to arrive, so a live step needs no `eventually`. To prove that something did *not* arrive, or arrived only once, set `listen_ms`: the step listens that long before it checks. A step that checks for nothing without listening is refused.
+- **Two clients race.** Over plain WebSockets, a server may read Ana's message before Ben's join. Check that both are in before the next step sends, as `examples/live-steps` does. A Phoenix `join` already waits.
+- **When something breaks.** A client the server refuses, closes or loses fails the step with the server's own words, and so does a crashed channel (`phx_error`), unless one of the step's checks looks for that event.
+- Vars and captures fill `{{name}}` in actions and in the step's own checks. A capture takes `where`, as in `{"name": "id", "subject": "row", "row": 0, "column": "payload.response.id", "where": {"reply_to": "say"}}`. Secret vars, and message fields and query values with secret-looking names, are masked.
+- Works with Hurl and curl folders, like sql steps. A `wait` can't target a live step.
+
 ### Seed steps
 
 A `seed` step makes the data a scenario needs through Envstack, before the requests that use it. In Plan IR:

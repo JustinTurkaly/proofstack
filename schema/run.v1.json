@@ -220,6 +220,9 @@
         "query": {
           "$ref": "#/$defs/query"
         },
+        "live": {
+          "$ref": "#/$defs/live"
+        },
         "error": {
           "type": "string"
         },
@@ -371,6 +374,34 @@
         }
       },
       "additionalProperties": false
+    },
+    "live": {
+      "type": "object",
+      "description": "What a live step's clients sent and heard since the live step before it, in order, size-capped and with secrets masked.",
+      "properties": {
+        "clients": {"type": "array", "items": {"type": "string"}, "description": "Every client of the scenario so far, in the order they connected."},
+        "earlier": {"type": "integer", "minimum": 0, "description": "How many messages the live steps before this one hold."},
+        "messages": {"type": "array", "items": {"$ref": "#/$defs/message"}},
+        "truncated": {"type": "boolean", "description": "Messages were left out for size."}
+      },
+      "additionalProperties": false
+    },
+    "message": {
+      "type": "object",
+      "description": "One message a client sent or received, or one change to its connection.",
+      "properties": {
+        "at_ms": {"type": "integer", "minimum": 0, "description": "Since the scenario began."},
+        "client": {"type": "string"},
+        "conn": {"type": "integer", "minimum": 1, "description": "1 for the client's first connection, 2 after it reconnects."},
+        "dir": {"type": "string", "enum": ["in", "out", "state"]},
+        "topic": {"type": "string"},
+        "event": {"type": "string"},
+        "reply_to": {"type": "string", "description": "The event an answer answers."},
+        "body": {"type": "string"},
+        "cut": {"type": "boolean", "description": "The body was cut for size."}
+      },
+      "additionalProperties": false,
+      "required": ["at_ms", "client", "conn", "dir"]
     },
     "query": {
       "type": "object",

@@ -130,7 +130,7 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 			}
 		}
 		if plan.Own(st.Kind) {
-			// Proofstack runs a sql, seed or data step itself, between the other
+			// Proofstack runs a sql, seed, data or live step itself, between the other
 			// steps (see sqlrun.Interleave), so the script only names it.
 			if st.Kind == plan.KindSQL && st.SQL == nil {
 				gap(st.ID, "a sql step needs sql")
@@ -140,6 +140,9 @@ func emitScenario(sc plan.Scenario) ([]byte, []Gap) {
 			}
 			if st.Kind == plan.KindData && st.Data == nil {
 				gap(st.ID, "a data step needs data")
+			}
+			if st.Kind == plan.KindLive && st.Live == nil {
+				gap(st.ID, "a live step needs live")
 			}
 			fmt.Fprintf(&b, "\techo \"a %s step runs only under proofstack run\" >&2\n\treturn 1\n}\n", st.Kind)
 			runs = append(runs, fmt.Sprintf("ps_run step_%d %s 0 0 || exit 1", n, quote(st.ID)))

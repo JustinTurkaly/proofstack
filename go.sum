@@ -1,5 +1,7 @@
 github.com/aerospike/aerospike-client-go/v8 v8.2.0 h1:6w3X+w5LnmBvQ1X1m4zJH40IWgxZxfMfGhEZxuQlCYo=
 github.com/aerospike/aerospike-client-go/v8 v8.2.0/go.mod h1:JmVOIqacquBd0ZjlZ5Dz6bRMSC3LrZCCNojZ/9NS4R0=
+github.com/coder/websocket v1.8.14 h1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=
+github.com/coder/websocket v1.8.14/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/cucumber/gherkin/go/v39 v39.1.0 h1:qzKQo4fgbafDosC7pDuvBMxShAlkOVYC650A9EwY3eI=
 github.com/cucumber/gherkin/go/v39 v39.1.0/go.mod h1:Ja80ETUq4VNJBls36oXe7U7UuD0lVQ4tu4q/9Jm1jmM=
 github.com/cucumber/messages/go/v32 v32.3.1 h1:2vsnW0nFvpkp8IYaoFSHcV+H0l0lWZL9AZ9gBxXR6Hc=

@@ -1528,6 +1528,88 @@
           }
         }
       ]
+    },
+    {
+      "id": "KS-20",
+      "title": "Listen on a live connection",
+      "summary": "A live step connects a WebSocket client, sends a message, and checks and captures what came back.",
+      "steps": [
+        {
+          "id": "KS-20.1",
+          "kind": "live",
+          "name": "A client connects and says hello",
+          "live": {
+            "actions": [
+              {
+                "do": "open",
+                "client": "kit",
+                "url": "{{base_url}}/ws"
+              },
+              {
+                "do": "send",
+                "client": "kit",
+                "payload": {
+                  "say": "hello"
+                }
+              }
+            ]
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "match",
+              "value": {
+                "payload.heard.say": "hello"
+              },
+              "where": {
+                "client": "kit",
+                "dir": "in"
+              }
+            }
+          ],
+          "capture": [
+            {
+              "name": "live_said",
+              "subject": "row",
+              "row": 0,
+              "column": "payload.heard.say",
+              "where": {
+                "dir": "in",
+                "payload.heard.say": "hello"
+              }
+            }
+          ]
+        },
+        {
+          "id": "KS-20.2",
+          "kind": "live",
+          "name": "The count came in order, before the answer",
+          "live": {
+            "listen_ms": 50,
+            "timeout_ms": 300
+          },
+          "expect": [
+            {
+              "subject": "rows",
+              "op": "in_order",
+              "value": [
+                {
+                  "payload.n": 1
+                },
+                {
+                  "payload.n": 2
+                },
+                {
+                  "payload.heard.say": "{{live_said}}"
+                }
+              ],
+              "where": {
+                "dir": "in"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

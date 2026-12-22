@@ -94,8 +94,20 @@ func rowsExpect(e plan.Expect, rows *Rows, mask *run.Masker) run.ExpectResult {
 				res.Message = mask.Text(fmt.Sprintf("closest is row %d: %s", base+best, strings.Join(bestDiffs, "; ")))
 			}
 		}
+	case "in_order":
+		var want []map[string]json.RawMessage
+		if err := json.Unmarshal(e.Value, &want); err != nil || len(want) == 0 {
+			res.Status, res.Message = run.Failed, `in_order needs a list of objects, such as [{"event": "joined"}, {"event": "new_msg"}]`
+			return res
+		}
+		var why string
+		passed, why = inOrder(kept, want)
+		res.Actual = mask.JSON(compact(orderSeen(kept, want)))
+		if !passed {
+			res.Message = mask.Text("found " + found(len(kept)) + "; " + why)
+		}
 	default:
-		res.Status, res.Message = run.Failed, fmt.Sprintf("%q is not a check on rows; use match, exists, absent, count or is_empty", e.Op)
+		res.Status, res.Message = run.Failed, fmt.Sprintf("%q is not a check on rows; use match, in_order, exists, absent, count or is_empty", e.Op)
 		return res
 	}
 	if e.Not {
@@ -110,6 +122,65 @@ func rowsExpect(e plan.Expect, rows *Rows, mask *run.Masker) run.ExpectResult {
 		res.Status, res.Message = run.Passed, ""
 	}
 	return res
+}
+
+// inOrder says whether rows matching each of want come one after another.
+// Other rows may stand between them. When they don't, it says which one is
+// missing or came too early.
+func inOrder(rows []Record, want []map[string]json.RawMessage) (bool, string) {
+	next := 0
+	for i, w := range want {
+		at := -1
+		for k := next; k < len(rows); k++ {
+			if len(fieldDiffs(rows[k], w)) == 0 {
+				at = k
+				break
+			}
+		}
+		if at >= 0 {
+			next = at + 1
+			continue
+		}
+		name := fmt.Sprintf("number %d, %s,", i+1, compact(w))
+		for k := 0; k < next; k++ {
+			if len(fieldDiffs(rows[k], w)) == 0 {
+				return false, fmt.Sprintf("%s came at row %d, too early to follow number %d", name, k, i)
+			}
+		}
+		return false, name + " never came"
+	}
+	return true, ""
+}
+
+// orderSeen is the rows an in_order check is about, in the order they came,
+// each cut to the fields the check names.
+func orderSeen(rows []Record, want []map[string]json.RawMessage) []any {
+	names := map[string]bool{}
+	for _, w := range want {
+		for n := range w {
+			names[n] = true
+		}
+	}
+	out := []any{}
+	for _, r := range rows {
+		o := map[string]any{}
+		for n := range names {
+			if v, ok := field(r, n); ok && v != nil {
+				o[n] = v
+				if run.SecretName(n) {
+					o[n] = run.Masked
+				}
+			}
+		}
+		if len(o) == 0 {
+			continue
+		}
+		if len(out) == MaxRows {
+			break
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // rowObjects turns rows into one object a row, keyed by column.

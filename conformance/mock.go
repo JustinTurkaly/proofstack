@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+
+	"github.com/coder/websocket"
 )
 
 // Mock is the API the kitchen-sink plan runs against, one endpoint per
@@ -48,6 +50,31 @@ func Mock() http.Handler {
 				reqs = append(reqs, map[string]any{"method": "GET", "url": p + "/json", "body": ""})
 			}
 			writeJSON(w, map[string]any{"requests": reqs})
+		})
+		// A WebSocket that counts to two and answers what it's told; the fail
+		// side counts backwards.
+		mux.HandleFunc("GET "+p+"/ws", func(w http.ResponseWriter, r *http.Request) {
+			c, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer c.CloseNow()
+			counts := []string{`{"n":1}`, `{"n":2}`}
+			if fail {
+				counts[0], counts[1] = counts[1], counts[0]
+			}
+			for _, m := range counts {
+				if c.Write(r.Context(), websocket.MessageText, []byte(m)) != nil {
+					return
+				}
+			}
+			for {
+				_, b, err := c.Read(r.Context())
+				if err != nil {
+					return
+				}
+				_ = c.Write(r.Context(), websocket.MessageText, []byte(`{"heard":`+string(b)+`}`))
+			}
 		})
 		mux.HandleFunc("GET "+p+"/form", func(w http.ResponseWriter, r *http.Request) { m.form(w, fail) })
 		// A session cookie: login sets it, me answers 200 only with it. In fail

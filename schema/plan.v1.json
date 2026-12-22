@@ -178,7 +178,8 @@
             "native",
             "sql",
             "seed",
-            "data"
+            "data",
+            "live"
           ]
         },
         "name": {
@@ -218,6 +219,9 @@
         },
         "data": {
           "$ref": "#/$defs/data"
+        },
+        "live": {
+          "$ref": "#/$defs/live"
         },
         "expect": {
           "type": "array",
@@ -381,6 +385,23 @@
           "then": {
             "required": [
               "data"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "live"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "live"
             ]
           }
         }
@@ -691,6 +712,94 @@
         "connection"
       ]
     },
+    "live": {
+      "type": "object",
+      "description": "WebSocket clients, driven by name and connected until the scenario ends. Every message sent and received since the scenario began is a row the step's checks see, with the fields client, conn, dir (in, out or state), topic, event, reply_to and payload. State rows say what happened to a connection: opened, refused, joined, join_refused, left, closed or dropped.",
+      "properties": {
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/live_action"
+          },
+          "description": "What the clients do, in order."
+        },
+        "listen_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Listen this long before the checks run. A check that something did not arrive needs it."
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How long to wait for each answer, and for the checks to pass. 5000 when it isn't set."
+        }
+      },
+      "additionalProperties": false
+    },
+    "live_action": {
+      "type": "object",
+      "description": "One thing one client does. url, protocol, headers and query go with open; topic with join, leave and a phoenix send; event with a phoenix send; payload with join and send; text with a plain send.",
+      "properties": {
+        "do": {
+          "type": "string",
+          "enum": [
+            "open",
+            "join",
+            "leave",
+            "send",
+            "close",
+            "drop"
+          ],
+          "description": "close ends the connection politely; drop cuts it with no goodbye."
+        },
+        "client": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The client's name, such as ana."
+        },
+        "url": {
+          "type": "string",
+          "description": "Where to connect: ws, wss, http or https. May use {{vars}}."
+        },
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "phoenix"
+          ],
+          "description": "phoenix speaks Phoenix channels, version 2. Without it, messages are plain text or JSON."
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pair"
+          }
+        },
+        "query": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pair"
+          },
+          "description": "Added to the url, such as a sign-in token."
+        },
+        "topic": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "payload": {
+          "description": "The message as JSON. Strings in it may use {{vars}}."
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "do",
+        "client"
+      ]
+    },
     "expect": {
       "type": "object",
       "properties": {
@@ -746,6 +855,7 @@
             "is_type",
             "is_empty",
             "match",
+            "in_order",
             "absent",
             "native"
           ]
@@ -785,7 +895,8 @@
                   "starts_with",
                   "ends_with",
                   "is_type",
-                  "match"
+                  "match",
+                  "in_order"
                 ]
               }
             },
@@ -943,6 +1054,11 @@
         },
         "raw": {
           "type": "string"
+        },
+        "where": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Read only from the rows whose fields equal these values, as a rows check's where does."
         }
       },
       "additionalProperties": false,

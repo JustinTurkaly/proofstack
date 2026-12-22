@@ -32,6 +32,12 @@
         "seen_url": "/pass/json"
       }
     },
+    "KS-20.1": {
+      "status": "passed",
+      "captures": {
+        "live_said": "hello"
+      }
+    },
     "KS-19.1": {
       "status": "passed"
     }
@@ -432,6 +438,15 @@
         },
         {
           "status": "failed"
+        }
+      ]
+    },
+    "KS-20.2": {
+      "status": "failed",
+      "expects": [
+        {
+          "status": "failed",
+          "actual": [{"payload.n": 2}, {"payload.n": 1}, {"payload.heard.say": "hello"}]
         }
       ]
     },

@@ -227,6 +227,9 @@ func irStep(st plan.Step, n int) hurl.Step {
 	case st.Data != nil:
 		hs.Action = fmt.Sprintf("Read %s (%s, read-only)", st.Data.Store, st.Data.Connection)
 		hs.Body, hs.BodyKind = sqlrun.Describe(*st.Data), "text"
+	case st.Live != nil:
+		hs.Action = "Live: " + sqlrun.LiveLine(*st.Live)
+		hs.Body, hs.BodyKind = strings.Join(sqlrun.DescribeLive(*st.Live), "\n"), "text"
 	case st.Seed != nil:
 		if st.Seed.Dataset != "" {
 			hs.Action = "Load dataset " + st.Seed.Dataset + " with Envstack"

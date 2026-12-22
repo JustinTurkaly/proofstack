@@ -1,0 +1,18 @@
+{
+  "title": "Live connection steps",
+  "ticket": "HONEY-327",
+  "spec": "examples/live-steps/spec.md",
+  "target": {
+    "base_url": "{{base_url}}"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://127.0.0.1:8127"
+    },
+    {
+      "name": "chat_key",
+      "secret": true
+    }
+  ]
+}

@@ -11,7 +11,7 @@ import (
 
 // kindField is the field each step kind must set.
 var kindField = map[string]string{
-	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql", KindSeed: "seed", KindData: "data",
+	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql", KindSeed: "seed", KindData: "data", KindLive: "live",
 }
 
 // Check finds problems the schema can't see: repeated ids, waits that
@@ -22,7 +22,7 @@ func Check(p *Plan) []schema.Error {
 	for i, b := range p.Blocks {
 		// A block's step ids need only differ from each other: expanding
 		// puts the scenario and block in front of them.
-		checkSteps(p, fmt.Sprintf("$.blocks[%d]", i), b.Steps, map[string]string{}, add)
+		checkSteps(p, fmt.Sprintf("$.blocks[%d]", i), b.Steps, map[string]string{}, true, add)
 	}
 	seen := map[string]string{}
 	for i, sc := range p.Scenarios {
@@ -32,18 +32,20 @@ func Check(p *Plan) []schema.Error {
 		} else {
 			seen[sc.ID] = sp + ".id"
 		}
-		checkSteps(p, sp, sc.Steps, seen, add)
+		checkSteps(p, sp, sc.Steps, seen, len(sc.Setup) > 0, add)
 	}
 	return errs
 }
 
 // checkSteps checks one scenario's or block's steps. seen holds the ids
-// used so far, which must not repeat.
-func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add func(path, msg, fix string)) {
+// used so far, which must not repeat. setup says other steps, from a block,
+// may run before these, so a live client may already be connected.
+func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, setup bool, add func(path, msg, fix string)) {
 	earlier := map[string]bool{}
 	kindOf := map[string]string{}
 	lastSQL := map[string]int{} // for each step, how many sql steps came before it
 	sqlCount := 0
+	clients := map[string]*liveClient{}
 	for j, st := range steps {
 		path := fmt.Sprintf("%s.steps[%d]", sp, j)
 		if prev, dup := seen[st.ID]; dup {
@@ -54,7 +56,7 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 		for _, f := range []struct {
 			name string
 			set  bool
-		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}, {"seed", st.Seed != nil}, {"data", st.Data != nil}} {
+		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}, {"seed", st.Seed != nil}, {"data", st.Data != nil}, {"live", st.Live != nil}} {
 			if f.set && kindField[st.Kind] != f.name {
 				add(path+"."+f.name, fmt.Sprintf("is set, but the step's kind is %q", st.Kind),
 					fmt.Sprintf("remove %q, or change kind to the one that uses it", f.name))
@@ -91,16 +93,19 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 		if st.Data != nil {
 			checkData(path, st, p, add)
 		}
-		if st.Kind != KindSQL && st.Kind != KindData {
+		if st.Live != nil {
+			checkLive(path, st, clients, setup, add)
+		}
+		if !readsRows(st.Kind) {
 			for _, e := range st.Expect {
 				if rowSubject(e.Subject) {
-					add(path+".expect", fmt.Sprintf("%s is checked only on a sql or data step", e.Subject), "check it in a sql or data step")
+					add(path+".expect", fmt.Sprintf("%s is checked only on a sql, data or live step", e.Subject), "check it in a sql, data or live step")
 					break
 				}
 			}
 			for _, c := range st.Capture {
 				if c.Subject == "row_count" || c.Subject == "row" || c.Subject == "column" {
-					add(path+".capture", fmt.Sprintf("%s is captured only by a sql or data step", c.Subject), "capture it in a sql or data step")
+					add(path+".capture", fmt.Sprintf("%s is captured only by a sql, data or live step", c.Subject), "capture it in a sql, data or live step")
 					break
 				}
 			}
@@ -117,8 +122,11 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, add fu
 		} else if st.Wait != nil && kindOf[st.Wait.Step] == KindSeed {
 			add(path+".wait.step", fmt.Sprintf("%q is a seed step, which a wait can't repeat", st.Wait.Step),
 				"point the wait at a step that reads something back")
+		} else if st.Wait != nil && kindOf[st.Wait.Step] == KindLive {
+			add(path+".wait.step", fmt.Sprintf("%q is a live step, which a wait can't repeat", st.Wait.Step),
+				"give the live step a timeout_ms instead; its checks wait for that long")
 		} else if st.Wait != nil && lastSQL[st.Wait.Step] != sqlCount {
-			add(path+".wait.step", fmt.Sprintf("a sql, seed or data step stands between %q and this wait", st.Wait.Step),
+			add(path+".wait.step", fmt.Sprintf("a sql, seed, data or live step stands between %q and this wait", st.Wait.Step),
 				"move the wait above it, or retry the sql or data step instead")
 		}
 		earlier[st.ID] = true
@@ -223,7 +231,10 @@ func checkData(path string, st Step, p *Plan, add func(path, msg, fix string)) {
 	}
 }
 
-// rowSubject says whether a subject is one only a sql or data step has.
+// readsRows says whether a kind of step gives rows to check.
+func readsRows(kind string) bool { return kind == KindSQL || kind == KindData || kind == KindLive }
+
+// rowSubject says whether a subject is one only a sql, data or live step has.
 func rowSubject(s string) bool {
 	return s == "rows" || s == "row_count" || s == "row" || s == "column"
 }
@@ -232,6 +243,8 @@ func rowSubject(s string) bool {
 func checkRows(path string, st Step, add func(path, msg, fix string)) {
 	if ev := st.Eventually; ev != nil {
 		switch {
+		case st.Kind == KindLive:
+			add(path+".eventually", "isn't used by a live step", "set live.timeout_ms: the checks wait that long to pass")
 		case st.Kind != KindSQL && st.Kind != KindData:
 			add(path+".eventually", "waits only in a sql or data step", "give this step a retry instead")
 		case st.Retry != nil:
@@ -242,19 +255,24 @@ func checkRows(path string, st Step, add func(path, msg, fix string)) {
 			add(path+".eventually.interval_ms", "must be between 0 and timeout_ms", "read again every few hundred milliseconds, such as 500")
 		}
 	}
+	for i, c := range st.Capture {
+		if len(c.Where) > 0 && c.Subject != "row_count" && c.Subject != "row" && c.Subject != "column" {
+			add(fmt.Sprintf("%s.capture[%d].where", path, i), "narrows rows only for row_count, row and column", "drop where")
+		}
+	}
 	for i, e := range st.Expect {
 		ep := fmt.Sprintf("%s.expect[%d]", path, i)
 		if len(e.Where) > 0 && e.Subject != "rows" {
 			add(ep+".where", "narrows rows only for subject rows", "check subject rows, or drop where")
 		}
 		if e.Subject != "rows" {
-			if e.Op == "match" || e.Op == "absent" {
+			if e.Op == "match" || e.Op == "absent" || e.Op == "in_order" {
 				add(ep+".op", fmt.Sprintf("%s checks only subject rows", e.Op), "check subject rows")
 			}
 			continue
 		}
 		if !contains(RowsOps, e.Op) {
-			add(ep+".op", fmt.Sprintf("%q is not a check on rows", e.Op), "use match, exists, absent, count or is_empty")
+			add(ep+".op", fmt.Sprintf("%q is not a check on rows", e.Op), "use match, in_order, exists, absent, count or is_empty")
 			continue
 		}
 		if e.Column != "" {
@@ -271,6 +289,15 @@ func checkRows(path string, st Step, add func(path, msg, fix string)) {
 			var obj map[string]json.RawMessage
 			if json.Unmarshal(e.Value, &obj) != nil || len(obj) == 0 {
 				add(ep+".value", "must be an object of the fields a row holds", `give the fields, such as {"status": "sent"}`)
+			}
+		case "in_order":
+			var list []map[string]json.RawMessage
+			ok := json.Unmarshal(e.Value, &list) == nil && len(list) >= 2
+			for _, o := range list {
+				ok = ok && len(o) > 0
+			}
+			if !ok {
+				add(ep+".value", "must be a list of two or more objects, each the fields one row holds", `give them in the order they must come, such as [{"event": "joined"}, {"event": "new_msg"}]`)
 			}
 		case "count":
 			var n float64

@@ -20,11 +20,14 @@ const (
 	KindSQL    = "sql"
 	KindSeed   = "seed"
 	KindData   = "data"
+	KindLive   = "live"
 )
 
 // Own says whether Proofstack runs a step of this kind itself, between the
-// back end's segments: sql, seed and data steps.
-func Own(kind string) bool { return kind == KindSQL || kind == KindSeed || kind == KindData }
+// back end's segments: sql, seed, data and live steps.
+func Own(kind string) bool {
+	return kind == KindSQL || kind == KindSeed || kind == KindData || kind == KindLive
+}
 
 // Plan is a test plan: scenarios made of typed steps.
 type Plan struct {
@@ -135,7 +138,7 @@ type Source struct {
 }
 
 // Step is one action and what it should produce. Kind says which of
-// Request, UI, CLI, Wait, Native, SQL, Seed or Data is set.
+// Request, UI, CLI, Wait, Native, SQL, Seed, Data or Live is set.
 type Step struct {
 	ID     string   `json:"id"`
 	Kind   string   `json:"kind"`
@@ -151,6 +154,7 @@ type Step struct {
 	SQL      *SQL      `json:"sql,omitempty"`
 	Seed     *Seed     `json:"seed,omitempty"`
 	Data     *Data     `json:"data,omitempty"`
+	Live     *Live     `json:"live,omitempty"`
 	Expect   []Expect  `json:"expect,omitempty"`
 	Capture  []Capture `json:"capture,omitempty"`
 	Retry    *Retry    `json:"retry,omitempty"`
@@ -297,6 +301,63 @@ type Data struct {
 	Where      []Pair   `json:"where,omitempty"`
 }
 
+// Protocols a live client speaks.
+const (
+	// ProtocolPhoenix is Phoenix channels, version 2 of its JSON messages:
+	// clients join topics, and the server answers each push.
+	ProtocolPhoenix = "phoenix"
+)
+
+// Things a live step's action does.
+const (
+	DoOpen  = "open"  // connect a client; again after a close or drop, reconnect it
+	DoJoin  = "join"  // join a Phoenix topic and wait for the answer
+	DoLeave = "leave" // leave a Phoenix topic and wait for the answer
+	DoSend  = "send"  // send a message
+	DoClose = "close" // close the connection the polite way
+	DoDrop  = "drop"  // cut the connection with no goodbye, as a lost network does
+)
+
+// Live drives one or more WebSocket clients and checks what each was told.
+// Clients are named, and stay connected from step to step until the
+// scenario ends, so an http step can post something and the next live step
+// can check who heard it.
+//
+// Every message sent and received since the scenario began is a record the
+// step's checks see as rows, with the fields client, conn (1 for a client's
+// first connection, 2 after it reconnects), dir (in, out or state), topic,
+// event, reply_to and payload. State records say what happened to a
+// connection: opened, refused, joined, join_refused, left, closed, dropped.
+type Live struct {
+	Actions []LiveAction `json:"actions,omitempty"`
+	// ListenMs keeps listening this long before the checks run, which is
+	// how a step proves that something did not arrive.
+	ListenMs int `json:"listen_ms,omitempty"`
+	// TimeoutMs is how long to wait for each answer, and for the checks to
+	// pass. DefaultLiveTimeoutMs when it isn't set.
+	TimeoutMs int `json:"timeout_ms,omitempty"`
+}
+
+// DefaultLiveTimeoutMs is how long a live step waits when it doesn't say.
+const DefaultLiveTimeoutMs = 5000
+
+// LiveAction is one thing a live step does with one client. URL, Protocol,
+// Headers and Query go with open; Topic with join, leave and send; Event
+// with a Phoenix send; Payload (JSON) with join and send, or Text with a
+// send of plain text. Strings may use {{vars}}.
+type LiveAction struct {
+	Do       string          `json:"do"`
+	Client   string          `json:"client"`
+	URL      string          `json:"url,omitempty"`
+	Protocol string          `json:"protocol,omitempty"`
+	Headers  []Pair          `json:"headers,omitempty"`
+	Query    []Pair          `json:"query,omitempty"`
+	Topic    string          `json:"topic,omitempty"`
+	Event    string          `json:"event,omitempty"`
+	Payload  json.RawMessage `json:"payload,omitempty"`
+	Text     string          `json:"text,omitempty"`
+}
+
 // SeedName is what Seed.As may hold, so the vars it names are usable.
 var SeedName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -317,8 +378,10 @@ type Expect struct {
 }
 
 // RowsOps are the checks on subject rows, the rows of a sql or data step:
-// match (some row holds these fields), exists, absent, count, is_empty.
-var RowsOps = []string{"match", "exists", "absent", "count", "is_empty"}
+// match (some row holds these fields), in_order (rows holding each of these
+// come one after another, others may stand between), exists, absent, count,
+// is_empty.
+var RowsOps = []string{"match", "in_order", "exists", "absent", "count", "is_empty"}
 
 // Capture saves a value from a step for later steps.
 type Capture struct {
@@ -328,6 +391,8 @@ type Capture struct {
 	Row     *int   `json:"row,omitempty"`    // a sql row, from 0
 	Column  string `json:"column,omitempty"` // a sql column
 	Raw     string `json:"raw,omitempty"`
+	// Where narrows the rows a capture reads from, as it does for a check.
+	Where map[string]json.RawMessage `json:"where,omitempty"`
 }
 
 // Eventually reads a sql or data step again until it passes or TimeoutMs

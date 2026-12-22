@@ -782,6 +782,28 @@ jobs:
           test "$(jq -r .status out/run-store-plugins.json)" = passed
           proofstack plan -o out/plan-store-plugins.html "$d/curl"
 
+      # Live steps connect WebSocket clients to a small chat server, over
+      # plain JSON and Phoenix channels, and check who heard what.
+      - name: Live steps check who heard what and in what order, tested by Proofstack (HONEY-327)
+        env:
+          PROOFSTACK_VAR_chat_key: open-sesame-327 # the example server's own key
+        run: |
+          d=examples/live-steps
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json" "$d/fixtures/chat.json" "$d/fixtures/failing.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to curl -o /tmp/live-steps "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/live-steps
+          proofstack emit --to curl -o /tmp/live-steps-failing "$d/fixtures/failing.json"
+          diff -ru --exclude=.proofstack "$d/fixtures/failing" /tmp/live-steps-failing
+          go build -o /tmp/bin/livechat ./examples/live-steps/server
+          livechat > /tmp/livechat.log 2>&1 &
+          for i in $(seq 1 50); do curl -sf -o /dev/null http://127.0.0.1:8127/health && break; sleep 0.2; done
+          proofstack run -o out/run-live-steps.json --html out/evidence-live-steps.html --commit "$GITHUB_SHA" "$d/curl" || { cat /tmp/livechat.log; exit 1; }
+          proofstack validate out/run-live-steps.json /tmp/live-failing.json
+          proofstack plan -o out/plan-live-steps.html "$d/curl"
+          if grep -rq open-sesame-327 out/run-live-steps.json out/evidence-live-steps.html out/evidence-live-failing.html /tmp/live-failing.json; then echo 'chat key leaked'; exit 1; fi
+
       - name: Take the data-steps stack down
         if: always()
         run: |

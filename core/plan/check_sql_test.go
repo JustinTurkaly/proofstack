@@ -55,9 +55,9 @@ func TestCheckSQLMore(t *testing.T) {
 	for _, want := range []string{
 		"steps[0].sql.connection: is not a var name",
 		"steps[1].retry: would run the write again",
-		"steps[2].expect: row_count is checked only on a sql or data step",
+		"steps[2].expect: row_count is checked only on a sql, data or live step",
 		`steps[4].wait.step: "S.2" is a sql step`,
-		`steps[5].wait.step: a sql, seed or data step stands between "S.3"`,
+		`steps[5].wait.step: a sql, seed, data or live step stands between "S.3"`,
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no problem says %q in:\n%s", want, all)
