@@ -29,11 +29,11 @@ step_1() {
 }
 
 # step: SC-5.2 The evidence page has a lane for each client and hides the key
-# plan: {"id":"SC-5.2","kind":"cli","name":"The evidence page has a lane for each client and hides the key","cli":{"command":"sh","args":["-c","grep -c 'open-sesame-327' out/evidence-live-failing.html /tmp/live-failing.json; grep -o 'class=\"lvh\" style=\"grid-column:3\">ben<' out/evidence-live-failing.html; grep -o 'came at row 3, too early' /tmp/live-failing.json"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"out/evidence-live-failing.html:0"},{"subject":"stdout","op":"contains","value":"/tmp/live-failing.json:0"},{"subject":"stdout","op":"contains","value":">ben<"}]}
+# plan: {"id":"SC-5.2","kind":"cli","name":"The evidence page has a lane for each client and hides the key","cli":{"command":"sh","args":["-c","grep -c \"$PROOFSTACK_VAR_chat_key\" out/evidence-live-failing.html /tmp/live-failing.json; grep -o 'class=\"lvh\" style=\"grid-column:3\">ben<' out/evidence-live-failing.html; grep -o 'came at row 3, too early' /tmp/live-failing.json"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"stdout","op":"contains","value":"out/evidence-live-failing.html:0"},{"subject":"stdout","op":"contains","value":"/tmp/live-failing.json:0"},{"subject":"stdout","op":"contains","value":">ben<"}]}
 step_2() {
 	ps_cli 'sh' \
 		--arg '-c' \
-		--arg 'grep -c '\''open-sesame-327'\'' out/evidence-live-failing.html /tmp/live-failing.json; grep -o '\''class="lvh" style="grid-column:3">ben<'\'' out/evidence-live-failing.html; grep -o '\''came at row 3, too early'\'' /tmp/live-failing.json'
+		--arg 'grep -c "$PROOFSTACK_VAR_chat_key" out/evidence-live-failing.html /tmp/live-failing.json; grep -o '\''class="lvh" style="grid-column:3">ben<'\'' out/evidence-live-failing.html; grep -o '\''came at row 3, too early'\'' /tmp/live-failing.json'
 	[ "${1:-}" != request ] || return 0
 	ps_expect exit_code '' equals '0'
 	ps_expect stdout '' contains '"out/evidence-live-failing.html:0"'
