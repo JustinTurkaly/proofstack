@@ -325,6 +325,16 @@ CI machines are shared, so the design is about noise. Samples run in rounds, and
 
 What this can't do: make a shared runner as fast as a user's machine. A limit in CI catches something getting much slower. A promise about a user's own machine has to be measured on one like it. Load generation is out of scope (at most 50 at once).
 
+### Native app screens (HONEY-329, built)
+
+A native app can only be driven by its own UI tests, and those run only on a Mac. So the Mac does as little as possible: the test records, a script saves plain files, and reading, judging and drawing the page happen anywhere, and are tested on Linux from saved results.
+
+An `app` step names its test. A Swift file in the test target gives the test `step` and `see`, which keep small JSON records and pictures as the test's own attachments. That way only two outputs of `xcresulttool` matter, the list of tests and the exported attachments, and a test that crashes still leaves what it saw until then. The plan holds what was seen to its checks, so a test can't quietly loosen one. A planned step with no record is an error, never a pass.
+
+Why not generate the Swift: finding an element in someone's app needs their code, and the test is short once `step` and `see` exist. Why not a plugin: reading results needs nothing installed, and a built-in works in CI without another download.
+
+Not built: hiding secrets in pictures, and mixing `app` steps with http or sql steps in one scenario, since the results are read after the test ran.
+
 ### Next (planned, not started)
 
 - **Recorded walkthroughs** (HONEY-179): `proofstack run --record` saves a GIF, video or screenshots of the run. The first part is built: for any plan it records a walkthrough of the evidence page that expands the key steps' requests, responses and the records they created, puts it in the evidence page, lists it in Run IR (`recordings`) and publishes it with the pages; the Cloudflare workflow shows it in the PR comment. The second part records the real product flow for plans with `ui` steps: the Playwright runtime screenshots the page after each step, with a caption and every secret value covered, and Proofstack makes one clip per scenario that holds key steps longer and ends on a failed one with what was expected and what came back. Each clip shows in its scenario on the evidence page and in the PR comment. Still to come: trying it on Ad Tracer's React UI (creating a campaign and then an ad group).

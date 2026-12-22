@@ -825,6 +825,20 @@ jobs:
           proofstack validate out/run-speed-steps.json /tmp/speed-failing.json
           proofstack plan -o out/plan-speed-steps.html "$d/curl"
 
+      # App steps read results a Mac saved: no Mac here, only its files.
+      - name: App steps prove a native app's screens, tested by Proofstack (HONEY-329)
+        run: |
+          d=examples/app-steps
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/ir/plan.json" "$d/app/plan.json"
+          proofstack lint "$d/curl"
+          proofstack lint "$d/app/TallyUITests"
+          proofstack emit --to curl -o /tmp/app-steps "$d/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/curl" /tmp/app-steps
+          proofstack run -o out/run-app-steps.json --html out/evidence-app-steps.html --commit "$GITHUB_SHA" "$d/curl"
+          proofstack validate out/run-app-steps.json /tmp/app-passed.json /tmp/app-failed.json
+          proofstack plan -o out/plan-app-steps.html "$d/curl"
+
       - name: Take the data-steps stack down
         if: always()
         run: |

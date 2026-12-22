@@ -83,6 +83,7 @@ type evView struct {
 // GIF small enough to put in, otherwise named by its path.
 type evRecording struct {
 	Src        template.URL // a data: URI
+	Video      bool         // Src is an MP4
 	Path, Note string
 }
 
@@ -107,6 +108,7 @@ type evStep struct {
 	Live                       *evLive
 	Speed                      *evSpeed
 	UI                         bool
+	App                        bool // a UI step a native app's own test took
 	Tries                      int
 	Waited                     string
 	StoppedBy, StoppedByName   string // for a skipped step: the step that stopped it
@@ -407,8 +409,9 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 	clips := map[string]*evRecording{} // a scenario's own clip, shown in its section
 	for _, rec := range r.Recordings {
 		er := evRecording{Path: rec.Path, Note: rec.Note}
-		if rec.Format == "gif" {
+		if rec.Format == "gif" || rec.Format == "mp4" && rec.Kind == run.RecordUI {
 			er.Src, _ = embedImage(dir, rec.Path)
+			er.Video = rec.Format == "mp4"
 			if er.Src == "" && rec.Bytes > maxShot {
 				er.Note = strings.TrimSpace(er.Note + " It is too big to show in this page; open the file to watch it.")
 			}
@@ -468,6 +471,8 @@ func evidenceModel(r *run.Report, p *plan.Plan, dir string) evView {
 				s.Method, s.URL = ps.Request.Method, ps.Request.URL
 			case ps.UI != nil:
 				s.Action, s.UI = ps.UI.Describe(), true
+			case ps.App != nil:
+				s.Action, s.UI, s.App = ps.App.Test, true, true
 			case ps.CLI != nil:
 				s.Command = commandLine(ps.CLI)
 			case ps.Wait != nil && steps[ps.Wait.Step].CLI != nil:
@@ -641,6 +646,8 @@ func checkName(e run.ExpectResult) string {
 	switch e.Subject {
 	case "status":
 		s = "Status"
+	case "shown":
+		s = e.Name
 	case "header":
 		s = "Header " + e.Name
 	case "json":
@@ -734,7 +741,7 @@ func embedImage(dir, path string) (template.URL, bool) {
 		return "", false
 	}
 	switch kind := http.DetectContentType(data); kind {
-	case "image/png", "image/jpeg", "image/gif", "image/webp":
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4":
 		return template.URL("data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(data)), true
 	}
 	return "", false

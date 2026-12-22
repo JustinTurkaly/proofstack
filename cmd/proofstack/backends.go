@@ -18,16 +18,19 @@ import (
 	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 	"github.com/JustinTurkaly/proofstack/formats/test/plugin"
+	"github.com/JustinTurkaly/proofstack/formats/test/xcuitest"
 )
 
 // backends are the test formats this build can write, read and run.
 var backends = map[string]backend.Backend{
 	"hurl": hurl.Backend{},
 	"curl": curl.Backend{},
+
+	"xcuitest": xcuitest.Backend{},
 }
 
 // testFormats is the names of the backends, in the order help shows them.
-var testFormats = []string{"hurl", "curl"}
+var testFormats = []string{"hurl", "curl", "xcuitest"}
 
 // errNoTests means a folder holds no tests of any format.
 var errNoTests = errors.New("no tests (.hurl files, curl .sh scripts or a plugin's files)")
@@ -40,7 +43,7 @@ func testFormat(name string) (backend.Backend, error) {
 	}
 	p, err := plugin.Find(context.Background(), name)
 	if errors.Is(err, plugin.ErrNotFound) {
-		return nil, badInput("this build knows "+strings.Join(testFormats, " and ")+
+		return nil, badInput("this build knows "+strings.Join(testFormats, ", ")+
 			", and a plugin is an executable named "+plugin.Prefix+name+" on PATH (proofstack formats lists them)",
 			"unknown test format %q", name)
 	}
@@ -56,6 +59,9 @@ func folderFormat(dir string) (string, error) {
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, plugin.FormatFile)); err == nil {
 		return strings.TrimSpace(string(b)), nil
+	}
+	if xcuitest.Is(dir) {
+		return "xcuitest", nil
 	}
 	for _, e := range entries {
 		if !e.IsDir() && filepath.Ext(e.Name()) == ".hurl" {
@@ -210,7 +216,13 @@ func runPlugin(ctx context.Context, dir, format, varsFile, commit, recordDir str
 		restore := setEnv(map[string]string{record.EnvRecordDir: recordDir, record.EnvSecretVars: string(js)})
 		defer restore()
 	}
-	r, err := b.Run(ctx, dir, values)
+	r, err := b.Run(xcuitest.WithCommit(ctx, commit), dir, values)
+	if errors.Is(err, xcuitest.ErrWrongResults) {
+		return nil, badInput("run the UI tests and save their results at the commit you want to prove, or leave --commit out", "%v", err)
+	}
+	if errors.Is(err, xcuitest.ErrNoResults) {
+		return nil, badInput("run the UI tests on a Mac, save their results with "+xcuitest.Exporter+", and copy its "+xcuitest.Results+" folder here", "%v", err)
+	}
 	if err != nil {
 		return nil, err
 	}

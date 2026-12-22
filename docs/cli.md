@@ -283,6 +283,71 @@ A `speed` step measures one thing many times and fails when a limit is broken. I
 - Limits on the step itself: 1000 samples a round, 50 at once, 1000 messages. For heavy load, use a load testing tool.
 - Works with Hurl and curl folders, like sql steps. `examples/speed-steps` shows all four.
 
+### App steps
+
+An `app` step proves a native app's screens. It is one step of the app's own UI test, on a Mac, an iPhone or anything else Xcode tests. In Plan IR:
+
+```json
+{
+  "id": "T-1.2", "kind": "app", "name": "Three presses count to 3",
+  "app": {"test": "TallyTests/testCounting"},
+  "expect": [{"subject": "shown", "name": "Count", "op": "equals", "value": "3"}]
+}
+```
+
+`proofstack emit --to xcuitest -o TallyUITests plan.json` writes the plan, a Swift helper and an export script. Add `ProofstackSteps.swift` to the UI test target, and say in the test which step it is on and what it sees:
+
+```swift
+step("T-1.2", "Three presses count to 3") {
+    for _ in 1...3 { app.buttons["Add one"].click() }
+    see("Count", app.staticTexts["count"], becomes: "3")
+}
+```
+
+On the Mac, run the tests and save what they found. Then anything can read it:
+
+```sh
+xcodebuild test -scheme Tally -destination 'platform=macOS' -resultBundlePath Tally.xcresult
+TallyUITests/export-results.sh Tally.xcresult     # needs Xcode 16 or later
+proofstack run --html evidence.html TallyUITests  # on any machine
+```
+
+- **The plan judges.** `see` records what the app showed. The plan holds it to the expected value with the ordinary operators, so a step can fail that Xcode was happy with. `see` with an element waits for it to appear, 5 seconds unless `within` says otherwise, and `becomes` waits for its text.
+- **Failures.** A broken `XCTAssertEqual` shows its two values as expected and got: give what the app showed first, then what was wanted.
+- **Pictures.** Each step ends with a picture of the app's window. When the test plan asks Xcode for screen recordings, the recording shows on the scenario if it is under 5 MB, and is named otherwise. A secret on the screen is in the picture: proofstack can't mask it.
+- **Not run is not passed.** A step with no result is an error, and says so. One scenario is one test. A test that skips itself part-way isn't a pass either.
+- **From another commit.** The results are saved as proof of the commit that is checked out when the script runs, so run it right after the tests. `run --commit` refuses results from a different commit, or saved with files changed.
+- **One device at a time.** Results from two devices or configurations are refused, so save each on its own. When the test plan tries a failed test again, only the last try counts, and the page shows how many there were.
+- `results/` is output. Keep it out of git.
+
+**A cloud Mac.** With no Mac of your own, GitHub Actions can run the tests and hand the results to a Linux job:
+
+```yaml
+jobs:
+  ui-tests:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcodebuild test -scheme Tally -destination 'platform=macOS' -resultBundlePath Tally.xcresult
+        continue-on-error: true # the plan decides
+      - run: TallyUITests/export-results.sh Tally.xcresult
+      - uses: actions/upload-artifact@v7
+        with: {name: ui-results, path: TallyUITests/results}
+  evidence:
+    needs: ui-tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {name: ui-results, path: TallyUITests/results}
+      - run: proofstack run --html evidence.html TallyUITests # with proofstack installed
+```
+
+[GitHub's prices](https://docs.github.com/en/billing/reference/actions-runner-pricing) in December 2026 were $0.062 a minute for a standard Mac and $0.006 for Linux, and free on a public repo. In a private repo, run the Mac job when the app changes rather than on every push.
+
+`examples/app-steps` has a tiny Mac app, its tests and two saved results.
+
 ### Seed steps
 
 A `seed` step makes the data a scenario needs through Envstack, before the requests that use it. In Plan IR:

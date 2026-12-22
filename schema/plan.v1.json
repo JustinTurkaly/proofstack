@@ -180,7 +180,8 @@
             "seed",
             "data",
             "live",
-            "speed"
+            "speed",
+            "app"
           ]
         },
         "name": {
@@ -226,6 +227,9 @@
         },
         "speed": {
           "$ref": "#/$defs/speed"
+        },
+        "app": {
+          "$ref": "#/$defs/app"
         },
         "expect": {
           "type": "array",
@@ -423,6 +427,23 @@
           "then": {
             "required": [
               "speed"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "app"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "app"
             ]
           }
         }
@@ -821,6 +842,22 @@
         "client"
       ]
     },
+    "app": {
+      "type": "object",
+      "description": "A step of a native app's own UI test, written in Swift with ProofstackSteps.swift. The test records what the step saw, and checks on subject shown hold it to the plan.",
+      "properties": {
+        "test": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*$",
+          "x-fix": "name the test as Class/method, such as SendTests/testSend",
+          "description": "The test that takes the step, as Class/method."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "test"
+      ]
+    },
     "speed": {
       "type": "object",
       "description": "Measures one thing many times and holds the numbers to the step's checks, each judged on the middle round, except error_rate, which is of every round. Exactly one of request, command, start and message says what. {{sample}} is the sample's own number.",
@@ -971,6 +1008,7 @@
             "max",
             "error_rate",
             "per_second",
+            "shown",
             "native"
           ]
         },

@@ -1,0 +1,26 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "App steps with mistakes",
+  "scenarios": [
+    {
+      "id": "B-1",
+      "title": "Two tests, an http check and a retry",
+      "steps": [
+        {
+          "id": "B-1.1",
+          "kind": "app",
+          "name": "Checks a status",
+          "app": { "test": "TallyTests/testCounting" },
+          "expect": [{ "subject": "status", "op": "equals", "value": 200 }]
+        },
+        {
+          "id": "B-1.2",
+          "kind": "app",
+          "name": "In another test, tried again",
+          "app": { "test": "TallyTests/testRestart" },
+          "retry": { "count": 2 }
+        }
+      ]
+    }
+  ]
+}

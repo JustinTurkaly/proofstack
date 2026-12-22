@@ -53,6 +53,11 @@ func (a *app) mutateCmd(args []string) error {
 	if err != nil {
 		return err
 	}
+	for _, sc := range p.Scenarios {
+		if len(sc.Steps) > 0 && sc.Steps[0].Kind == plan.KindApp {
+			return badInput("mutate a plan whose tests run here", "%s has app steps, whose saved results can't change with the code", dir)
+		}
+	}
 	all := planReqs(p)
 	if len(all) == 0 {
 		return badInput("add covers to the plan's scenarios, so each test is linked to the requirements it proves", "no scenario in %s covers a requirement", dir)

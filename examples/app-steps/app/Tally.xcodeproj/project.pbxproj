@@ -1,0 +1,204 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		7A1100000000000000000001 /* Tally.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tally.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A1100000000000000000002 /* TallyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TallyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A1100000000000000000003 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"export-results.sh",
+				proofstack.json,
+				results,
+				xcuitest.json,
+			);
+			target = 7A1100000000000000000004;
+		};
+		7A1100000000000000000005 /* Tally */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Tally; sourceTree = "<group>"; };
+		7A1100000000000000000006 /* TallyUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (7A1100000000000000000003, ); path = TallyUITests; sourceTree = "<group>"; };
+		7A1100000000000000000007 = {
+			isa = PBXGroup;
+			children = (
+				7A1100000000000000000001,
+				7A1100000000000000000002,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7A1100000000000000000008 = {
+			isa = PBXGroup;
+			children = (
+				7A1100000000000000000005,
+				7A1100000000000000000006,
+				7A1100000000000000000007,
+			);
+			sourceTree = "<group>";
+		};
+		7A1100000000000000000009 = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		7A110000000000000000000A = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		7A110000000000000000000B = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		7A110000000000000000000C = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		7A110000000000000000000D = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		7A110000000000000000000E = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		7A110000000000000000000F /* Tally */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A1100000000000000000010;
+			buildPhases = (
+				7A1100000000000000000009,
+				7A110000000000000000000A,
+				7A110000000000000000000B,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7A1100000000000000000005,
+			);
+			name = Tally;
+			productName = Tally;
+			productReference = 7A1100000000000000000001;
+			productType = "com.apple.product-type.application";
+		};
+		7A1100000000000000000004 /* TallyUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A1100000000000000000012;
+			buildPhases = (
+				7A110000000000000000000C,
+				7A110000000000000000000D,
+				7A110000000000000000000E,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7A1100000000000000000011,
+			);
+			fileSystemSynchronizedGroups = (
+				7A1100000000000000000006,
+			);
+			name = TallyUITests;
+			productName = TallyUITests;
+			productReference = 7A1100000000000000000002;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		7A1100000000000000000011 = {
+			isa = PBXTargetDependency;
+			target = 7A110000000000000000000F;
+			targetProxy = 7A1100000000000000000013;
+		};
+		7A1100000000000000000013 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7A1100000000000000000014;
+			proxyType = 1;
+			remoteGlobalIDString = 7A110000000000000000000F;
+			remoteInfo = Tally;
+		};
+		7A1100000000000000000014 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				TargetAttributes = {
+					7A1100000000000000000004 = {
+						TestTargetID = 7A110000000000000000000F;
+					};
+				};
+			};
+			buildConfigurationList = 7A1100000000000000000015;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 7A1100000000000000000008;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7A1100000000000000000007;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7A110000000000000000000F,
+				7A1100000000000000000004,
+			);
+		};
+		7A1100000000000000000016 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				ONLY_ACTIVE_ARCH = YES;
+				ENABLE_TESTABILITY = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+			};
+			name = Debug;
+		};
+		7A1100000000000000000017 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = example.tally;
+				PRODUCT_NAME = Tally;
+				GENERATE_INFOPLIST_FILE = YES;
+			};
+			name = Debug;
+		};
+		7A1100000000000000000018 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = example.tally.uitests;
+				PRODUCT_NAME = TallyUITests;
+				GENERATE_INFOPLIST_FILE = YES;
+				TEST_TARGET_NAME = Tally;
+			};
+			name = Debug;
+		};
+		7A1100000000000000000015 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A1100000000000000000016,
+			);
+			defaultConfigurationName = Debug;
+		};
+		7A1100000000000000000010 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A1100000000000000000017,
+			);
+			defaultConfigurationName = Debug;
+		};
+		7A1100000000000000000012 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A1100000000000000000018,
+			);
+			defaultConfigurationName = Debug;
+		};
+	};
+	rootObject = 7A1100000000000000000014 /* Project object */;
+}

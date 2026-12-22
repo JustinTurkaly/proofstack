@@ -1,0 +1,5 @@
+{
+  "title": "App steps",
+  "ticket": "HONEY-329",
+  "spec": "examples/app-steps/spec.md"
+}

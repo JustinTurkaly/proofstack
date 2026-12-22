@@ -23,7 +23,7 @@ var capabilities = []explain.Area{
 		{Command: "spec write", Usage: "proofstack spec write [--to ears|gherkin] SPEC.json", About: "write Spec IR back out as EARS or Gherkin"},
 	}},
 	{Area: "Plans and tests", About: "a test plan a person reviews, written out as real tests", Capabilities: []explain.Capability{
-		{Command: "emit", Usage: "proofstack emit [--to hurl|curl|NAME] -o DIR PLAN.json", About: "write Plan IR out as native tests: Hurl, bash with curl and jq, or a plugin such as Playwright"},
+		{Command: "emit", Usage: "proofstack emit [--to hurl|curl|xcuitest|NAME] -o DIR PLAN.json", About: "write Plan IR out as native tests: Hurl, bash with curl and jq, the plan and Swift helper for Xcode UI tests, or a plugin such as Playwright"},
 		{Command: "read", Usage: "proofstack read [--from FORMAT] DIR", About: "read native test files back into Plan IR, so edits to the tests show in the plan"},
 		{Command: "plan", Usage: "proofstack plan -o plan.html DIR", About: "write the plan page for review, as one HTML file; approved when proofstack.json says so"},
 		{Command: "lint", Usage: "proofstack lint [--to FORMAT] DIR|PLAN.json", About: "missing or repeated ids, secrets written in files, and steps a format can't run; exits 1 on errors"},
