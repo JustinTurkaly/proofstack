@@ -53,7 +53,7 @@ Every format meets in the middle, so any spec format works with any test format:
 | | Formats |
 |---|---|
 | Specs | EARS Markdown, Gherkin `.feature` |
-| Tests | Hurl, bash with curl and jq, Playwright (plugin), any `proofstack-NAME` plugin (a Python one is in `examples/plugins/pyhttp`) |
+| Tests | Hurl, bash with curl and jq, Xcode UI tests, Playwright (plugin), any `proofstack-NAME` plugin (a Python one is in `examples/plugins/pyhttp`) |
 | Results in | Proofstack runs, and JUnit XML from any other tool |
 
 The [published site](https://proofstack-ba2.pages.dev/formats/) has a page for each pair, built from `examples/campaign-sync` by `tools/docsite`, and every merge to main updates it.
@@ -66,6 +66,7 @@ The [published site](https://proofstack-ba2.pages.dev/formats/) has a page for e
 - **Rows checks and waiting:** `sql` and `data` steps share `rows` checks (match some row field by field, exists, absent, count, narrowed by `where`), and `eventually` reads again until the data lands or the time runs out.
 - **Live connections:** a `live` step connects named WebSocket clients (Phoenix channels included), sends messages, and checks who heard what and in what order. The evidence page shows a lane for each client.
 - **Speed limits:** a `speed` step measures a request, a command, a start-up or a live message over and over, and fails when a limit such as the 95th percentile is broken. Each limit is judged on the middle of three rounds, so a busy CI machine doesn't fail a plan by itself.
+- **Native app screens:** an `app` step is a step of a Mac or iPhone app's own Xcode UI test. The test records what each step saw, a Mac saves the results, and any machine holds them to the plan. The evidence page shows each step's screen, with what was expected beside what the app showed.
 - **Store plugins:** any other store plugs in as `envstack-store-NAME` on PATH, speaking JSON on stdin and stdout. Envstack inserts, clears and describes through it, a data step reads through it, and `envstack conformance store NAME` runs the suite every store passes. See [docs/store-plugins.md](docs/store-plugins.md).
 - **Go replay:** `run --replay` records the Go code each request ran under Delve, so a reviewer can step through it line by line with the values, debugger style, and jump to the line in an editor or on GitHub ([docs/replay/design.md](docs/replay/design.md)).
 - **Recordings:** `run --record gif` films browser plans one clip per scenario, with a moving cursor, and films a walkthrough of the evidence page for API plans.

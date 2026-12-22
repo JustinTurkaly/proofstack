@@ -22,6 +22,7 @@ const (
 	KindData   = "data"
 	KindLive   = "live"
 	KindSpeed  = "speed"
+	KindApp    = "app"
 )
 
 // Own says whether Proofstack runs a step of this kind itself, between the
@@ -161,6 +162,7 @@ type Step struct {
 	Data     *Data     `json:"data,omitempty"`
 	Live     *Live     `json:"live,omitempty"`
 	Speed    *Speed    `json:"speed,omitempty"`
+	App      *App      `json:"app,omitempty"`
 	Expect   []Expect  `json:"expect,omitempty"`
 	Capture  []Capture `json:"capture,omitempty"`
 	Retry    *Retry    `json:"retry,omitempty"`
@@ -227,6 +229,14 @@ type Wait struct {
 type Native struct {
 	Format string `json:"format"`
 	Code   string `json:"code"`
+}
+
+// App is a step of a native app's own UI test. The test, written in Swift,
+// drives the app and records what each step saw; the step's checks, on
+// subject shown, hold that to the plan.
+type App struct {
+	// Test is the test that takes the step, as Class/method.
+	Test string `json:"test"`
 }
 
 // ConnectionName is what SQL.Connection may hold: a var's name, never a
@@ -458,8 +468,8 @@ var SeedName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Expect is one check: subject, operator and value.
 type Expect struct {
-	Subject string          `json:"subject"`          // status, header, json, text, element, exit_code, stdout, stderr, duration, rows, row_count, row, column, p50 and the other SpeedSubjects, native
-	Name    string          `json:"name,omitempty"`   // header name
+	Subject string          `json:"subject"`          // status, header, json, text, element, exit_code, stdout, stderr, duration, rows, row_count, row, column, p50 and the other SpeedSubjects, shown, native
+	Name    string          `json:"name,omitempty"`   // header name, or what an app step saw
 	Path    string          `json:"path,omitempty"`   // JSONPath for json, selector for element
 	Row     *int            `json:"row,omitempty"`    // a sql row, from 0
 	Column  string          `json:"column,omitempty"` // a sql column: one cell of a row, or every value in it

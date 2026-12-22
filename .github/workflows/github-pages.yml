@@ -83,7 +83,7 @@ jobs:
           go build -o /tmp/bin/speedserver ./examples/speed-steps/server
           speedserver > /tmp/speedserver.log 2>&1 &
           for i in $(seq 1 50); do curl -sf -o /dev/null http://127.0.0.1:8129/quick && break; sleep 0.2; done
-          for d in github-pages pages-project live-steps speed-steps; do
+          for d in github-pages pages-project live-steps speed-steps app-steps; do
             proofstack plan -o "out/plan-$d.html" "examples/$d/curl"
             proofstack run -o "out/run-$d.json" --html "out/evidence-$d.html" --commit "$COMMIT" "examples/$d/curl" || code=$?
             proofstack --json publish --site _pr_site --base-url "" "out/plan-$d.html" "out/evidence-$d.html" > "out/published-$d.json"

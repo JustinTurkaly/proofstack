@@ -7,3 +7,6 @@
 # built binaries
 /proofstack
 *.exe
+
+# what a Mac saves from the example app's tests
+/examples/app-steps/app/TallyUITests/results/

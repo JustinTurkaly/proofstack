@@ -400,6 +400,9 @@ jobs:
           for i in $(seq 1 50); do curl -sf -o /dev/null http://127.0.0.1:8129/quick && break; sleep 0.2; done
           proofstack plan -o out/plan-speed-steps.html examples/speed-steps/curl
           PROOFSTACK_VAR_chat_key=open-sesame-327 proofstack run -o out/run-speed-steps.json --html out/evidence-speed-steps.html --commit "$COMMIT" examples/speed-steps/curl || code=$?
+          # App steps: a native app's screens from its saved results (HONEY-329).
+          proofstack plan -o out/plan-app-steps.html examples/app-steps/curl
+          proofstack run -o out/run-app-steps.json --html out/evidence-app-steps.html --commit "$COMMIT" examples/app-steps/curl || code=$?
           # Store plugins with conformance (HONEY-214).
           proofstack plan -o out/plan-store-plugins.html examples/store-plugins/curl
           proofstack run -o out/run-store-plugins.json --html out/evidence-store-plugins.html --commit "$COMMIT" examples/store-plugins/curl || code=$?
@@ -456,6 +459,7 @@ jobs:
           proofstack --json publish --site _site --base-url "" out/plan-data-checks.html out/evidence-data-checks.html | tee out/published-data-checks.json
           proofstack --json publish --site _site --base-url "" out/plan-live-steps.html out/evidence-live-steps.html | tee out/published-live-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-speed-steps.html out/evidence-speed-steps.html | tee out/published-speed-steps.json
+          proofstack --json publish --site _site --base-url "" out/plan-app-steps.html out/evidence-app-steps.html | tee out/published-app-steps.json
           proofstack --json publish --site _site --base-url "" out/plan-store-plugins.html out/evidence-store-plugins.html | tee out/published-store-plugins.json
           # The order form in a real browser: one clip per scenario (HONEY-179).
           mkdir -p out/ui

@@ -55,6 +55,7 @@ var shapes = []struct {
 	{plan.Schema, "live", plan.Live{}},
 	{plan.Schema, "live_action", plan.LiveAction{}},
 	{plan.Schema, "speed", plan.Speed{}},
+	{plan.Schema, "app", plan.App{}},
 	{plan.Schema, "speed_start", plan.Start{}},
 	{plan.Schema, "speed_message", plan.SpeedMessage{}},
 	{plan.Schema, "eventually", plan.Eventually{}},

@@ -25,7 +25,7 @@ func (a *app) conformance(args []string) error {
 		return badInput("give the format with --format, such as proofstack conformance --format hurl", "unexpected argument %q", rest[0])
 	}
 	if *format == "" {
-		return badInput("give the format with --format; this build knows "+strings.Join(testFormats, " and "), "no format given")
+		return badInput("give the format with --format; this build knows "+strings.Join(testFormats, ", "), "no format given")
 	}
 	b, err := testFormat(*format)
 	if err != nil {

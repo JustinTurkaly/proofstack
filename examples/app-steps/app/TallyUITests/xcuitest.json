@@ -1,0 +1,117 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Tally counts and remembers",
+  "scenarios": [
+    {
+      "id": "T-1",
+      "title": "Counting up and starting over",
+      "covers": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        {
+          "id": "T-1.1",
+          "kind": "app",
+          "name": "A new count starts at 0, with nothing to reset",
+          "app": {
+            "test": "TallyTests/testCounting"
+          },
+          "expect": [
+            {
+              "subject": "shown",
+              "name": "Count",
+              "op": "equals",
+              "value": "0"
+            },
+            {
+              "subject": "shown",
+              "name": "Reset can be pressed",
+              "op": "equals",
+              "value": false
+            }
+          ]
+        },
+        {
+          "id": "T-1.2",
+          "kind": "app",
+          "name": "Three presses count to 3",
+          "app": {
+            "test": "TallyTests/testCounting"
+          },
+          "expect": [
+            {
+              "subject": "shown",
+              "name": "Count",
+              "op": "equals",
+              "value": "3"
+            },
+            {
+              "subject": "shown",
+              "name": "Window title",
+              "op": "contains",
+              "value": "3"
+            }
+          ]
+        },
+        {
+          "id": "T-1.3",
+          "kind": "app",
+          "name": "Reset goes back to 0",
+          "app": {
+            "test": "TallyTests/testCounting"
+          },
+          "expect": [
+            {
+              "subject": "shown",
+              "name": "Count",
+              "op": "equals",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T-2",
+      "title": "The count is still there after a restart",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "T-2.1",
+          "kind": "app",
+          "name": "Count to 2",
+          "app": {
+            "test": "TallyTests/testRestart"
+          },
+          "expect": [
+            {
+              "subject": "shown",
+              "name": "Count",
+              "op": "equals",
+              "value": "2"
+            }
+          ]
+        },
+        {
+          "id": "T-2.2",
+          "kind": "app",
+          "name": "Quit and open it again",
+          "app": {
+            "test": "TallyTests/testRestart"
+          },
+          "expect": [
+            {
+              "subject": "shown",
+              "name": "Count",
+              "op": "equals",
+              "value": "2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+ "devices": [
+  {
+   "architecture": "arm64",
+   "deviceId": "0000FE00-0000000000000000",
+   "deviceName": "My Mac",
+   "modelName": "Mac",
+   "osVersion": "26.1",
+   "platform": "macOS"
+  }
+ ],
+ "testNodes": [
+  {
+   "nodeType": "Test Plan",
+   "name": "Tally",
+   "result": "Failed",
+   "children": [
+    {
+     "nodeType": "UI test bundle",
+     "name": "TallyUITests",
+     "result": "Passed",
+     "children": [
+      {
+       "nodeType": "Test Suite",
+       "nodeIdentifier": "TallyTests",
+       "name": "TallyTests",
+       "result": "Passed",
+       "children": [
+        {
+         "nodeType": "Test Case",
+         "nodeIdentifier": "TallyTests/testCounting()",
+         "name": "testCounting()",
+         "result": "Failed",
+         "duration": "4s",
+         "durationInSeconds": 4.2,
+         "children": [
+          {
+           "nodeType": "Failure Message",
+           "name": "TallyTests.swift:29: XCTAssertEqual failed: (\"2\") is not equal to (\"0\") - Count after reset",
+           "result": "Failed"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "testPlanConfigurations": [
+  {
+   "configurationId": "1",
+   "configurationName": "Test Scheme Action"
+  }
+ ]
+}

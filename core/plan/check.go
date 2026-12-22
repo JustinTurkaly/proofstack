@@ -11,7 +11,7 @@ import (
 
 // kindField is the field each step kind must set.
 var kindField = map[string]string{
-	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql", KindSeed: "seed", KindData: "data", KindLive: "live", KindSpeed: "speed",
+	KindHTTP: "request", KindUI: "ui", KindCLI: "cli", KindWait: "wait", KindNative: "native", KindSQL: "sql", KindSeed: "seed", KindData: "data", KindLive: "live", KindSpeed: "speed", KindApp: "app",
 }
 
 // Check finds problems the schema can't see: repeated ids, waits that
@@ -56,7 +56,7 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, setup 
 		for _, f := range []struct {
 			name string
 			set  bool
-		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}, {"seed", st.Seed != nil}, {"data", st.Data != nil}, {"live", st.Live != nil}, {"speed", st.Speed != nil}} {
+		}{{"request", st.Request != nil}, {"ui", st.UI != nil}, {"cli", st.CLI != nil}, {"wait", st.Wait != nil}, {"native", st.Native != nil}, {"sql", st.SQL != nil}, {"seed", st.Seed != nil}, {"data", st.Data != nil}, {"live", st.Live != nil}, {"speed", st.Speed != nil}, {"app", st.App != nil}} {
 			if f.set && kindField[st.Kind] != f.name {
 				add(path+"."+f.name, fmt.Sprintf("is set, but the step's kind is %q", st.Kind),
 					fmt.Sprintf("remove %q, or change kind to the one that uses it", f.name))
@@ -97,6 +97,7 @@ func checkSteps(p *Plan, sp string, steps []Step, seen map[string]string, setup 
 			checkLive(path, st, clients, setup, add)
 		}
 		checkSpeed(path, st, clients, setup, add)
+		checkApp(path, st, steps[0], add)
 		if !readsRows(st.Kind) {
 			for _, e := range st.Expect {
 				if rowSubject(e.Subject) {

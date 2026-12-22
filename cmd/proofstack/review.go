@@ -207,6 +207,8 @@ func irStep(st plan.Step, n int) hurl.Step {
 	case st.UI != nil:
 		hs.Action = st.UI.Describe()
 		hs.Details = uiDetails(st.UI)
+	case st.App != nil:
+		hs.Action = "UI test " + st.App.Test
 	case st.Native != nil:
 		hs.Action = "Code written for " + st.Native.Format
 		hs.Body, hs.BodyKind = st.Native.Code, st.Native.Format
@@ -296,6 +298,8 @@ func irCheck(e plan.Expect) hurl.Check {
 	switch e.Subject {
 	case "status":
 		c.Target = "Status"
+	case "shown":
+		c.Target = e.Name
 	case "text":
 		c.Target = "Body"
 	case "native":
