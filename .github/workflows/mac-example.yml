@@ -1,0 +1,73 @@
+name: Mac example (manual)
+
+# Runs the example Mac app's UI tests on a GitHub Mac and turns the results
+# into evidence (HONEY-329). It runs only when a person starts it, on the
+# standard Mac, which is free for a public repo. Keep it that way: no push,
+# pull request or schedule trigger, and no larger runner.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-example
+  cancel-in-progress: true
+
+env:
+  TESTS: examples/app-steps/app/TallyUITests
+
+jobs:
+  ui-tests:
+    name: UI tests on a Mac
+    runs-on: macos-15
+    timeout-minutes: 20
+    outputs:
+      tests: ${{ steps.tests.outcome }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the UI tests
+        id: tests
+        continue-on-error: true # so the results are saved; the next job fails instead
+        run: >
+          xcodebuild test -project examples/app-steps/app/Tally.xcodeproj -scheme Tally
+          -destination 'platform=macOS' -resultBundlePath "$RUNNER_TEMP/Tally.xcresult"
+      - name: Save the results as plain files
+        run: |
+          "$TESTS/export-results.sh" "$RUNNER_TEMP/Tally.xcresult"
+          find "$TESTS/results" -type f | head -50
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ui-results
+          path: ${{ env.TESTS }}/results
+          retention-days: 7
+
+  evidence:
+    name: Evidence on Linux
+    needs: ui-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - uses: actions/download-artifact@v8
+        with:
+          name: ui-results
+          path: ${{ env.TESTS }}/results
+      - name: Hold the results to the plan
+        run: go run ./cmd/proofstack run -o run.json --html evidence.html --commit "$GITHUB_SHA" "$TESTS"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evidence
+          path: |
+            run.json
+            evidence.html
+          retention-days: 7
+      - name: Fail if Xcode's own run did
+        if: needs.ui-tests.outputs.tests != 'success'
+        run: |
+          echo "xcodebuild test failed; see the Mac job"
+          exit 1
