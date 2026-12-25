@@ -147,3 +147,34 @@ func TestPostgresRealComparesAsWritten(t *testing.T) {
 		}
 	}
 }
+
+// An @ in a password that isn't written as %40 still connects to the right
+// host, and never puts the end of the password in an error.
+func TestPostgresAtInPassword(t *testing.T) {
+	for _, tc := range []struct{ conn, want string }{
+		{"postgres://app:hunter@S3cr@127.0.0.1:1/x", "could not connect to the database at 127.0.0.1:1"},
+		{"postgres://app:hunter%40S3cr@127.0.0.1:1/x", "could not connect to the database at 127.0.0.1:1"},
+		{"postgres://app:hunt#er@S3cr@127.0.0.1:1/x", "could not be read"},
+		{"postgres://app:hunt#er@S3cr@127.0.0.1:1,127.0.0.1:2/x", "could not be read"},
+	} {
+		_, err := Postgres(context.Background(), tc.conn, "select 1", nil, false)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got %v, want %q", tc.conn, err, tc.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "S3cr") {
+			t.Errorf("%s: the error shows part of the password: %v", tc.conn, err)
+		}
+	}
+}
+
+func TestEncodeURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"postgres://a:b@c@h:1/d?options=-c+search_path%3Dx": "postgres://a:b%40c@h:1/d?options=-c%20search_path%3Dx",
+		"postgres://a:b@h1:1,h2:2/d":                        "postgres://a:b@h1:1,h2:2/d",
+		"host=h password=a+b@c":                             "host=h password=a+b@c",
+	} {
+		if got := encodeURL(in); got != want {
+			t.Errorf("encodeURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

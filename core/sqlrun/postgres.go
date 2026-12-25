@@ -9,7 +9,9 @@ import (
 	"math"
 	"math/big"
 	"net/netip"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,10 +23,12 @@ import (
 // set, in which case it commits. A read-only query is rolled back, so even
 // a function with side effects leaves nothing behind.
 func Postgres(ctx context.Context, conn, query string, params []any, write bool) (*Rows, error) {
-	cfg, err := pgx.ParseConfig(conn)
-	if err != nil {
+	cfg, err := pgx.ParseConfig(encodeURL(conn))
+	// A host with an @ in it is the end of a password that wasn't encoded,
+	// and the errors below name the host.
+	if err != nil || strayAt(cfg) {
 		// pgx's message can quote the string; say only what is wrong.
-		return nil, errors.New("the connection string could not be read; check its form (postgres://user:password@host:port/db)")
+		return nil, errors.New("the connection string could not be read; check its form (postgres://user:password@host:port/db), and write an @ in the password as %40")
 	}
 	// The extended protocol takes one statement per query, so a read-only
 	// step can't
@@ -81,6 +85,28 @@ func Postgres(ctx context.Context, conn, query string, params []any, write bool)
 		}
 	}
 	return out, nil
+}
+
+// encodeURL writes a postgres:// address so that pgx reads it the way
+// net/url does: the last @ ends the password, not the first, and a + in an
+// option is a space. Anything net/url can't read is left as it is.
+func encodeURL(conn string) string {
+	u, err := url.Parse(conn)
+	if err != nil || u.User == nil || u.Fragment != "" {
+		return conn
+	}
+	u.RawQuery = strings.ReplaceAll(u.RawQuery, "+", "%20")
+	return u.String()
+}
+
+// strayAt says whether any host pgx would try has an @ in it.
+func strayAt(cfg *pgx.ConnConfig) bool {
+	for _, f := range cfg.Fallbacks {
+		if strings.Contains(f.Host, "@") {
+			return true
+		}
+	}
+	return strings.Contains(cfg.Host, "@")
 }
 
 // queryError explains a failed query, and says how to write on purpose
