@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 )
@@ -155,6 +157,7 @@ func TestPostgresAtInPassword(t *testing.T) {
 		{"postgres://app:hunter@S3cr@127.0.0.1:1/x", "could not connect to the database at 127.0.0.1:1"},
 		{"postgres://app:hunter%40S3cr@127.0.0.1:1/x", "could not connect to the database at 127.0.0.1:1"},
 		{"postgres://app:hunt#er@S3cr@127.0.0.1:1/x", "could not be read"},
+		{"postgres://app:a^b@S3cr/x@127.0.0.1:1/x", "could not be read"},
 		{"postgres://app:hunt#er@S3cr@127.0.0.1:1,127.0.0.1:2/x", "could not be read"},
 	} {
 		_, err := Postgres(context.Background(), tc.conn, "select 1", nil, false)
@@ -167,14 +170,28 @@ func TestPostgresAtInPassword(t *testing.T) {
 	}
 }
 
+// TestEncodeURL checks what pgx makes of each address, not just its text.
 func TestEncodeURL(t *testing.T) {
-	for in, want := range map[string]string{
-		"postgres://a:b@c@h:1/d?options=-c+search_path%3Dx": "postgres://a:b%40c@h:1/d?options=-c%20search_path%3Dx",
-		"postgres://a:b@h1:1,h2:2/d":                        "postgres://a:b@h1:1,h2:2/d",
-		"host=h password=a+b@c":                             "host=h password=a+b@c",
+	for _, tc := range []struct{ in, host, password, db, options string }{
+		{"postgres://a:b@c@h:1/d?options=-c+search_path%3Dx", "h", "b@c", "d", "-c search_path=x"},
+		{"postgres://a:b@h/d?options=-csearch_path=x&options=no", "h", "b", "d", "-csearch_path=x"},
+		{"postgres:///d?host=/tmp&user=u&password=a+b", "/tmp", "a b", "d", ""},
+		{"postgresql://a:b%2Fc%25@[::1]:1//d%20e#frag", "::1", "b/c%", "d e", ""},
+		{"postgres://a:b@h1:1,h2:2/d", "h1", "b", "d", ""},
+		{"host=h user=a password=a+b@c dbname=d", "h", "a+b@c", "d", ""},
 	} {
-		if got := encodeURL(in); got != want {
-			t.Errorf("encodeURL(%q) = %q, want %q", in, got, want)
+		addr, err := encodeURL(tc.in)
+		if err != nil {
+			t.Errorf("%s: %v", tc.in, err)
+			continue
+		}
+		cfg, err := pgx.ParseConfig(addr)
+		if err != nil {
+			t.Errorf("%s: %v", tc.in, err)
+			continue
+		}
+		if cfg.Host != tc.host || cfg.Password != tc.password || cfg.Database != tc.db || cfg.RuntimeParams["options"] != tc.options {
+			t.Errorf("%s: read as host %q, password %q, db %q, options %q", tc.in, cfg.Host, cfg.Password, cfg.Database, cfg.RuntimeParams["options"])
 		}
 	}
 }
