@@ -132,7 +132,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: stable
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -152,7 +152,7 @@ jobs:
           sudo apt-get install -y -qq /tmp/hurl.deb
 
       - name: Cache Chromium
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('adapters/playwright/package-lock.json') }}
@@ -235,7 +235,7 @@ jobs:
       # site. A preview starts empty and shows only the PR's own pages.
       - name: Restore the site folder
         if: env.BRANCH == 'main'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: _site
           key: cloudflare-site-${{ github.run_id }}
@@ -538,7 +538,7 @@ jobs:
 
       - name: Save the site folder
         if: env.BRANCH == 'main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: _site
           key: cloudflare-site-${{ github.run_id }}

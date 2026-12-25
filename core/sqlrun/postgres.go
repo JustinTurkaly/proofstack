@@ -9,7 +9,9 @@ import (
 	"math"
 	"math/big"
 	"net/netip"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,10 +23,17 @@ import (
 // set, in which case it commits. A read-only query is rolled back, so even
 // a function with side effects leaves nothing behind.
 func Postgres(ctx context.Context, conn, query string, params []any, write bool) (*Rows, error) {
-	cfg, err := pgx.ParseConfig(conn)
+	// Neither net/url's message nor pgx's is shown: both can quote the string.
+	unread := errors.New("the connection string could not be read; check its form (postgres://user:password@host:port/db), and percent-encode special characters in the password (@ is %40)")
+	addr, err := encodeURL(conn)
 	if err != nil {
-		// pgx's message can quote the string; say only what is wrong.
-		return nil, errors.New("the connection string could not be read; check its form (postgres://user:password@host:port/db)")
+		return nil, unread
+	}
+	cfg, err := pgx.ParseConfig(addr)
+	// A host with an @ in it is the end of a password that wasn't encoded,
+	// and the errors below name the host.
+	if err != nil || strayAt(cfg) {
+		return nil, unread
 	}
 	// The extended protocol takes one statement per query, so a read-only
 	// step can't
@@ -81,6 +90,40 @@ func Postgres(ctx context.Context, conn, query string, params []any, write bool)
 		}
 	}
 	return out, nil
+}
+
+// encodeURL writes a postgres:// address so that pgx reads it the way
+// net/url does: the last @ ends the password, not the first, a + in an
+// option is a space, an option's value may hold a bare =, and a # starts a
+// fragment that is ignored. An address net/url can't read is refused, since
+// pgx could take part of its password for the host. The host=... form is
+// left as it is.
+func encodeURL(conn string) (string, error) {
+	if !strings.HasPrefix(conn, "postgres://") && !strings.HasPrefix(conn, "postgresql://") {
+		return conn, nil
+	}
+	u, err := url.Parse(conn)
+	if err != nil {
+		return "", err
+	}
+	u.Fragment, u.RawFragment = "", ""
+	u.Path, u.RawPath = "/"+strings.TrimLeft(u.Path, "/"), ""
+	q := u.Query()
+	for k, v := range q {
+		q[k] = v[:1] // the first of a repeated option counts
+	}
+	u.RawQuery = strings.ReplaceAll(q.Encode(), "+", "%20")
+	return u.String(), nil
+}
+
+// strayAt says whether any host pgx would try has an @ in it.
+func strayAt(cfg *pgx.ConnConfig) bool {
+	for _, f := range cfg.Fallbacks {
+		if strings.Contains(f.Host, "@") {
+			return true
+		}
+	}
+	return strings.Contains(cfg.Host, "@")
 }
 
 // queryError explains a failed query, and says how to write on purpose
