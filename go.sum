@@ -2,8 +2,8 @@ github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAw
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
 github.com/aerospike/aerospike-client-go/v8 v8.10.0 h1:abn746nWe09tLQ/gUzhkpFid0av6dli0OctizZcAfG4=
 github.com/aerospike/aerospike-client-go/v8 v8.10.0/go.mod h1:IKvSwuSLrLdcRRya70ZevcyF3ZDow5I6jAwhBLrEN8o=
-github.com/coder/websocket v1.8.14 h1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=
-github.com/coder/websocket v1.8.14/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
+github.com/coder/websocket v1.8.17 h1:nA5x7JVYEZI8GU0EG97skw9fhLA7pmsODOSM8En1JdU=
+github.com/coder/websocket v1.8.17/go.mod h1:slZlZ2RCpBuY7SoXP2ua+STdhFHqyi8S9HbNrP06H18=
 github.com/creack/pty v1.1.9/go.mod h1:oKZEueFk5CKHvIhNR5MUki03XCEU+Q6VDXinZuGJ33E=
 github.com/cucumber/gherkin/go/v39 v39.1.0 h1:qzKQo4fgbafDosC7pDuvBMxShAlkOVYC650A9EwY3eI=
 github.com/cucumber/gherkin/go/v39 v39.1.0/go.mod h1:Ja80ETUq4VNJBls36oXe7U7UuD0lVQ4tu4q/9Jm1jmM=
