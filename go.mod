@@ -3,7 +3,7 @@ module github.com/JustinTurkaly/proofstack
 go 1.25.0
 
 require (
-	github.com/aerospike/aerospike-client-go/v8 v8.10.0
+	github.com/aerospike/aerospike-client-go/v8 v8.11.0
 	github.com/coder/websocket v1.8.14
 	github.com/cucumber/gherkin/go/v39 v39.1.0
 	github.com/cucumber/messages/go/v32 v32.3.1
