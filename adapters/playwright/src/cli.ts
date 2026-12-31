@@ -5,13 +5,17 @@
 //   proofstack-playwright parse DIR   -> Plan IR
 //   proofstack-playwright run DIR     {"vars": {...}} on stdin -> Run IR
 //   proofstack-playwright record      {"page", "out", "actions"} on stdin -> {"frames": [...]}
+//   proofstack-playwright compare     {"pairs", "threshold"} on stdin -> {"results": [...]}
 //
-// record is an extra, not part of protocol 1: Proofstack uses it to film the
-// evidence page for a recorded walkthrough (see src/record.ts).
+// record and compare are extras, not part of protocol 1: Proofstack uses
+// record to film the evidence page for a recorded walkthrough (see
+// src/record.ts), and compare to find what changed between two folders of
+// pictures (see src/compare.ts).
 //
 // Exit 2 means bad input, exit 3 a missing tool such as the browser.
 import * as fs from 'fs';
 import * as path from 'path';
+import { compare, CompareRequest } from './compare';
 import { emit } from './emit';
 import { parse } from './parse';
 import { BadInput, CAPS, MissingTool, Plan } from './plan';
@@ -53,8 +57,10 @@ async function handle(args: string[]): Promise<unknown> {
     }
     case 'record':
       return record(stdinJSON<RecordRequest>());
+    case 'compare':
+      return compare(stdinJSON<CompareRequest>());
   }
-  throw new BadInput('usage: proofstack-playwright caps | emit | parse DIR | run DIR | record');
+  throw new BadInput('usage: proofstack-playwright caps | emit | parse DIR | run DIR | record | compare');
 }
 
 export async function main(args: string[]): Promise<void> {

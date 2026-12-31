@@ -1,0 +1,14 @@
+{
+  "schema": "proofstack.plan/v1",
+  "title": "Find and look at pictures in a gallery",
+  "spec": "examples/picture-gallery/spec.md",
+  "target": {
+    "base_url": "http://localhost:8106"
+  },
+  "vars": [
+    {
+      "name": "base_url",
+      "value": "http://localhost:8106"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Every screen on one page, and what changed",
+  "spec": "examples/picture-gallery/spec.md",
+  "vars": [
+    {
+      "name": "out",
+      "value": "/tmp/proofstack-gallery"
+    }
+  ]
+}

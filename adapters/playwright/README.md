@@ -46,6 +46,8 @@ await step("SC-1.2", "Type a name", async () => {
 - Checks are soft (`expect.soft`), so one failed check doesn't hide the others in the same step; the step then fails and the test stops there.
 - `{{name}}` in a URL or value is filled in at run time from the variables Proofstack passes in.
 
+`proofstack gallery --before OLD NEW` compares two folders of pictures through this adapter: `proofstack-playwright compare` holds each pair together with Playwright's `toMatchSnapshot` and keeps the picture of what differs. It needs no browser.
+
 Caps: kind `ui`; subject `element`; ops `equals` (`toHaveText`), `contains` (`toContainText`), `count` (`toHaveCount`) and `exists` (`toBeAttached`); feature `not`. For `equals` and `contains` the selector should match one element. HTTP steps, captures and retries are reported as gaps.
 
 ## Editing the tests

@@ -18,6 +18,7 @@
 //	proofstack schema NAME                              print a schema: spec, plan or run
 //	proofstack lint [--to FORMAT] DIR|PLAN.json         check ids, secrets in files and what a format can run
 //	proofstack usage collect|report                     what a PR cost to build: model usage and CI minutes
+//	proofstack gallery [--before DIR] DIR               pictures on one page, and what changed since an older set
 //	proofstack lock check [--base REF]                  what a PR changed in approved specs and plans
 //	proofstack style list|use|eject|add                 pick, edit or download the look of the pages
 //	proofstack mutate --src FILE DIR                    change the code on purpose and see which requirements' tests notice
@@ -40,6 +41,7 @@ import (
 	"strings"
 
 	"github.com/JustinTurkaly/proofstack/core/backend"
+	"github.com/JustinTurkaly/proofstack/core/gallery"
 	"github.com/JustinTurkaly/proofstack/core/record"
 	"github.com/JustinTurkaly/proofstack/core/spec"
 	"github.com/JustinTurkaly/proofstack/core/sqlrun"
@@ -117,6 +119,12 @@ Approved specs and plans:
   lock check [--base REF] [--approved-by NAME] [--markdown FILE]
                                         list approved specs and plans a PR added, changed or removed; in strict
                                         mode exits 1 until a person approves them
+
+Pictures:
+  gallery [--before DIR] [-o DIR] [--title TEXT] [--threshold N] DIR
+                                        put a folder of PNG pictures on one page, grouped by folder or by its
+                                        pictures.json; with --before, compare each with the older one and show
+                                        before, after and what differs (default folder gallery)
 
 Sharing:
   publish [--site DIR] [--ticket KEY] [--base-url URL] [--style NAME] PAGE...
@@ -227,6 +235,8 @@ func (a *app) dispatch(args []string) error {
 		return a.usageCmd(args)
 	case "lock":
 		return a.lockCmd(args)
+	case "gallery":
+		return a.gallery(args)
 	case "publish":
 		return a.publish(args)
 	case "style":
@@ -354,6 +364,8 @@ func asCLIError(err error) *cliError {
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install the Playwright adapter (adapters/playwright: npm ci, npx playwright install chromium) and put proofstack-playwright on PATH"}
 	case errors.Is(err, record.ErrNoFFmpeg):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install ffmpeg and make sure it is on PATH, or record with --record png"}
+	case errors.Is(err, gallery.ErrNoAdapter):
+		return &cliError{Code: 3, Message: err.Error(), Fix: "install the Playwright adapter (adapters/playwright: npm ci) and put proofstack-playwright on PATH"}
 	case errors.Is(err, backend.ErrToolMissing):
 		return &cliError{Code: 3, Message: err.Error(), Fix: "install what the plugin needs; the message says what"}
 	case errors.As(err, &pluginErr):

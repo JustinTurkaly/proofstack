@@ -53,6 +53,10 @@ var capabilities = []explain.Area{
 		{Command: "usage collect", Usage: "proofstack usage collect [--branch NAME] [--pr N]", About: "an agent's model calls, tokens and session time for a branch, with the PR's CI minutes"},
 		{Command: "usage report", Usage: "proofstack usage report [--by pr|ticket|day|project] [FILE|DIR...]", About: "total usage files to compare cost before and after a change"},
 	}},
+	{Area: "Pictures", About: "every screen on one page, and what a change did to them", Capabilities: []explain.Capability{
+		{Command: "gallery", Usage: "proofstack gallery [-o DIR] [--title TEXT] DIR", About: "put a folder of PNG pictures on one page, grouped and filtered by its pictures.json"},
+		{Command: "gallery", Usage: "proofstack gallery --before DIR [--threshold N] DIR", About: "compare each picture with an older one, using Playwright's own picture check, and show before, after and what differs"},
+	}},
 	{Area: "Sharing", About: "pages with links that never change", Capabilities: []explain.Capability{
 		{Command: "publish", Usage: "proofstack publish [--site DIR] [--ticket KEY] PAGE...", About: "copy plan and evidence pages into a static site, with stable links and an index per ticket"},
 		{Command: "publish", Usage: "proofstack publish --style NAME PAGE...", About: "publish the pages in another style for this publish only, leaving the repo's choice alone"},
