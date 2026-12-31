@@ -6,7 +6,7 @@
 
 - **REQ-1** The gallery command shall put every PNG picture in a folder on one page, by the names, groups and labels in its pictures.json.
 - **REQ-2** When it is given an older folder, the gallery command shall list the pictures that changed, that are new and that are gone, and no others.
-- **REQ-3** When a picture changed, the page shall show it before and after, with what differs.
+- **REQ-3** When a picture changed, the page shall show it before and after, with what differs unless that is too little to mark, and then say so.
 - **REQ-4** When both folders hold the same pictures, the gallery command shall report no change.
 - **REQ-5** If the folder to write to holds something other than a gallery, then the gallery command shall refuse and leave it as it is.
 - **REQ-6** When a reviewer picks a label, searches, or asks for the changed pictures, the page shall show only the pictures that fit.
@@ -34,6 +34,7 @@ Covers: REQ-5
 
 - When I ask for the gallery in a folder that holds other files
 - Then it refuses and says to name another folder
+- And those files are still there
 
 ### SC-4 Find a picture on the page
 
@@ -44,6 +45,8 @@ Covers: REQ-1, REQ-6
 - Then three are left
 - When I ask for phone pictures
 - Then none fits, until I ask for all of them again
+- When I search for words that one picture has
+- Then only that one is left
 
 ### SC-5 Look at one change up close
 

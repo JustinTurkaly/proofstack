@@ -9,7 +9,8 @@
       {"id":"SC-2.1","kind":"cli","name":"Make the gallery of a folder against itself","cli":{"command":"proofstack","args":["--json","gallery","--before","examples/picture-gallery/after","-o","{{out}}-same","examples/picture-gallery/after"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.counts.same","op":"equals","value":6},{"subject":"json","path":"$.counts.changed","op":"equals","value":0},{"subject":"json","path":"$.moved","op":"count","value":0}]}
     ]},
     {"id":"SC-3","title":"A folder with something else in it","covers":["REQ-5"],"source":{"file":"03-a-folder-with-something-else-in-it.sh"},"steps":[
-      {"id":"SC-3.1","kind":"cli","name":"Ask for the gallery in a folder that holds other files","cli":{"command":"proofstack","args":["gallery","-o","examples/picture-gallery/curl","examples/picture-gallery/after"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"stderr","op":"contains","value":"isn't a gallery"}]}
+      {"id":"SC-3.1","kind":"cli","name":"Ask for the gallery in a folder that holds other files","cli":{"command":"proofstack","args":["gallery","-o","examples/picture-gallery/curl","examples/picture-gallery/after"]},"expect":[{"subject":"exit_code","op":"equals","value":2},{"subject":"stderr","op":"contains","value":"isn't a gallery"}]},
+      {"id":"SC-3.2","kind":"cli","name":"Look for those files","cli":{"command":"cat","args":["examples/picture-gallery/curl/proofstack.json"]},"expect":[{"subject":"exit_code","op":"equals","value":0},{"subject":"json","path":"$.title","op":"equals","value":"Every screen on one page, and what changed"}]}
     ]}
   ]
 }

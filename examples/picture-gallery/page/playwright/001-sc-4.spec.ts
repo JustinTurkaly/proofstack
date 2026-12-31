@@ -31,4 +31,15 @@ test("SC-4: Find a picture on the page", {
     await page.getByRole("button", { name: "All", exact: true }).click();
     await expect.soft(page.locator("figure:not([hidden])")).toHaveCount(1);
   });
+
+  await step("SC-4.5", "Ask for every size again", async () => {
+    await page.getByRole("combobox", { name: "Size", exact: true }).selectOption("Size: all");
+    await expect.soft(page.locator("figure:not([hidden])")).toHaveCount(7);
+  });
+
+  await step("SC-4.6", "Search for one picture", async () => {
+    await page.getByRole("searchbox", { name: "Search", exact: true }).fill("orders YET");
+    await expect.soft(page.locator("figure:not([hidden])")).toHaveCount(1);
+    await expect.soft(page.locator("figure:not([hidden]) figcaption")).toContainText("No orders yet");
+  });
 });

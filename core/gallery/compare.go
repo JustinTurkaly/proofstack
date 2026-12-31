@@ -101,9 +101,10 @@ func (g *Gallery) Compare(ctx context.Context, before, diffs string, threshold f
 		p.Status, p.Pixels = Changed, r.Pixels
 		switch {
 		case r.Same:
-			// Playwright leaves out pixels that only smooth an edge. The
-			// pictures still aren't the same, so say so.
-			p.Change = "only in how edges are smoothed"
+			// Playwright leaves out pixels that only smooth an edge, and
+			// colors nearer than 8 bits. The pictures still aren't the
+			// same, so say so.
+			p.Change = "too little to mark"
 		case r.Note != "":
 			p.Change = r.Note
 		case r.Pixels == 1:

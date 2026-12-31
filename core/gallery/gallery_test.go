@@ -139,7 +139,7 @@ func TestCompareSortsPicturesByWhatHappenedToThem(t *testing.T) {
 		{`{"same":false,"pixels":48}`, 0, Changed, "48 pixels"},
 		{`{"same":false,"pixels":1}`, 0, Changed, "1 pixel"},
 		{`{"same":false,"pixels":9,"note":"was 8 by 6, is 9 by 6"}`, 0, Changed, "was 8 by 6, is 9 by 6"},
-		{`{"same":true}`, 0, Changed, "only in how edges are smoothed"},
+		{`{"same":true}`, 0, Changed, "too little to mark"},
 		{`{"same":true}`, 0.2, Same, ""},
 	} {
 		before, after := twoFolders(t)
@@ -207,9 +207,69 @@ func TestWriteReplacesAGalleryAndNothingElse(t *testing.T) {
 	if err := json.Unmarshal(b, &saved); err != nil || len(saved.Pictures) != 1 {
 		t.Errorf("got %v, %v", saved, err)
 	}
-	other := t.TempDir()
-	write(t, filepath.Join(other, "mine.txt"), "keep")
-	if err := g.Write(other); !errors.Is(err, ErrNotOurs) {
+	for name, record := range map[string]string{"no record": "", "their own record": `{"photos":[]}`, "not JSON": "x"} {
+		other := t.TempDir()
+		kept := filepath.Join(other, "before", "notes.txt")
+		if err := os.MkdirAll(filepath.Dir(kept), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, kept, "keep")
+		if record != "" {
+			write(t, filepath.Join(other, RecordFile), record)
+		}
+		if err := g.Write(other); !errors.Is(err, ErrNotOurs) {
+			t.Errorf("%s: got %v", name, err)
+		}
+		if b, err := os.ReadFile(kept); err != nil || string(b) != "keep" {
+			t.Errorf("%s: the file that was there is now %q, %v", name, b, err)
+		}
+	}
+}
+
+func TestPictureIDsNeverMeetThePagesOwn(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{"moved", "picture", "view", "group-1", "東京", "大阪"}
+	for _, n := range names {
+		save(t, filepath.Join(dir, n+".png"), red, png.DefaultCompression)
+	}
+	g, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.name()
+	page, err := g.Page()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range g.Pictures {
+		if n := strings.Count(string(page), `id="`+p.ID+`"`); n != 1 || !strings.HasPrefix(p.ID, "shot") {
+			t.Errorf("%s has the id %q, %d times", p.File, p.ID, n)
+		}
+	}
+}
+
+func TestReadFollowsALinkToTheFolderItself(t *testing.T) {
+	dir := t.TempDir()
+	save(t, filepath.Join(dir, "a.png"), red, png.DefaultCompression)
+	link := filepath.Join(t.TempDir(), "latest")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skip(err)
+	}
+	if g, err := Read(link); err != nil || len(g.Pictures) != 1 {
+		t.Errorf("got %v, %v", g, err)
+	}
+}
+
+func TestReadRefusesACutOffPicture(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.png")
+	save(t, path, red, png.DefaultCompression)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(b[:len(b)-14]))
+	if _, err := Read(dir); !errors.Is(err, ErrBadList) || !strings.Contains(err.Error(), "cut off") {
 		t.Errorf("got %v", err)
 	}
 }

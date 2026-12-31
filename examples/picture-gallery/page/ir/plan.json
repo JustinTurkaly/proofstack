@@ -1,220 +1,268 @@
 {
- "schema": "proofstack.plan/v1",
- "title": "Find and look at pictures in a gallery",
- "spec": "examples/picture-gallery/spec.md",
- "target": {
-  "base_url": "http://localhost:8106"
- },
- "vars": [
-  {
-   "name": "base_url",
-   "value": "http://localhost:8106"
-  }
- ],
- "scenarios": [
-  {
-   "id": "SC-4",
-   "title": "Find a picture on the page",
-   "covers": [
-    "REQ-1",
-    "REQ-6"
-   ],
-   "steps": [
-    {
-     "id": "SC-4.1",
-     "kind": "ui",
-     "name": "Open the gallery",
-     "ui": {
-      "action": "goto",
-      "url": "{{base_url}}/index.html"
-     },
-     "expect": [
-      {
-       "subject": "element",
-       "path": "figure:not([hidden])",
-       "op": "count",
-       "value": 7
-      },
-      {
-       "subject": "element",
-       "path": "h1",
-       "op": "contains",
-       "value": "3 changed"
-      }
-     ]
-    },
-    {
-     "id": "SC-4.2",
-     "kind": "ui",
-     "name": "Ask for only the changed pictures",
-     "critical": true,
-     "ui": {
-      "action": "click",
-      "target": {
-       "role": "button",
-       "name": "Changed (3)"
-      }
-     },
-     "expect": [
-      {
-       "subject": "element",
-       "path": "figure:not([hidden])",
-       "op": "count",
-       "value": 3
-      },
-      {
-       "subject": "element",
-       "path": "section:not([hidden])",
-       "op": "count",
-       "value": 3
-      }
-     ]
-    },
-    {
-     "id": "SC-4.3",
-     "kind": "ui",
-     "name": "Ask for phone pictures",
-     "ui": {
-      "action": "select",
-      "target": {
-       "role": "combobox",
-       "name": "Size"
-      },
-      "value": "Phone"
-     },
-     "expect": [
-      {
-       "subject": "element",
-       "path": "figure:not([hidden])",
-       "op": "count",
-       "value": 0
-      },
-      {
-       "subject": "element",
-       "path": "#none:not([hidden])",
-       "op": "count",
-       "value": 1
-      }
-     ]
-    },
-    {
-     "id": "SC-4.4",
-     "kind": "ui",
-     "name": "Ask for all of them again",
-     "ui": {
-      "action": "click",
-      "target": {
-       "role": "button",
-       "name": "All"
-      }
-     },
-     "expect": [
-      {
-       "subject": "element",
-       "path": "figure:not([hidden])",
-       "op": "count",
-       "value": 1
-      }
-     ]
-    }
-   ]
+  "schema": "proofstack.plan/v1",
+  "title": "Find and look at pictures in a gallery",
+  "spec": "examples/picture-gallery/spec.md",
+  "target": {
+    "base_url": "http://localhost:8106"
   },
-  {
-   "id": "SC-5",
-   "title": "Look at one change up close",
-   "covers": [
-    "REQ-3"
-   ],
-   "steps": [
+  "vars": [
     {
-     "id": "SC-5.1",
-     "kind": "ui",
-     "name": "Open the gallery",
-     "ui": {
-      "action": "goto",
-      "url": "{{base_url}}/index.html"
-     }
-    },
-    {
-     "id": "SC-5.2",
-     "kind": "ui",
-     "name": "Open the changed picture",
-     "critical": true,
-     "ui": {
-      "action": "click",
-      "target": {
-       "role": "link",
-       "name": "Difference Cart, Three things in it, what differs in red"
-      }
-     },
-     "expect": [
-      {
-       "subject": "element",
-       "path": "#view-name",
-       "op": "equals",
-       "value": "Cart, Three things in it"
-      },
-      {
-       "subject": "element",
-       "path": "#kinds button",
-       "op": "count",
-       "value": 3
-      },
-      {
-       "subject": "element",
-       "path": "#kinds [aria-pressed=true]",
-       "op": "equals",
-       "value": "Difference"
-      }
-     ]
-    },
-    {
-     "id": "SC-5.3",
-     "kind": "ui",
-     "name": "Switch to how it was",
-     "ui": {
-      "action": "click",
-      "target": {
-       "role": "button",
-       "name": "Before"
-      }
-     },
-     "expect": [
-      {
-       "subject": "element",
-       "path": "#kinds [aria-pressed=true]",
-       "op": "equals",
-       "value": "Before"
-      },
-      {
-       "subject": "element",
-       "path": "#picture[src$=\"before/cart/full.png\"]",
-       "op": "count",
-       "value": 1
-      }
-     ]
-    },
-    {
-     "id": "SC-5.4",
-     "kind": "ui",
-     "name": "Go to the next picture",
-     "ui": {
-      "action": "click",
-      "target": {
-       "role": "button",
-       "name": "Next"
-      }
-     },
-     "expect": [
-      {
-       "subject": "element",
-       "path": "#view-name",
-       "op": "equals",
-       "value": "Orders, No orders yet"
-      }
-     ]
+      "name": "base_url",
+      "value": "http://localhost:8106"
     }
-   ]
-  }
- ]
+  ],
+  "scenarios": [
+    {
+      "id": "SC-4",
+      "title": "Find a picture on the page",
+      "covers": [
+        "REQ-1",
+        "REQ-6"
+      ],
+      "steps": [
+        {
+          "id": "SC-4.1",
+          "kind": "ui",
+          "name": "Open the gallery",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/index.html"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "figure:not([hidden])",
+              "op": "count",
+              "value": 7
+            },
+            {
+              "subject": "element",
+              "path": "h1",
+              "op": "contains",
+              "value": "3 changed"
+            }
+          ]
+        },
+        {
+          "id": "SC-4.2",
+          "kind": "ui",
+          "name": "Ask for only the changed pictures",
+          "critical": true,
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Changed (3)"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "figure:not([hidden])",
+              "op": "count",
+              "value": 3
+            },
+            {
+              "subject": "element",
+              "path": "section:not([hidden])",
+              "op": "count",
+              "value": 3
+            }
+          ]
+        },
+        {
+          "id": "SC-4.3",
+          "kind": "ui",
+          "name": "Ask for phone pictures",
+          "ui": {
+            "action": "select",
+            "target": {
+              "role": "combobox",
+              "name": "Size"
+            },
+            "value": "Phone"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "figure:not([hidden])",
+              "op": "count",
+              "value": 0
+            },
+            {
+              "subject": "element",
+              "path": "#none:not([hidden])",
+              "op": "count",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "SC-4.4",
+          "kind": "ui",
+          "name": "Ask for all of them again",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "All"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "figure:not([hidden])",
+              "op": "count",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "SC-4.5",
+          "kind": "ui",
+          "name": "Ask for every size again",
+          "ui": {
+            "action": "select",
+            "target": {
+              "role": "combobox",
+              "name": "Size"
+            },
+            "value": "Size: all"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "figure:not([hidden])",
+              "op": "count",
+              "value": 7
+            }
+          ]
+        },
+        {
+          "id": "SC-4.6",
+          "kind": "ui",
+          "name": "Search for one picture",
+          "ui": {
+            "action": "fill",
+            "target": {
+              "role": "searchbox",
+              "name": "Search"
+            },
+            "value": "orders YET"
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "figure:not([hidden])",
+              "op": "count",
+              "value": 1
+            },
+            {
+              "subject": "element",
+              "path": "figure:not([hidden]) figcaption",
+              "op": "contains",
+              "value": "No orders yet"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC-5",
+      "title": "Look at one change up close",
+      "covers": [
+        "REQ-3"
+      ],
+      "steps": [
+        {
+          "id": "SC-5.1",
+          "kind": "ui",
+          "name": "Open the gallery",
+          "ui": {
+            "action": "goto",
+            "url": "{{base_url}}/index.html"
+          }
+        },
+        {
+          "id": "SC-5.2",
+          "kind": "ui",
+          "name": "Open the changed picture",
+          "critical": true,
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "link",
+              "name": "Difference Cart, Three things in it, what differs in red"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "#view-name",
+              "op": "equals",
+              "value": "Cart, Three things in it"
+            },
+            {
+              "subject": "element",
+              "path": "#kinds button",
+              "op": "count",
+              "value": 3
+            },
+            {
+              "subject": "element",
+              "path": "#kinds [aria-pressed=true]",
+              "op": "equals",
+              "value": "Difference"
+            }
+          ]
+        },
+        {
+          "id": "SC-5.3",
+          "kind": "ui",
+          "name": "Switch to how it was",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Before"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "#kinds [aria-pressed=true]",
+              "op": "equals",
+              "value": "Before"
+            },
+            {
+              "subject": "element",
+              "path": "#picture[src$=\"before/cart/full.png\"]",
+              "op": "count",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "SC-5.4",
+          "kind": "ui",
+          "name": "Go to the next picture",
+          "ui": {
+            "action": "click",
+            "target": {
+              "role": "button",
+              "name": "Next"
+            }
+          },
+          "expect": [
+            {
+              "subject": "element",
+              "path": "#view-name",
+              "op": "equals",
+              "value": "Orders, No orders yet"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

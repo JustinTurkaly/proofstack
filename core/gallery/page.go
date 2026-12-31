@@ -21,9 +21,12 @@ var pageHTML string
 
 var pageTmpl = template.Must(template.New("gallery").Parse(pageHTML))
 
-// RecordFile is the page's list of pictures. It also marks a folder as one
-// that Write made, and may replace.
+// RecordFile is the page's list of pictures. With Schema in it, it marks a
+// folder as one that Write made, and may replace.
 const RecordFile = "gallery.json"
+
+// Schema marks a gallery.json as one that Write made.
+const Schema = "proofstack.gallery/v1"
 
 // ErrNotOurs says the folder to write to holds something else.
 var ErrNotOurs = errors.New("the folder isn't empty and isn't a gallery")
@@ -127,7 +130,7 @@ func (g *Gallery) Write(out string) error {
 		return err
 	}
 	if len(entries) > 0 {
-		if _, err := os.Stat(filepath.Join(out, RecordFile)); err != nil {
+		if !ours(out) {
 			return fmt.Errorf("%w: %s", ErrNotOurs, out)
 		}
 		for _, name := range []string{"index.html", RecordFile, "after", "before", "diff"} {
@@ -136,6 +139,7 @@ func (g *Gallery) Write(out string) error {
 			}
 		}
 	}
+	g.Schema = Schema
 	g.name()
 	for _, p := range g.Pictures {
 		diff := p.Diff
@@ -168,6 +172,14 @@ func (g *Gallery) Write(out string) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(out, RecordFile), append(b, '\n'), 0o644)
+}
+
+func ours(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, RecordFile))
+	var was struct {
+		Schema string `json:"schema"`
+	}
+	return err == nil && json.Unmarshal(b, &was) == nil && was.Schema == Schema
 }
 
 func copyFile(from, to string) error {

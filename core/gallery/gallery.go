@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -53,6 +54,7 @@ type Picture struct {
 
 // Gallery is a page of pictures.
 type Gallery struct {
+	Schema   string     `json:"schema"`
 	Title    string     `json:"title"`
 	Compared bool       `json:"compared"`
 	Pictures []*Picture `json:"pictures"`
@@ -131,7 +133,11 @@ func Read(dir string) (*Gallery, error) {
 // copies a file from somewhere else.
 func pictures(dir string) (map[string]bool, error) {
 	files := map[string]bool{}
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, err
+	}
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -186,8 +192,23 @@ func (p *Picture) complete(path string) error {
 	if err != nil {
 		return badList("%s isn't a PNG picture: %v", path, err)
 	}
+	if !ends(f) {
+		return badList("%s is cut off", path)
+	}
 	p.Width, p.Height = c.Width, c.Height
 	return nil
+}
+
+// ends says whether a PNG file has its last chunk, without decoding it all.
+func ends(f *os.File) bool {
+	const last = "\x00\x00\x00\x00IEND\xaeB\x60\x82"
+	b := make([]byte, 1024)
+	i, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	n, err := f.ReadAt(b, max(0, i.Size()-int64(len(b))))
+	return (err == nil || errors.Is(err, io.EOF)) && bytes.Contains(b[:n], []byte(last))
 }
 
 // words turns a file name into words: empty-cart is Empty cart.
@@ -201,14 +222,12 @@ func words(name string) string {
 
 var reNotSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-// name gives each picture an id for links to it.
+// name gives each picture an id for links to it. None is one of the page's own.
 func (g *Gallery) name() {
 	taken := map[string]bool{}
 	for _, p := range g.Pictures {
 		base := strings.Trim(reNotSlug.ReplaceAllString(strings.ToLower(strings.TrimSuffix(p.File, filepath.Ext(p.File))), "-"), "-")
-		if base == "" {
-			base = "picture"
-		}
+		base = strings.TrimSuffix("shot-"+base, "-")
 		p.ID = base
 		for n := 2; taken[p.ID]; n++ {
 			p.ID = base + "-" + strconv.Itoa(n)
