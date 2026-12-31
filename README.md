@@ -39,6 +39,7 @@ Then, from the repo root (everything lands in `out/`, which git ignores):
 go run ./examples/mockapi &                                          # the fake API the example tests hit (port 8099)
 proofstack spec read examples/campaign-sync/spec.md                  # requirements as Spec IR
 proofstack emit -o out/tests examples/campaign-sync/ir/plan.json     # the plan as Hurl files
+proofstack emit --to curl --source-only -o out/curl examples/campaign-sync/ir/plan.json   # the plan alone; its curl scripts are made at each run
 proofstack plan -o out/plan.html out/tests                           # a plan page to review
 proofstack run --vars examples/campaign-sync/vars.env --html out/evidence.html out/tests   # evidence for the ticket
 proofstack publish --site out/site out/plan.html out/evidence.html   # a static site with stable links

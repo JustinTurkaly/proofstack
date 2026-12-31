@@ -68,7 +68,7 @@ var mcpTools = []mcpTool{
 		Params: []mcpParam{{Name: "file", Type: "string", Required: true, About: "Spec IR JSON file"},
 			{Name: "to", Type: "string", Flag: "to", Enum: []string{"ears", "gherkin"}, About: "spec format (default ears)"}, pOut("file to write")}},
 	{Name: "emit", Command: []string{"emit"}, About: "Write a Plan IR file out as native test files, after checking the format can run every step.",
-		Params: []mcpParam{{Name: "file", Type: "string", Required: true, About: "Plan IR JSON file"}, pTo, pOut("folder to write the tests to (default .)")}},
+		Params: []mcpParam{{Name: "file", Type: "string", Required: true, About: "Plan IR JSON file"}, pTo, {Name: "source_only", Type: "boolean", Flag: "source-only", About: "with to curl: keep the plan in place of the scripts, which are then made at each run"}, pOut("folder to write the tests to (default .)")}},
 	{Name: "read", Command: []string{"read"}, About: "Read a folder of native test files back into Plan IR.",
 		Params: []mcpParam{pDir, {Name: "from", Type: "string", Flag: "from", About: "test format (default: found from the files)"}}},
 	{Name: "lint", Command: []string{"lint"}, About: "Check a test folder for missing or repeated ids, secrets written in files, and steps a format can't run. Exit 1 on errors.",

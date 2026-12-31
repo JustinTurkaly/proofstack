@@ -15,6 +15,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/sqlrun"
+	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 )
 
 // Lint levels. An error makes lint exit 1; a warning doesn't.
@@ -94,6 +95,9 @@ func (a *app) lint(args []string) error {
 		d.Checked = append(d.Checked, f)
 		d.Findings = append(d.Findings, lintCaps(f, b.Caps(), l.plan)...)
 	}
+	if curl.IsSourceOnly(dir) {
+		pointAtSource(dir, d.Findings)
+	}
 	sort.SliceStable(d.Findings, func(i, j int) bool {
 		return d.Findings[i].Level == levelError && d.Findings[j].Level != levelError
 	})
@@ -158,6 +162,21 @@ func printLint(w io.Writer, d lintDoc) {
 	fmt.Fprintf(w, "%s, %s\n", plural(d.Errors, "error"), plural(d.Warnings, "warning"))
 }
 
+// pointAtSource moves findings about a script that a source-only folder
+// makes to the file someone can fix: its plan, where the id is given.
+func pointAtSource(dir string, fs []finding) {
+	b, _ := os.ReadFile(filepath.Join(dir, curl.SourceFile))
+	lines := strings.Split(string(b), "\n")
+	for i, f := range fs {
+		id := regexp.MustCompile(`"id":\s*"` + regexp.QuoteMeta(f.ID) + `"`)
+		if filepath.Ext(f.File) != ".sh" {
+			continue
+		}
+		fs[i].File = curl.SourceFile
+		fs[i].Line = 1 + slices.IndexFunc(lines, id.MatchString)
+	}
+}
+
 // lintIDs checks every scenario and step has its own id written in its
 // file, every scenario says what it covers, and what it covers exists.
 func lintIDs(dir string, l *loop) []finding {
@@ -169,7 +188,10 @@ func lintIDs(dir string, l *loop) []finding {
 		}
 		t, ok := texts[src.File]
 		if !ok {
-			b, _ := os.ReadFile(filepath.Join(dir, src.File))
+			b, err := os.ReadFile(filepath.Join(dir, src.File))
+			if err != nil && curl.IsSourceOnly(dir) {
+				b, _ = os.ReadFile(filepath.Join(dir, curl.SourceFile))
+			}
 			t = string(b)
 			texts[src.File] = t
 		}

@@ -35,6 +35,8 @@ Rules:
 - Never write secret values into test files, plan.json or proofstack.json. Mark the variable "secret": true and
   pass the value as PROOFSTACK_VAR_<name>.
 - After emitting, the native files are the source of truth. Edit them, then proofstack read DIR to see the plan again.
+- To keep generated curl scripts out of the repo, emit with --to curl --source-only: DIR gets proofstack.plan.json
+  in their place, and every command works the same, making the scripts in a temporary folder when it runs.
 - proofstack formats --json lists the test formats and what each can check.
 `
 
