@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+:root{color-scheme:light dark;--page:#f4f4f5;--panel:#fff;--text:#18181b;--quiet:#5b5b66;--line:#dcdce1;--accent:#1d4ed8;--changed:#9a4b00;--changed-back:#ffedd5;--tall:300px}
+@media (prefers-color-scheme:dark){:root{--page:#111113;--panel:#1b1b1f;--text:#ececef;--quiet:#a3a3ad;--line:#303037;--accent:#93b4ff;--changed:#ffc48a;--changed-back:#40280f}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-padding-top:88px}
+body{margin:0;background:var(--page);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--page);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+h1{font-size:19px;margin:0 auto 0 0;font-weight:650}
+h2{font-size:17px;margin:0 0 12px;font-weight:650}
+.quiet{color:var(--quiet);font-weight:400}
+input,select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:36px}
+button{cursor:pointer}
+button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.set{display:inline-flex;gap:6px}
+.all{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:22px 24px 80px}
+nav{position:sticky;top:88px;align-self:start;max-height:calc(100vh - 110px);overflow:auto}
+nav a{display:flex;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:6px;color:inherit;text-decoration:none}
+nav a:hover{background:var(--panel)}
+section{margin:0 0 40px}
+.row{display:flex;flex-wrap:wrap;gap:22px 18px;align-items:flex-end}
+figure{margin:0;max-width:100%}
+.shots{display:flex;gap:10px;overflow-x:auto}
+.shot{display:block;color:inherit;text-decoration:none;flex:none;max-width:100%}
+.shot img{display:block;height:var(--tall);width:auto;max-width:100%;object-fit:contain;object-position:left bottom;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.shots .shot:not(:only-child){max-width:none}
+.shot span{display:block;font-size:13px;color:var(--quiet);padding-bottom:4px}
+figcaption{padding-top:7px;max-width:460px}
+.tag{font-size:13px;color:var(--quiet)}
+.mark{display:inline-block;font-size:13px;font-weight:600;color:var(--changed);background:var(--changed-back);border-radius:6px;padding:0 7px}
+#none{padding:40px 0;color:var(--quiet)}
+dialog{border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:var(--page);color:var(--text)}
+dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+.top p{margin:0 auto 0 0}
+.big{overflow:auto;display:grid;place-items:center;padding:12px}
+.big img{max-width:100%;max-height:100%;display:block}
+.big.full{place-items:start}.big.full img{max-width:none;max-height:none}
+@media (max-width:760px){.all{grid-template-columns:minmax(0,1fr);padding:16px 14px 60px}nav{display:none}header{position:static;padding:12px 14px}:root{--tall:240px}html{scroll-padding-top:12px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>{{.Title}} <span class="quiet">{{len .Pictures}} pictures{{if .Compared}}, {{if .Moved}}{{.Moved}} changed{{else}}none changed{{end}}{{end}}</span></h1>
+  <input id="search" type="search" placeholder="Search" aria-label="Search">
+  {{range .Filters}}<select data-label="{{.Name}}" aria-label="{{.Name}}"><option value="">{{.Name}}: all</option>{{range .Values}}<option>{{.}}</option>{{end}}</select>
+  {{end}}{{if .Compared}}<span class="set"><button id="every" aria-pressed="true">All</button><button id="moved" aria-pressed="false">Changed ({{.Moved}})</button></span>
+  {{end}}<button id="larger" aria-pressed="false">Larger</button>
+</header>
+<div class="all">
+  <nav aria-label="Groups">{{range .Groups}}<a href="#{{.ID}}">{{.Name}} <span class="quiet">{{len .Pictures}}</span></a>{{end}}</nav>
+  <main>
+    {{range .Groups}}<section id="{{.ID}}">
+      <h2>{{.Name}}{{if .Changed}} <span class="mark">{{.Changed}} changed</span>{{end}}</h2>
+      <div class="row">
+        {{range .Pictures}}<figure id="{{.ID}}" data-moved="{{.Moved}}" data-labels="{{.LabelsJSON}}" data-search="{{.Search}}">
+          <div class="shots">
+            {{if .Before}}<a class="shot" data-kind="Before" href="{{.Before}}">{{if .After}}<span>Before</span>{{end}}<img loading="lazy" src="{{.Before}}" width="{{.Width}}" height="{{.Height}}" alt="{{.Group}}, {{.Name}}, before"></a>{{end}}
+            {{if .After}}<a class="shot" data-kind="{{if .Before}}After{{else}}Now{{end}}" href="{{.After}}">{{if .Before}}<span>After</span>{{end}}<img loading="lazy" src="{{.After}}" width="{{.Width}}" height="{{.Height}}" alt="{{.Group}}, {{.Name}}{{if .Before}}, after{{end}}"></a>{{end}}
+            {{if .Diff}}<a class="shot" data-kind="Difference" href="{{.Diff}}"><span>Difference</span><img loading="lazy" src="{{.Diff}}" width="{{.Width}}" height="{{.Height}}" alt="{{.Group}}, {{.Name}}, what differs in red"></a>{{end}}
+          </div>
+          <figcaption>{{.Name}}{{range .Tags}} <span class="tag">· {{.}}</span>{{end}}{{if .Moved}} <span class="mark">{{.Status}}{{if .Change}}: {{.Change}}{{end}}</span>{{end}}{{if .Note}}<br><span class="quiet">{{.Note}}</span>{{end}}</figcaption>
+        </figure>
+        {{end}}</div>
+    </section>
+    {{end}}<p id="none" hidden>No picture fits.</p>
+  </main>
+</div>
+<dialog id="view" aria-labelledby="view-name">
+  <div class="top">
+    <p><strong id="view-name"></strong> <span id="view-tags" class="quiet"></span></p>
+    <span class="set" id="kinds"></span>
+    <button id="actual" aria-pressed="false">Full size</button>
+    <span class="set"><button id="previous">Previous</button><button id="next">Next</button></span>
+    <button id="close">Close</button>
+  </div>
+  <div class="big" id="big" tabindex="-1"><img id="picture" alt=""></div>
+</dialog>
+<script>
+const byId = id => document.getElementById(id)
+const figures = [...document.querySelectorAll('figure')]
+const press = (button, on) => button.setAttribute('aria-pressed', on)
+let onlyMoved = false
+function filter() {
+  const words = byId('search').value.toLowerCase().split(/\s+/).filter(Boolean)
+  const wanted = [...document.querySelectorAll('select')].filter(one => one.value)
+  let shown = 0
+  for (const figure of figures) {
+    const labels = JSON.parse(figure.dataset.labels) ?? {}
+    const fits = (!onlyMoved || figure.dataset.moved === 'true')
+      && words.every(word => figure.dataset.search.includes(word))
+      && wanted.every(one => labels[one.dataset.label] === one.value)
+    figure.hidden = !fits
+    shown += fits
+  }
+  for (const section of document.querySelectorAll('section')) {
+    section.hidden = !section.querySelector('figure:not([hidden])')
+    document.querySelector(`nav a[href="#${section.id}"]`).hidden = section.hidden
+  }
+  byId('none').hidden = shown > 0
+}
+byId('search').oninput = filter
+for (const one of document.querySelectorAll('select')) one.onchange = filter
+const show = moved => {
+  onlyMoved = moved
+  press(byId('every'), !moved)
+  press(byId('moved'), moved)
+  filter()
+}
+if (byId('moved')) {
+  byId('every').onclick = () => show(false)
+  byId('moved').onclick = () => show(true)
+}
+let isLarge = false
+byId('larger').onclick = () => {
+  isLarge = !isLarge
+  press(byId('larger'), isLarge)
+  document.documentElement.style.setProperty('--tall', isLarge ? '640px' : '')
+}
+let open = null
+function look(figure, kind) {
+  const shots = [...figure.querySelectorAll('.shot')]
+  const shot = shots.find(one => one.dataset.kind === kind) ?? shots.find(one => one.dataset.kind === 'After') ?? shots[0]
+  open = figure
+  byId('view-name').textContent = figure.querySelector('.shots img').alt.replace(/, before$/, '')
+  byId('view-tags').textContent = [...figure.querySelectorAll('.tag, .mark')].map(one => one.textContent).join(' ')
+  byId('kinds').replaceChildren(...shots.length > 1 ? shots.map(one => {
+    const button = Object.assign(document.createElement('button'), { textContent: one.dataset.kind })
+    press(button, one === shot)
+    button.onclick = () => look(figure, one.dataset.kind)
+    return button
+  }) : [])
+  byId('picture').src = shot.href
+  byId('picture').alt = shot.querySelector('img').alt
+  if (!byId('view').open) byId('view').showModal()
+  history.replaceState(null, '', `#${figure.id}`)
+}
+function step(by) {
+  const shown = figures.filter(one => !one.hidden)
+  const next = shown[(shown.indexOf(open) + by + shown.length) % shown.length]
+  if (next) look(next)
+}
+document.querySelector('main').addEventListener('click', event => {
+  const shot = event.target.closest('.shot')
+  if (!shot || event.metaKey || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  look(shot.closest('figure'), shot.dataset.kind)
+})
+byId('next').onclick = () => step(1)
+byId('previous').onclick = () => step(-1)
+byId('close').onclick = () => byId('view').close()
+byId('actual').onclick = () => press(byId('actual'), byId('big').classList.toggle('full'))
+byId('view').onkeydown = event => {
+  if (event.key === 'ArrowRight') step(1)
+  if (event.key === 'ArrowLeft') step(-1)
+}
+</script>
+</body>
+</html>

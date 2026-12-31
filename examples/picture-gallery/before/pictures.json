@@ -1,0 +1,59 @@
+{
+  "title": "Tea shop screens",
+  "pictures": [
+    {
+      "file": "home/day.png",
+      "group": "Home",
+      "name": "Day",
+      "labels": {
+        "Size": "Computer",
+        "Look": "Day"
+      }
+    },
+    {
+      "file": "home/night.png",
+      "group": "Home",
+      "name": "Night",
+      "labels": {
+        "Size": "Computer",
+        "Look": "Night"
+      }
+    },
+    {
+      "file": "home/phone.png",
+      "group": "Home",
+      "name": "Day",
+      "labels": {
+        "Size": "Phone",
+        "Look": "Day"
+      }
+    },
+    {
+      "file": "cart/empty.png",
+      "group": "Cart",
+      "name": "Empty",
+      "labels": {
+        "Size": "Computer",
+        "Look": "Day"
+      }
+    },
+    {
+      "file": "cart/full.png",
+      "group": "Cart",
+      "name": "Three things in it",
+      "labels": {
+        "Size": "Computer",
+        "Look": "Day"
+      }
+    },
+    {
+      "file": "help/old.png",
+      "group": "Help",
+      "name": "Old page",
+      "labels": {
+        "Size": "Computer",
+        "Look": "Day"
+      }
+    }
+  ]
+}

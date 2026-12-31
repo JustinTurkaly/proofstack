@@ -1163,6 +1163,21 @@ jobs:
           proofstack validate out/run-lint-helpers.json
           test "$(jq -r .status out/run-lint-helpers.json)" = passed
 
+      - name: Every screen on one page and what changed, tested by Proofstack
+        run: |
+          d=examples/picture-gallery
+          proofstack spec read --strict "$d/spec.md"
+          proofstack validate "$d/page/ir/plan.json"
+          proofstack lint "$d/curl"
+          proofstack emit --to playwright -o /tmp/picture-gallery "$d/page/ir/plan.json"
+          diff -ru --exclude=.proofstack "$d/page/playwright" /tmp/picture-gallery
+          proofstack run -o out/run-gallery.json --html out/evidence-gallery.html --commit "$GITHUB_SHA" "$d/curl"
+          test "$(jq -r .status out/run-gallery.json)" = passed
+          python3 -m http.server 8106 -d /tmp/proofstack-gallery > /tmp/gallery-site.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:8106/index.html && break; sleep 1; done
+          proofstack run -o out/run-gallery-page.json --html out/evidence-gallery-page.html --commit "$GITHUB_SHA" "$d/page/playwright"
+          test "$(jq -r .status out/run-gallery-page.json)" = passed
+
       - name: Write the example plan out and compare
         run: |
           proofstack emit --to playwright -o out/playwright examples/order-form/ir/plan.json

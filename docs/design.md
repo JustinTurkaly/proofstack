@@ -354,7 +354,7 @@ Not built: video, screen sharing, lost packets on purpose, and real speech.
 ## Open design questions
 
 1. ~~**Who writes Plan IR?**~~ **Decided Dec 13:** Plan IR first, as recommended. This doc says the agent, then emit. The alternative is the agent writing native tests directly and us only parsing. Emit-first gives consistent, checkable tests; native-first gives the agent more freedom. Emit-first is the recommendation, with `native` steps as the escape hatch.
-2. **How far do UI steps go?** Role-and-name targets cover most cases. Visual checks and screenshots compare are out of scope for v1.
+2. **How far do UI steps go?** Role-and-name targets cover most cases. Comparing pictures is a command of its own, `proofstack gallery --before`, for a person to look at: a `ui` step still doesn't check how a page looks.
 3. **One feature, many formats at once?** Allowing `--to hurl,playwright` on one plan is easy and makes a good demo; deciding which result "counts" is not. v1 runs one target per plan.
 4. **mjs flavor:** plain `node:test` with `fetch`, or Vitest. `node:test` has no dependencies, so it's the default.
 

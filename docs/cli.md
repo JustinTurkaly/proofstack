@@ -435,6 +435,21 @@ When scenarios start the same way, write the setup once as a block and list it u
 - `proofstack lint PLAN.json` checks a Plan IR file before its tests are written: a block that isn't there, one that runs itself, and params that are missing or unknown, each with its line. `emit` refuses such a plan too.
 - A scenario's own `wait` can't point at a block's step; put the wait in the block.
 
+### Pictures
+
+`proofstack gallery DIR` puts every PNG picture in a folder on one page: `gallery/index.html`, with the pictures beside it, or another folder with `-o`. It takes pictures from anywhere: a browser script, a phone simulator, a designer. A picture's group is its folder and its name is its file's, or a `pictures.json` in the folder names, groups and orders them. Each label becomes a filter on the page:
+
+```json
+{
+  "title": "Tea shop screens",
+  "pictures": [
+    { "file": "cart/empty.png", "group": "Cart", "name": "Empty", "labels": { "Size": "Phone", "Look": "Night" }, "note": "first visit" }
+  ]
+}
+```
+
+`--before OLD` holds each picture against the one with the same file name in an older folder. The page then marks what changed, what is new and what is gone, shows a changed picture before, after and with what differs in red (unless that is too little to mark, which it says), and has a button that keeps only those. `--json` lists them under `moved`. The comparison is Playwright's own (`toMatchSnapshot`), through the Playwright adapter, and any change of a pixel's color counts; `--threshold 0.2` lets small ones pass. It is a page to look at, not a test: a change doesn't fail the command. Pictures only compare well when the same browser on the same machine drew both, with clocks and animations held still.
+
 ### Feature map
 
 A `features/` folder lists the app's user-facing features: a `README.md` that links one Markdown file per feature. Each file has the sections Sub-features, How to get to it (user point of view), Driving it and Gotchas, and a Covered by section:

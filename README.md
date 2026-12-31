@@ -72,6 +72,7 @@ The [published site](https://proofstack-ba2.pages.dev/formats/) has a page for e
 - **Store plugins:** any other store plugs in as `envstack-store-NAME` on PATH, speaking JSON on stdin and stdout. Envstack inserts, clears and describes through it, a data step reads through it, and `envstack conformance store NAME` runs the suite every store passes. See [docs/store-plugins.md](docs/store-plugins.md).
 - **Go replay:** `run --replay` records the Go code each request ran under Delve, so a reviewer can step through it line by line with the values, debugger style, and jump to the line in an editor or on GitHub ([docs/replay/design.md](docs/replay/design.md)).
 - **Recordings:** `run --record gif` films browser plans one clip per scenario, with a moving cursor, and films a walkthrough of the evidence page for API plans.
+- **Every screen on one page:** `gallery` puts a folder of pictures on one page, grouped by screen with filters. With `--before` it holds each against an older one with Playwright's own picture check, and shows only what changed: before, after and the difference.
 - **Your look:** pick the dark default, a light page that prints cleanly or a compact one when you set the repo up (`proofstack style use light`), copy one into the repo to edit (`proofstack style eject`), or add a preset pinned by its checksum. The choice is committed in `proofstack.config.json`, so CI and teammates render the same pages, and `--style` changes it for one page or one publish. See [the styles side by side](https://proofstack-ba2.pages.dev/styles/) and [Page styles](docs/cli.md#page-styles).
 - **Shared setup and a feature map:** setup blocks are written once and reused across plans, and a `features/` folder maps each user-facing feature to its requirements, so `coverage --features` finds features with no proof.
 
@@ -162,6 +163,8 @@ agents/claude-code/      Claude Code plugin: scope, plan, verify, features, revi
 .claude-plugin/          plugin marketplace entry
 examples/plugins/pyhttp/ example plugin in Python: HTTP checks as Python scripts
 examples/order-form/     browser plan for a made-up shop page, as Plan IR and as Playwright tests
+examples/picture-gallery/ two sets of a made-up tea shop's screens, and the gallery that compares them
+core/gallery/            the picture gallery and its page
 examples/replay/         replay tested by Proofstack: a demo plan recorded under Delve, checked from the CLI and in Chromium
 examples/replaydemo/     small order service the replay example records
 core/replay/             replay: a Delve client, the recorder, matching requests to plan steps
