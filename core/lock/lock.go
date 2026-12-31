@@ -36,7 +36,7 @@ const (
 
 // DefaultWatch is where specs and plans usually live. A file that matches
 // and isn't approved counts as added.
-var DefaultWatch = []string{"**/spec.md", "**/*.feature", "**/ir/plan.json"}
+var DefaultWatch = []string{"**/spec.md", "**/*.feature", "**/ir/plan.json", "**/proofstack.plan.json"}
 
 // Lock is the lock file.
 type Lock struct {

@@ -23,6 +23,7 @@ import (
 	"github.com/JustinTurkaly/proofstack/core/run"
 	"github.com/JustinTurkaly/proofstack/core/style"
 	"github.com/JustinTurkaly/proofstack/core/term"
+	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 	"github.com/JustinTurkaly/proofstack/formats/test/hurl"
 	"github.com/JustinTurkaly/proofstack/formats/test/junit"
 	"github.com/JustinTurkaly/proofstack/formats/test/plugin"
@@ -32,6 +33,7 @@ func (a *app) emit(args []string) error {
 	fs := newFlags("emit")
 	to := fs.String("to", "hurl", "test format to write")
 	out := fs.String("o", ".", "folder to write the files to")
+	sourceOnly := fs.Bool("source-only", false, "with --to curl: write the plan as "+curl.SourceFile+" in place of the scripts, which are then made at each run")
 	files, err := a.flags(fs, args)
 	if err != nil {
 		return err
@@ -40,8 +42,20 @@ func (a *app) emit(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *sourceOnly && be.Name() != "curl" {
+		return badInput("add --to curl, or leave --source-only out", "--source-only is for curl scripts; %s files are the source themselves", be.Name())
+	}
+	if !*sourceOnly && curl.IsSourceOnly(*out) {
+		return badInput("add --to curl --source-only, or delete "+filepath.Join(*out, curl.SourceFile)+" to save test files there", "%s keeps its plan in place of its test files", *out)
+	}
 	if len(files) != 1 {
 		return badInput("give one Plan IR file, such as the output of proofstack read", "give exactly one Plan IR file")
+	}
+	if st, err := os.Stat(files[0]); *sourceOnly && err == nil && st.IsDir() {
+		return a.toSource(files[0], *out)
+	}
+	if _, err := curl.Scripts(*out); *sourceOnly && err == nil {
+		return fmt.Errorf("%s %w", *out, curl.ErrSavedScripts)
 	}
 	b, err := os.ReadFile(files[0])
 	if err != nil {
@@ -80,6 +94,11 @@ func (a *app) emit(args []string) error {
 	if gaps == nil {
 		gaps = []backend.Gap{}
 	}
+	if *sourceOnly {
+		if written, err = curl.SourceOnly(&p, written); err != nil {
+			return err
+		}
+	}
 	cleared := keepReview(*out, written, a.log)
 	if err := backend.Write(*out, written); err != nil {
 		return err
@@ -108,6 +127,29 @@ func (a *app) emit(args []string) error {
 		return done(2)
 	}
 	return err
+}
+
+// toSource switches a folder from saved curl scripts to their source.
+func (a *app) toSource(dir, out string) error {
+	if out != "." && filepath.Clean(out) != filepath.Clean(dir) {
+		return badInput("leave -o out: the folder is switched where it is", "%s is a test folder, not a Plan IR file", dir)
+	}
+	removed, err := curl.ToSource(dir)
+	if err != nil {
+		return err
+	}
+	for i, name := range removed {
+		removed[i] = filepath.Join(dir, name)
+	}
+	file := filepath.Join(dir, curl.SourceFile)
+	doc := map[string]any{"dir": dir, "files": []string{file}, "gaps": []backend.Gap{}, "removed": removed}
+	return a.result(doc, func(w io.Writer) {
+		st := term.For(w)
+		fmt.Fprintf(w, "%swrote %s\n", st.Mark("done"), st.Blue(file))
+		for _, n := range removed {
+			fmt.Fprintf(w, "removed %s\n", n)
+		}
+	})
 }
 
 // keepReview carries the review fields of an existing proofstack.json over
@@ -188,7 +230,12 @@ func (a *app) read(args []string) error {
 	if err != nil {
 		return err
 	}
-	return a.writeJSON(p) // Plan IR is JSON either way
+	// Plan IR is JSON either way. <, > and & stay as they are, so emitting
+	// what read prints writes the same files again.
+	enc := json.NewEncoder(a.out)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(p)
 }
 
 func (a *app) pageModel(args []string) error {

@@ -68,7 +68,7 @@ func folderFormat(dir string) (string, error) {
 			return "hurl", nil
 		}
 	}
-	if _, err := curl.Scripts(dir); err == nil {
+	if _, err := curl.Scripts(dir); err == nil || curl.IsSourceOnly(dir) {
 		return "curl", nil
 	}
 	return "", fmt.Errorf("%w in %s", errNoTests, dir)

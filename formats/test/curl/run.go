@@ -81,7 +81,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 			return nil, ErrNoTools
 		}
 	}
-	p, err := ReadPlan(dir)
+	p, made, err := readFolder(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +114,13 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
+	scripts := dir
+	if made != nil {
+		scripts = filepath.Join(tmp, "scripts")
+		if err := backend.Write(scripts, made); err != nil {
+			return nil, err
+		}
+	}
 	varsJSON := filepath.Join(tmp, "vars.json")
 	b, _ := json.Marshal(values)
 	if err := os.WriteFile(varsJSON, b, 0o600); err != nil {
@@ -141,7 +148,7 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 	errs := make([]string, len(p.Scenarios))
 	for i, sc := range p.Scenarios {
 		out := filepath.Join(tmp, fmt.Sprintf("out-%d.jsonl", i))
-		cmd := exec.CommandContext(ctx, "bash", filepath.Join(dir, sc.Source.File))
+		cmd := exec.CommandContext(ctx, "bash", filepath.Join(scripts, sc.Source.File))
 		cmd.WaitDelay = time.Second // a stopped script's curl may hold its output open
 		cmd.Env = append(os.Environ(),
 			"PROOFSTACK_OUT="+out,
@@ -160,7 +167,9 @@ func Run(ctx context.Context, dir string, opts RunOptions) (*FolderRun, error) {
 		case err != nil:
 			return nil, err
 		}
-		errs[i] = errBuf.String()
+		// Bash names the script it ran; the temporary folder it was made in
+		// means nothing once the run is over.
+		errs[i] = strings.ReplaceAll(errBuf.String(), scripts, dir)
 		for _, l := range strings.Split(strings.TrimRight(errs[i], "\n"), "\n") {
 			if strings.TrimSpace(l) != "" {
 				fmt.Fprintf(&stderr, "%s: %s\n", sc.Source.File, l)

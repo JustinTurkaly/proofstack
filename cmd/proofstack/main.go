@@ -363,6 +363,14 @@ func asCLIError(err error) *cliError {
 		return badInput("give the folder that holds the tests, or run proofstack status to see what to do next", "%v", err)
 	case errors.Is(err, curl.ErrEdited):
 		return badInput("change the Plan IR and run proofstack emit --to curl again", "%v", err)
+	case errors.Is(err, curl.ErrBadSource):
+		return badInput("fix the file (proofstack lint checks it like any Plan IR file), or emit it again with --to curl --source-only", "%v", err)
+	case errors.Is(err, curl.ErrBoth):
+		return badInput("delete the one you don't want: the scripts proofstack emit wrote, or "+curl.SourceFile, "%v", err)
+	case errors.Is(err, curl.ErrSavedScripts):
+		return badInput("switch the folder first with proofstack emit --to curl --source-only DIR, or delete its scripts", "%v", err)
+	case errors.Is(err, curl.ErrOtherRuntime):
+		return badInput("emit the scripts again with proofstack emit --to curl, or delete that file if nothing else uses it", "%v", err)
 	case errors.Is(err, curl.ErrBadScript):
 		return badInput("emit the scripts again from the Plan IR with proofstack emit --to curl", "%v", err)
 	case errors.Is(err, fs.ErrNotExist):

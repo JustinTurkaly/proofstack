@@ -13,8 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JustinTurkaly/proofstack/core/backend"
 	"github.com/JustinTurkaly/proofstack/core/plan"
 	"github.com/JustinTurkaly/proofstack/core/run"
+	"github.com/JustinTurkaly/proofstack/formats/test/curl"
 )
 
 // ensured is the part of envstack ensure's answer proofstack run reads.
@@ -498,7 +500,11 @@ func partFolder(dir string, p *plan.Plan, keep []string) (string, error) {
 		kept[id] = true
 	}
 	skip := map[string]bool{}
+	part := plan.Plan{Schema: plan.Schema, Title: p.Title}
 	for _, sc := range p.Scenarios {
+		if kept[sc.ID] {
+			part.Scenarios = append(part.Scenarios, sc)
+		}
 		if !kept[sc.ID] && sc.Source != nil && sc.Source.File != "" {
 			skip[filepath.Clean(sc.Source.File)] = true
 		}
@@ -534,6 +540,13 @@ func partFolder(dir string, p *plan.Plan, keep []string) (string, error) {
 		}
 		return os.WriteFile(filepath.Join(tmp, rel), b, info.Mode().Perm())
 	})
+	if err == nil && curl.IsSourceOnly(dir) {
+		// One file holds every scenario, so write it with only the kept ones.
+		files, _ := curl.Emit(&part)
+		if files, err = curl.SourceOnly(&part, files); err == nil {
+			err = backend.Write(tmp, files[:1])
+		}
+	}
 	if err != nil {
 		os.RemoveAll(tmp)
 		return "", err

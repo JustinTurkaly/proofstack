@@ -60,10 +60,42 @@ func isTest(path string) bool {
 // ReadPlan reads a folder of curl test scripts, and proofstack.json if
 // present, into Plan IR. Each script must still be exactly what Emit wrote
 // for its "# plan:" lines, so the plan read back is the plan that runs.
+// A source-only folder reads as the scripts it makes would.
 func ReadPlan(dir string) (*plan.Plan, error) {
-	files, err := Scripts(dir)
-	if err != nil {
-		return nil, err
+	p, _, err := readFolder(dir)
+	return p, err
+}
+
+// readFolder is ReadPlan that also returns the scripts and runtime a
+// source-only folder makes; other folders have theirs on disk.
+func readFolder(dir string) (*plan.Plan, []File, error) {
+	var made []File
+	var err error
+	if IsSourceOnly(dir) {
+		if made, err = makeScripts(dir); err != nil {
+			return nil, nil, err
+		}
+	}
+	p, err := readScripts(dir, made)
+	return p, made, err
+}
+
+// readScripts reads the scripts in made, or the ones saved in dir when
+// there are none.
+func readScripts(dir string, made []File) (*plan.Plan, error) {
+	files := made
+	if files == nil {
+		names, err := Scripts(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			b, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, File{Name: name, Data: b})
+		}
 	}
 	m, err := plan.ReadMeta(dir)
 	if err != nil {
@@ -82,12 +114,11 @@ func ReadPlan(dir string) (*plan.Plan, error) {
 			}
 		}
 	}
-	for _, name := range files {
-		b, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return nil, err
+	for _, f := range files {
+		if f.Name == Runtime {
+			continue
 		}
-		sc, err := readScenario(name, b)
+		sc, err := readScenario(f.Name, f.Data)
 		switch {
 		case errors.Is(err, ErrEdited):
 			return nil, err
